@@ -2,24 +2,37 @@
 
 [ext_resource type="PackedScene" path="res://scenes/levels/thorax/thorax_graybox.tscn" id="1_map"]
 [ext_resource type="Script" path="res://tests/manual/a_map/thorax_preview.gd" id="2_preview"]
-[ext_resource type="Script" path="res://tests/manual/a_map/spine_preview_actor.gd" id="3_actor"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://scenes/player/xiaoyi_journey_player.gd" id="4_journey_player"]
+
+[sub_resource type="Gradient" id="Gradient_personal_light"]
+offsets = PackedFloat32Array(0, 0.36, 0.76, 1)
+colors = PackedColorArray(1, 1, 1, 0.95, 1, 1, 1, 0.82, 1, 1, 1, 0.42, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_personal_light"]
+gradient = SubResource("Gradient_personal_light")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
 
 [node name="ThoraxPreview" type="Node2D"]
 script = ExtResource("2_preview")
 
 [node name="Map" parent="." instance=ExtResource("1_map")]
 
-[node name="Actor" type="CharacterBody2D" parent="."]
+[node name="Player" parent="." instance=ExtResource("3_player")]
 z_index = 3
-collision_layer = 2
-collision_mask = 1
-script = ExtResource("3_actor")
+script = ExtResource("4_journey_player")
 
-[node name="Collision" type="CollisionShape2D" parent="Actor"]
-
-[node name="Lamp" type="PointLight2D" parent="Actor"]
-visible = false
-enabled = false
+[node name="PersonalLight" type="PointLight2D" parent="Player"]
+color = Color(1, 0.9, 0.66, 1)
+energy = 0.88
+shadow_enabled = true
+shadow_filter = 1
+texture = SubResource("GradientTexture2D_personal_light")
+texture_scale = 1.78125
 
 [node name="Guides" type="Node2D" parent="."]
 z_index = 20

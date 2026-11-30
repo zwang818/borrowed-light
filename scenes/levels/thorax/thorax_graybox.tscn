@@ -18,6 +18,9 @@
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/switching_station.png" id="station"]
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/equipment_island.png" id="island"]
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/maintenance_rack.png" id="rack"]
+[ext_resource type="PackedScene" path="res://scenes/levels/thorax/thorax_light_switch.tscn" id="breaker"]
+
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_zone_fixture.gd" id="zone_fixture"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_beacon"]
 resource_local_to_scene = true
@@ -268,14 +271,9 @@ position = Vector2(2019.1200, 139.1200)
 scale = Vector2(1.4808, 1.3653)
 texture = ExtResource("gantry")
 centered = false
-z_index = 4
+z_index = 11
 region_enabled = true
 region_rect = Rect2(0, 0, 248, 251)
-
-[node name="Lighting" type="Node2D" parent="."]
-script = ExtResource("6_lighting")
-
-[node name="Ambient" type="CanvasModulate" parent="Lighting"]
 
 [node name="Reservations" type="Node2D" parent="."]
 visible = false
@@ -383,6 +381,8 @@ footprint = Vector2(29.346, 29.346)
 metadata/role = "light_switch"
 linked_ids = Array[String](["p3_left_near_light"])
 
+[node name="Breaker" parent="Markers/LeftNearSwitch" instance=ExtResource("breaker")]
+
 [node name="LeftNearLight" type="Marker2D" parent="Markers"]
 position = Vector2(270.72, 1199.44)
 script = ExtResource("3_marker")
@@ -391,7 +391,77 @@ object_type = "light"
 room_id = "p3_thorax"
 footprint = Vector2(22.01, 22.01)
 metadata/role = "zone_light"
-metadata/fixture_offset = Vector2(-3.76, -92.12)
+
+[node name="B01" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(-222.459, -265.072)
+rotation = -1.378096
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(-0.000, 65.960)
+
+[node name="B02" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(29.518, -25.154)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(12.762, 28.714)
+
+[node name="B03" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(253.720, 326.942)
+rotation = 0.012345
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, -45.386)
+
+[node name="B04" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(232.280, -132.440)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="B05" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(530.454, 7.227)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(-0.174, 15.333)
+
+[node name="B06" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(722.280, -147.440)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="B07" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(742.280, 231.760)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, -58.200)
+
+[node name="B08" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(964.280, 212.560)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="B09" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(1091.760, 543.560)
+rotation = -1.570796
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, 14.520)
+
+[node name="B10" type="Node2D" parent="Markers/LeftNearLight"]
+position = Vector2(1023.280, -36.440)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
 
 [node name="LeftFarSwitch" type="Marker2D" parent="Markers"]
 position = Vector2(755.76, 695.6)
@@ -403,6 +473,8 @@ footprint = Vector2(29.346, 29.346)
 metadata/role = "light_switch"
 linked_ids = Array[String](["p3_left_far_light"])
 
+[node name="Breaker" parent="Markers/LeftFarSwitch" instance=ExtResource("breaker")]
+
 [node name="LeftFarLight" type="Marker2D" parent="Markers"]
 position = Vector2(667.4, 778.32)
 script = ExtResource("3_marker")
@@ -411,7 +483,82 @@ object_type = "light"
 room_id = "p3_thorax"
 footprint = Vector2(22.01, 22.01)
 metadata/role = "zone_light"
-metadata/fixture_offset = Vector2(-80.84, -129.72)
+
+[node name="A01" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(-492.677, -23.900)
+rotation = -0.735440
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(8.609, 49.027)
+
+[node name="A02" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(-239.071, -9.582)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+energy_scale = 0.8
+spill_offset = Vector2(0.671, 15.262)
+
+[node name="A03" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(-48.642, -102.778)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(35.242, 14.458)
+
+[node name="A04" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(294.360, -236.154)
+rotation = 0.661043
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, 28.928)
+
+[node name="A05" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(495.600, 12.680)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="A06" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(-86.138, 45.005)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+energy_scale = 0.8
+spill_offset = Vector2(-0.262, -0.325)
+
+[node name="A07" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(233.245, 114.926)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(12.355, -2.246)
+
+[node name="A08" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(512.600, 203.680)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="A09" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(-604.000, -203.320)
+rotation = -1.570796
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, 20.600)
+
+[node name="A10" type="Node2D" parent="Markers/LeftFarLight"]
+position = Vector2(185.215, -380.285)
+rotation = 1.545802
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(-0.000, 38.627)
 
 [node name="RightNearSwitch" type="Marker2D" parent="Markers"]
 position = Vector2(2084.92, 1193.8)
@@ -423,6 +570,8 @@ footprint = Vector2(29.346, 29.346)
 metadata/role = "light_switch"
 linked_ids = Array[String](["p3_right_near_light"])
 
+[node name="Breaker" parent="Markers/RightNearSwitch" instance=ExtResource("breaker")]
+
 [node name="RightNearLight" type="Marker2D" parent="Markers"]
 position = Vector2(2276.68, 1111.08)
 script = ExtResource("3_marker")
@@ -431,7 +580,71 @@ object_type = "light"
 room_id = "p3_thorax"
 footprint = Vector2(22.01, 22.01)
 metadata/role = "zone_light"
-metadata/fixture_offset = Vector2(157.92, 28.20)
+
+[node name="D01" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(-518.680, 104.920)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="D02" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(-128.911, -87.242)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(0.231, 28.162)
+
+[node name="D03" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(116.758, -2.059)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(-40.438, -48.021)
+
+[node name="D04" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(510.577, -2.974)
+rotation = 1.557099
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(-0.000, 65.263)
+
+[node name="D05" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(215.401, 102.061)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(2.919, 26.859)
+
+[node name="D06" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(20.320, 410.360)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, -60.440)
+
+[node name="D07" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(-403.845, 334.785)
+rotation = -1.570796
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(33.865, 56.165)
+
+[node name="D08" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(-689.680, 348.920)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="D09" type="Node2D" parent="Markers/RightNearLight"]
+position = Vector2(-789.080, 736.920)
+rotation = -1.570796
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(-0.000, -12.600)
 
 [node name="RightFarSwitch" type="Marker2D" parent="Markers"]
 position = Vector2(2169.52, 708.76)
@@ -443,6 +656,8 @@ footprint = Vector2(29.346, 29.346)
 metadata/role = "light_switch"
 linked_ids = Array[String](["p3_right_far_light"])
 
+[node name="Breaker" parent="Markers/RightFarSwitch" instance=ExtResource("breaker")]
+
 [node name="RightFarLight" type="Marker2D" parent="Markers"]
 position = Vector2(2231.56, 661.76)
 script = ExtResource("3_marker")
@@ -451,7 +666,85 @@ object_type = "light"
 room_id = "p3_thorax"
 footprint = Vector2(22.01, 22.01)
 metadata/role = "zone_light"
-metadata/fixture_offset = Vector2(-28.20, -370.36)
+
+[node name="C01" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(-243.040, -243.760)
+rotation = -1.570796
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, 71.480)
+
+[node name="C02" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(91.591, -127.149)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(-30.151, -3.611)
+
+[node name="C03" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(520.731, -243.281)
+rotation = 0.619161
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, 60.809)
+
+[node name="C04" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(376.583, -46.417)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(0.857, 14.657)
+
+[node name="C05" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(528.561, 260.146)
+rotation = -0.849141
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(0.000, -46.784)
+
+[node name="C06" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(204.549, 205.962)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(-45.109, -55.722)
+
+[node name="C07" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(-136.426, 231.741)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 1
+light_radius = 268.0
+spill_offset = Vector2(-1.134, -27.501)
+
+[node name="C08" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(-389.560, 12.240)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="C09" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(-570.560, 320.240)
+texture_filter = 1
+script = ExtResource("zone_fixture")
+style = 2
+light_radius = 260.0
+
+[node name="C10" type="Node2D" parent="Markers/RightFarLight"]
+position = Vector2(236.637, -334.849)
+rotation = 0.009804
+texture_filter = 1
+script = ExtResource("zone_fixture")
+spill_offset = Vector2(-0.000, 20.090)
+
+[node name="Lighting" type="Node2D" parent="."]
+script = ExtResource("6_lighting")
+
+[node name="Ambient" type="CanvasModulate" parent="Lighting"]
 
 [node name="RouteWaypoints" type="Node2D" parent="."]
 

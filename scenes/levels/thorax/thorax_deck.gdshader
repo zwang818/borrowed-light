@@ -25,5 +25,5 @@ void fragment() {
 	vec2 atlas_uv = cell * 0.5 + mix(inset, vec2(0.5) - inset, face);
 	vec3 steel = texture(floor_atlas, atlas_uv).rgb;
 	float plate_tone = mix(0.85, 1.10, variation(tile + 19.0));
-	COLOR = vec4(steel * plate_tone * vec3(1.02, 1.04, 1.09), 1.0);
+	COLOR = vec4(steel * plate_tone * vec3(1.02, 1.04, 1.09), COLOR.a);
 }
