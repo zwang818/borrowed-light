@@ -1,0 +1,127 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/boss_room.gd" id="1"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/room_deck.gd" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3"]
+[ext_resource type="Script" path="res://scenes/gameplay/spine_flow_player.gd" id="4"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/lane_hauler.gd" id="5"]
+[ext_resource type="Script" path="res://scenes/levels/graybox/map_marker.gd" id="6"]
+
+[sub_resource type="RectangleShape2D" id="LongWall"]
+size = Vector2(1216, 16)
+
+[sub_resource type="RectangleShape2D" id="EndWall"]
+size = Vector2(16, 480)
+
+[sub_resource type="RectangleShape2D" id="Valve"]
+size = Vector2(64, 80)
+
+[node name="回流清运机测试房" type="Node2D"]
+script = ExtResource("1")
+start_encounter = 1
+camera_zoom = 0.72
+metadata/test_only = true
+
+[node name="Map" type="Node2D" parent="."]
+rotation = -0.436332
+script = ExtResource("2")
+
+[node name="Rails" type="StaticBody2D" parent="Map"]
+collision_mask = 0
+
+[node name="Top" type="CollisionShape2D" parent="Map/Rails"]
+position = Vector2(0, -248)
+shape = SubResource("LongWall")
+
+[node name="Bottom" type="CollisionShape2D" parent="Map/Rails"]
+position = Vector2(0, 248)
+shape = SubResource("LongWall")
+
+[node name="Left" type="CollisionShape2D" parent="Map/Rails"]
+position = Vector2(-608, 0)
+shape = SubResource("EndWall")
+
+[node name="Right" type="CollisionShape2D" parent="Map/Rails"]
+position = Vector2(608, 0)
+shape = SubResource("EndWall")
+
+[node name="Covers" type="Node2D" parent="Map"]
+
+[node name="Valve0" type="Node2D" parent="Map/Covers"]
+
+[node name="Body" type="StaticBody2D" parent="Map/Covers/Valve0"]
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="Map/Covers/Valve0/Body"]
+shape = SubResource("Valve")
+
+[node name="Markers" type="Node2D" parent="Map"]
+
+[node name="ExitTerminal" type="Marker2D" parent="Map/Markers"]
+position = Vector2(522, 188)
+
+[node name="Door" type="Marker2D" parent="Map/Markers"]
+position = Vector2(579, 211)
+script = ExtResource("6")
+footprint = Vector2(22, 52)
+show_guide = false
+
+[node name="Camera2D" type="Camera2D" parent="."]
+
+[node name="Actors" type="Node2D" parent="."]
+
+[node name="Player" parent="Actors" instance=ExtResource("3")]
+script = ExtResource("4")
+pulse_gun_equipped = true
+z_index = 10
+
+[node name="First" type="Node2D" parent="."]
+rotation = -0.436332
+
+[node name="Spawn" type="Marker2D" parent="First"]
+position = Vector2(-238, 50)
+
+[node name="Bait" type="Marker2D" parent="First"]
+position = Vector2(-78, 0)
+
+[node name="Continue" type="Marker2D" parent="First"]
+position = Vector2(252, 86)
+
+[node name="HeadRoute" type="Line2D" parent="First"]
+visible = false
+points = PackedVector2Array(440, 0, 298, 0, 210, 0, 150, 0)
+
+[node name="Gate" type="Node2D" parent="."]
+rotation = -0.436332
+
+[node name="Spawn" type="Marker2D" parent="Gate"]
+position = Vector2(-409, -178)
+
+[node name="ValveUse" type="Marker2D" parent="Gate"]
+position = Vector2(12, 94)
+
+[node name="ScatterSpot" type="Marker2D" parent="Gate"]
+position = Vector2(-390, 137)
+
+[node name="UpperEntry" type="Line2D" parent="Gate"]
+visible = false
+points = PackedVector2Array(796, -132, 646, -132, 216, -132)
+
+[node name="CentralCut" type="Line2D" parent="Gate"]
+visible = false
+points = PackedVector2Array(166, -132, 104, -127, 74, -104, 41, -63, 0, 0, -42, 62, -75, 101, -115, 115, -171, 115)
+
+[node name="LowerDeparture" type="Line2D" parent="Gate"]
+visible = false
+points = PackedVector2Array(-506, 174, -554, 148, -635, 132)
+
+[node name="SweepBerth" type="Line2D" parent="Gate"]
+visible = false
+points = PackedVector2Array(-218, 144, -274, 178, -340, 196, -392, 196, -438, 192, -473, 187)
+
+[node name="LeftOuterRail" type="Line2D" parent="Gate"]
+visible = false
+points = PackedVector2Array(-676, 125, -708, 100, -727, 54, -733, 0, -727, -54, -708, -100, -676, -125, -635, -132)
+
+[node name="Hauler" type="Node2D" parent="."]
+script = ExtResource("5")

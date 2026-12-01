@@ -1,0 +1,372 @@
+{
+  "fps": 30,
+  "cell": [
+    736,
+    392
+  ],
+  "pivot": [
+    510,
+    116
+  ],
+  "sampled_keyframes": [
+    {
+      "source_frame_0based": 8,
+      "time_sec": 0.2667,
+      "rect": [
+        0,
+        0,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        727.48,
+        4.06
+      ],
+      "latch_state": 0,
+      "stage": "蓄势 · 扣盖锁紧"
+    },
+    {
+      "source_frame_0based": 19,
+      "time_sec": 0.6333,
+      "rect": [
+        736,
+        0,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        727.48,
+        4.06
+      ],
+      "latch_state": 0,
+      "stage": "尾部点火"
+    },
+    {
+      "source_frame_0based": 21,
+      "time_sec": 0.7,
+      "rect": [
+        1472,
+        0,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        718.45,
+        8.27
+      ],
+      "latch_state": 0,
+      "stage": "高速冲刺 · 持续尾喷"
+    },
+    {
+      "source_frame_0based": 26,
+      "time_sec": 0.8667,
+      "rect": [
+        2208,
+        0,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        660.66,
+        35.22
+      ],
+      "latch_state": 0,
+      "stage": "高速冲刺 · 持续尾喷"
+    },
+    {
+      "source_frame_0based": 30,
+      "time_sec": 1.0,
+      "rect": [
+        0,
+        392,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        612.5,
+        57.67
+      ],
+      "latch_state": 0,
+      "stage": "高速冲刺 · 持续尾喷"
+    },
+    {
+      "source_frame_0based": 33,
+      "time_sec": 1.1,
+      "rect": [
+        736,
+        392,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        576.38,
+        74.52
+      ],
+      "latch_state": 0,
+      "stage": "高速冲刺 · 持续尾喷"
+    },
+    {
+      "source_frame_0based": 34,
+      "time_sec": 1.1333,
+      "rect": [
+        1472,
+        392,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        564.34,
+        80.13
+      ],
+      "latch_state": 1,
+      "stage": "撞阀 · 铲颚回弹"
+    },
+    {
+      "source_frame_0based": 37,
+      "time_sec": 1.2333,
+      "rect": [
+        2208,
+        392,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        567.72,
+        78.55
+      ],
+      "latch_state": 1,
+      "stage": "撞阀 · 铲颚回弹"
+    },
+    {
+      "source_frame_0based": 40,
+      "time_sec": 1.3333,
+      "rect": [
+        0,
+        784,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        156.36,
+        268.73
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        566.43,
+        79.16
+      ],
+      "latch_state": 2,
+      "stage": "扣盖已开 · 铜芯暴露"
+    },
+    {
+      "source_frame_0based": 48,
+      "time_sec": 1.6,
+      "rect": [
+        736,
+        784,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        564.34,
+        80.13
+      ],
+      "latch_state": 2,
+      "stage": "扣盖已开 · 铜芯暴露"
+    },
+    {
+      "source_frame_0based": 50,
+      "time_sec": 1.6667,
+      "rect": [
+        1472,
+        784,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        564.34,
+        80.13
+      ],
+      "latch_state": 3,
+      "stage": "铜芯中弹 · 断扣飞散"
+    },
+    {
+      "source_frame_0based": 55,
+      "time_sec": 1.8333,
+      "rect": [
+        2208,
+        784,
+        736,
+        392
+      ],
+      "pivot": [
+        510,
+        116
+      ],
+      "muzzle": [
+        153.81,
+        269.92
+      ],
+      "core": [
+        531.71,
+        123.93
+      ],
+      "contact": [
+        564.34,
+        80.13
+      ],
+      "latch_state": 3,
+      "stage": "铜芯中弹 · 断扣飞散"
+    }
+  ],
+  "timing_0based": {
+    "tail_ignition": 17,
+    "dash": 20,
+    "valve_hit": 34,
+    "latch_open": 39,
+    "core_hit_demo": 50
+  },
+  "preview": {
+    "background": "原甲板机位",
+    "route_heading_degrees": -25.0,
+    "dash_start": [
+      342.78,
+      287.49
+    ],
+    "valve_contact": [
+      560.26,
+      175.55
+    ],
+    "dash_stop": [
+      505.92,
+      211.42
+    ]
+  }
+}

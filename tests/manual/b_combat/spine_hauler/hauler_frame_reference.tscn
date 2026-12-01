@@ -1,0 +1,114 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/hauler_frame_reference.gd" id="1_reference"]
+
+[node name="HaulerFrameReference" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_reference")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.082, 0.09, 0.102, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "回流清运机 · 动作逐帧参考"
+
+[node name="Selectors" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeadingLabel" type="Label" parent="Margin/Layout/Selectors"]
+layout_mode = 2
+text = "朝向"
+
+[node name="Heading" type="OptionButton" parent="Margin/Layout/Selectors"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(75, 34)
+layout_mode = 2
+
+[node name="ClipLabel" type="Label" parent="Margin/Layout/Selectors"]
+layout_mode = 2
+text = "动作"
+
+[node name="Clip" type="OptionButton" parent="Margin/Layout/Selectors"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 34)
+layout_mode = 2
+
+[node name="RootMotion" type="CheckBox" parent="Margin/Layout/Selectors"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "显示素材位移"
+
+[node name="Stage" type="ColorRect" parent="Margin/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 238)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+color = Color(0.14, 0.15, 0.167, 1)
+
+[node name="Counter" type="Label" parent="Margin/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.69, 0.88, 0.85, 1)
+theme_override_font_sizes/font_size = 19
+
+[node name="Timeline" type="HSlider" parent="Margin/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 1.0
+step = 1.0
+value = 1.0
+
+[node name="Playback" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Previous" type="Button" parent="Margin/Layout/Playback"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 34)
+layout_mode = 2
+text = "← 上一帧"
+
+[node name="Play" type="Button" parent="Margin/Layout/Playback"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(138, 34)
+layout_mode = 2
+text = "播放 (Space)"
+
+[node name="Next" type="Button" parent="Margin/Layout/Playback"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 34)
+layout_mode = 2
+text = "下一帧 →"
