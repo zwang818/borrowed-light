@@ -23,6 +23,14 @@ const DEFINITIONS := {
 	"duct_traveler": {"title": "这班地铁有点窄", "description": "首次通过已解锁管道传送", "flavor": "本次列车，不提供座位。", "group": "探索"},
 	"duct_network": {"title": "地下交通管理员", "description": "解锁腹腔全部三个管道口", "flavor": "路是自己一个个开出来的。", "group": "探索"},
 	"clean_clear": {"title": "保修期内", "description": "在一次房间挑战中不受伤并击败全部清扫者", "flavor": "外壳无划痕，售后很满意。", "group": "战斗"},
+	"spine_hatch": {"title": "盖板之下", "description": "打开入口防线的检修盖板", "group": "第二关"},
+	"spine_record": {"title": "提前预约", "description": "读完侧路的旧记录", "group": "第二关"},
+	"spine_receipt": {"title": "维护回执", "description": "正确输入示范清扫者的路线与停靠点", "group": "第二关"},
+	"spine_quiet_transfer": {"title": "静默通行", "description": "未惊动巡逻队，借维护协议传送到门后掩体", "group": "第二关"},
+	"spine_scatter_assembled": {"title": "第二只手", "description": "在腹腔制造台装配散弹机械臂", "group": "第二关"},
+	"spine_refill": {"title": "脊液满载", "description": "在脊液取液台完成右臂补能", "group": "第二关"},
+	"spine_patrol_clear": {"title": "巡逻清零", "description": "在一次挑战中击败检修区的 7 只巡逻清扫者", "group": "第二关"},
+	"spine_complete": {"title": "脊柱贯通", "description": "抵达胸腔入口，完成第二关", "group": "第二关"},
 }
 
 var achievements: Dictionary = _journey_achievements.get_or_add("", {})
@@ -52,8 +60,38 @@ func set_achievement_progress(id: String, current: int, maximum: int) -> void:
 		_refresh_handbook()
 
 
-func bind_achievement_journey(path: String) -> void:
+func bind_achievement_journey(path: String, save_data: Dictionary = {}) -> void:
 	achievements = _journey_achievements.get_or_add(path, {})
+	if path.is_empty():
+		return
+	var saved_ids: Variant = save_data.get("achievements")
+	if saved_ids is Array:
+		for id in saved_ids:
+			if id is String:
+				unlock_achievement(id, false)
+		return
+	# Older journeys only saved story milestones. Restore the awards those fields prove.
+	if save_data.get("pulse_learned", false) == true:
+		unlock_achievement("first_weapon", false)
+	if save_data.get("workshop_seen", false) == true:
+		unlock_achievement("workshop_reader", false)
+	var room: Dictionary = save_data.get("snapshot", {}).get("room", {})
+	if save_data.get("first_level_cleared", false) == true:
+		unlock_achievement("first_exit", false)
+		unlock_achievement("first_terminal", false)
+	elif room.get("terminal_activated", false) == true:
+		unlock_achievement("first_terminal", false)
+	var ducts: Array = save_data.get("ducts", [])
+	if "duct_arrival" in ducts and "duct_weapon" in ducts and "duct_exit" in ducts:
+		unlock_achievement("duct_network", false)
+
+
+func saved_achievement_ids() -> Array[String]:
+	var result: Array[String] = []
+	for id in DEFINITIONS:
+		if achievements.get(id, false):
+			result.append(id)
+	return result
 
 
 func reset_journey_achievements() -> void:
@@ -114,11 +152,12 @@ func close_and_resume() -> void:
 	get_tree().paused = false
 
 
-func unlock_achievement(id: String) -> bool:
+func unlock_achievement(id: String, announce: bool = true) -> bool:
 	if not DEFINITIONS.has(id) or achievements.get(id, false):
 		return false
 	achievements[id] = true
-	_toasts.show_achievement(id, DEFINITIONS[id], _completed_count(), DEFINITIONS.size())
+	if announce:
+		_toasts.show_achievement(id, DEFINITIONS[id], _completed_count(), DEFINITIONS.size())
 	if page == Page.ACHIEVEMENTS:
 		_refresh_handbook()
 	return true

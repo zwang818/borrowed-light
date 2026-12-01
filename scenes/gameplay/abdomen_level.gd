@@ -288,10 +288,10 @@ func _restore_journey() -> void:
 	var session: Dictionary = get_tree().get_meta("journey_session")
 	get_tree().remove_meta("journey_session")
 	journey_save_path = session.path
-	game_menus.bind_achievement_journey(journey_save_path)
+	var data: Dictionary = session.get("data", {})
+	game_menus.bind_achievement_journey(journey_save_path, data)
 	if session.get("new_journey", false):
 		game_menus.reset_journey_achievements()
-	var data: Dictionary = session.get("data", {})
 	if not data.is_empty():
 		first_level_cleared = data.get("first_level_cleared", false)
 		blueprint_known = data.blueprint_known
@@ -446,6 +446,7 @@ func _save_journey() -> Error:
 		"blueprint_known": blueprint_known, "pulse_learned": pulse_learned,
 		"workshop_seen": workshop_seen, "ducts": unlocked_ducts.keys(), "explored": explored,
 		"abdomen_checkpoint": last_checkpoint_id, "abdomen_saved_beacons": saved_beacons,
+		"achievements": game_menus.saved_achievement_ids(),
 		"snapshot": _capture_room_snapshot()})
 	if error != OK:
 		_show_notification("存档失败，请检查磁盘空间或文件权限。", 4.0)

@@ -59,6 +59,7 @@ var signals
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
 var protocol_rail
 var demo_cleaner
+var patrol_guards: Array[CharacterBody2D] = []
 var guard_patrol_time := 0.0
 var guard_alerted := false
 var authorized_gate
@@ -89,6 +90,8 @@ var death_pending := false
 var protocol_suspended := false
 var tree_installed := false
 var pending_live_snapshot: Dictionary = {}
+var thorax_transfer_pending := false
+var thorax_exit_retry_blocked := false
 @onready var first_fall_spawn: Marker2D = map.get_node("FirstFallRespawn")
 @onready var protocol_zone: Node2D = map.get_node("Reservations/ProtocolZone")
 @onready var protocol_approach: Node2D = map.get_node("Reservations/ProtocolApproach")
@@ -145,9 +148,11 @@ func _ready() -> void:
 		var unit := enemies[i]
 		if unit is CharacterBody2D:
 			if unit != demo_cleaner:
+				patrol_guards.append(unit)
 				unit.patrol_offsets = PackedVector2Array([Vector2.ZERO, -F * GUARD_PATROL_DISTANCE])
 				unit.patrol_cycle_query = _guard_patrol_cycle
 				unit.target_defeated.connect(_queue_patrol_reminder)
+				unit.died.connect(_on_patrol_guard_died)
 				baselines[i].position = unit.home
 				baselines[i].state.position = unit.home
 				baselines[i].state.patrol_index = 0
@@ -223,6 +228,10 @@ func _ready() -> void:
 	entry_ready = true
 	_update_camera()
 	$Camera2D.reset_smoothing()
+	var patrol_cleared := _update_patrol_achievement_progress()
+	if not save_path.is_empty():
+		state.patrol_cleared = state.patrol_cleared or patrol_cleared
+		FLOW.restore_achievements(menus, state)
 	# The base cannot capture story nodes before this asynchronous setup finishes.
 	if not defer_entry_save and not save_path.is_empty() and transfer_payload.is_empty():
 		_save_progress(false)
@@ -352,9 +361,13 @@ func _physics_process(delta: float) -> void:
 				state.ammo = hero().pressure
 				state.fluid_tutorial = true
 				refill_time = -1
+				menus.unlock_achievement("spine_refill")
 				if _save_progress(false):
 					_show_status_message("脊液补能完成")
-	if exit_gate.is_open and hero().global_position.distance_to(anchor("ThoraxEntry")) < 76:
+	var at_thorax_exit: bool = hero().global_position.distance_to(anchor("ThoraxEntry")) < 76
+	if not at_thorax_exit:
+		thorax_exit_retry_blocked = false
+	elif exit_gate.is_open and not thorax_exit_retry_blocked:
 		_finish_level()
 
 func _setup_top_notices(hud: CanvasLayer) -> void:
@@ -394,6 +407,19 @@ func _resize_top_notices() -> void:
 func _queue_patrol_reminder() -> void:
 	patrol_reminder_pending = true
 
+func _update_patrol_achievement_progress() -> bool:
+	var defeated := 0
+	for guard in patrol_guards:
+		if guard.health == 0:
+			defeated += 1
+	menus.set_achievement_progress("spine_patrol_clear", defeated, patrol_guards.size())
+	return defeated > 0 and defeated == patrol_guards.size()
+
+func _on_patrol_guard_died(_id: StringName) -> void:
+	if _update_patrol_achievement_progress():
+		state.patrol_cleared = true
+		menus.unlock_achievement("spine_patrol_clear")
+
 func _update_patrol_notice() -> void:
 	var position: Vector2 = hero().global_position
 	var at_approach := Rect2(Vector2.ZERO, protocol_approach.size).has_point(protocol_approach.to_local(position))
@@ -404,9 +430,8 @@ func _start_patrol_intro() -> void:
 	patrol_intro_seen = true
 	patrol_reminder_pending = false
 	var bounds := Rect2(anchor("ExitCleaner"), Vector2.ZERO)
-	for unit in enemies:
-		if unit is CharacterBody2D and unit != demo_cleaner:
-			bounds = bounds.expand(unit.home).expand(unit.home - F * GUARD_PATROL_DISTANCE)
+	for unit in patrol_guards:
+		bounds = bounds.expand(unit.home).expand(unit.home - F * GUARD_PATROL_DISTANCE)
 	patrol_camera_bounds = bounds.grow(72.0)
 	hero().controls_enabled = false
 	hero().velocity = Vector2.ZERO
@@ -673,9 +698,13 @@ func _interact(key: String) -> void:
 			else:
 				state.hatch_open = true
 				map.set_service_passage_state(map.ServicePassage.OPEN, true)
+				menus.unlock_achievement("spine_hatch")
 				_save_progress(false)
 		"MaintenanceRecord":
-			_talk("旧记录 · 按事件先后排列",["记录|较早：返程路线已预约。", "记录|较晚：收到求救通讯。", "小一|这条返程记录……比那次通话还早。"],func(): state.record_read = true; _save_progress())
+			_talk("旧记录 · 按事件先后排列",["记录|较早：返程路线已预约。", "记录|较晚：收到求救通讯。", "小一|这条返程记录……比那次通话还早。"],func():
+				state.record_read = true
+				menus.unlock_achievement("spine_record")
+				_save_progress())
 		"ProtocolObservation":
 			_talk("检修窗", ["小一|它总从地面的起点出发。记下 %d 段方向，还有它中间停下的位置。" % demo_cleaner.waypoints.size()], func(): pass)
 		"ProtocolTerminalUse": _open_protocol()
@@ -758,6 +787,7 @@ func _open_protocol() -> void:
 			state.receipt_learned = true
 			protocol_rail.set_powered(true)
 			_sync_protocol()
+			menus.unlock_achievement("spine_receipt")
 			if _save_progress(false):
 				_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0))
 	protocol_panel.closed.connect(func():
@@ -788,6 +818,9 @@ func _transfer_at_reader(destination_key: String) -> void:
 	$Camera2D.reset_smoothing()
 	$Camera2D.force_update_scroll()
 	_update_interaction_prompts()
+	if destination_key == "ProtocolTransferReceiver" and not guard_alerted:
+		state.quiet_transfer = true
+		menus.unlock_achievement("spine_quiet_transfer")
 
 func _on_player_died() -> void:
 	if death_pending: return
@@ -899,6 +932,7 @@ func _retry() -> void:
 			if unit.patrol_cycle_query.is_valid():
 				unit.get_node("Facing").global_rotation = (-F).angle()
 	reset_test_combat()
+	_update_patrol_achievement_progress()
 	hero().pressure = state.ammo
 	hero().scatter_unlocked = state.assembled
 	hero().set_protocol_active(false)
@@ -972,12 +1006,19 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 		_show_status_message(REFILL_HINT)
 	return true
 
-func flow_transfer_cancelled() -> void: busy = false
+func flow_transfer_cancelled() -> void:
+	busy = false
+	if thorax_transfer_pending:
+		thorax_transfer_pending = false
+		thorax_exit_retry_blocked = true
+		hero().controls_enabled = not hero().is_dead
+		_show_status_message("胸腔载入失败，离开出口后可再次进入。", 5.0)
 
 func _save_progress(show_result: bool = true) -> bool:
 	if not story_ready: return true
 	state.ammo = hero().pressure
 	var candidate := save_data.duplicate(true)
+	candidate.achievements = menus.saved_achievement_ids()
 	candidate.snapshot = _capture_room_snapshot(hero())
 	var result := FLOW.save(save_path,candidate,state)
 	if result == OK:
@@ -1087,8 +1128,32 @@ func on_entry_revealed() -> void:
 
 func _finish_level() -> void:
 	if busy: return
+	var completed_before: bool = state.completed
 	state.completed = true
-	_save_progress()
+	if not _save_progress(false):
+		state.completed = completed_before
+		thorax_exit_retry_blocked = true
+		return
+	menus.unlock_achievement("spine_complete")
+	if isolate_progress:
+		_talk("输能脊柱 · 试玩完成", ["系统|输能脊柱 · 试玩完成。", "小一|胸腔就在前面了。"], _return_title)
+		return
+	_begin_thorax_transfer()
+
+
+func _begin_thorax_transfer() -> void:
 	busy = true
-	var heading := "输能脊柱 · 试玩完成" if isolate_progress or save_path.is_empty() else "第二关 · 输能脊柱完成"
-	_talk(heading,["系统|"+heading+"。", "小一|胸腔就在前面了。", "系统|胸腔地图尚未接入，返回标题保留旅程记录。"],func(): _return_title())
+	thorax_transfer_pending = true
+	var player = hero()
+	player.controls_enabled = false
+	player.velocity = Vector2.ZERO
+	player.pulse_gun.cancel()
+	var loader := preload("res://scenes/gameplay/spine_flow_loading.gd").new()
+	loader.source = self
+	loader.payload = {"path": save_path, "data": save_data, "state": state,
+		"health": player.health, "attack_mode": player.selected_mode}
+	var transition := preload("res://scenes/ui/intro_cutscene/level_transition.gd").new()
+	transition.destination_path = JOURNEY.THORAX
+	transition.destination_loader = loader
+	transition.cinematic_scene = preload("res://scenes/ui/intro_cutscene/spine_to_thorax.tscn")
+	get_tree().root.add_child(transition)

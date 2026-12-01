@@ -1,0 +1,79 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/ui/intro_cutscene/spine_to_thorax.gd" id="1_scene"]
+[ext_resource type="Shader" path="res://scenes/ui/intro_cutscene/spine_to_thorax_light.gdshader" id="2_light"]
+[ext_resource type="FontFile" path="res://assets/fonts/lxgw_wenkai.ttf" id="3_font"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_light"]
+shader = ExtResource("2_light")
+
+[sub_resource type="Gradient" id="Gradient_subtitles"]
+offsets = PackedFloat32Array(0, 0.62, 1)
+colors = PackedColorArray(0.03, 0.04, 0.06, 0, 0.03, 0.04, 0.06, 0.52, 0.03, 0.04, 0.06, 0.9)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_subtitles"]
+gradient = SubResource("Gradient_subtitles")
+width = 16
+height = 128
+fill_from = Vector2(0.5, 0)
+fill_to = Vector2(0.5, 1)
+
+[node name="SpineToThorax" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("1_scene")
+
+[node name="Aspect" type="AspectRatioContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+ratio = 1.777778
+mouse_filter = 2
+
+[node name="Frame" type="Control" parent="Aspect"]
+layout_mode = 2
+clip_contents = true
+mouse_filter = 2
+
+[node name="Art" type="TextureRect" parent="Aspect/Frame"]
+expand_mode = 1
+stretch_mode = 6
+mouse_filter = 2
+
+[node name="Light" type="ColorRect" parent="Aspect/Frame"]
+material = SubResource("ShaderMaterial_light")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="SubtitleShade" type="TextureRect" parent="Aspect/Frame"]
+anchor_top = 0.77
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_subtitles")
+expand_mode = 1
+
+[node name="Subtitle" type="Label" parent="Aspect/Frame"]
+anchor_left = 0.08
+anchor_top = 0.79
+anchor_right = 0.92
+anchor_bottom = 0.94
+mouse_filter = 2
+theme_override_fonts/font = ExtResource("3_font")
+theme_override_colors/font_color = Color(1, 0.91, 0.73, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.04, 0.06, 1)
+theme_override_constants/outline_size = 5
+horizontal_alignment = 1
+vertical_alignment = 2
+autowrap_mode = 3
+
+[node name="Blackout" type="ColorRect" parent="Aspect/Frame"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)

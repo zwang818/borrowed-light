@@ -5,11 +5,14 @@ signal progress_changed(value: float)
 const TITLE_SCENE := "res://scenes/main.tscn"
 const ABDOMEN_CARD := preload("res://assets/loading/abdomen_workshop.png")
 const SPINE_CARD := preload("res://assets/loading/energy_spine.png")
+const THORAX_CARD := preload("res://assets/loading/thorax.png")
+const THORAX_COPY := preload("res://scenes/ui/intro_cutscene/thorax_loading_copy.tscn")
 const LEVEL_CARDS := {
 	"res://scenes/gameplay/abdomen_level.tscn": ABDOMEN_CARD,
 	"res://scenes/gameplay/spine_workshop_visit.tscn": ABDOMEN_CARD,
 	"res://scenes/gameplay/spine_level.tscn": SPINE_CARD,
 	"res://scenes/gameplay/spine_story_playtest.tscn": SPINE_CARD,
+	"res://scenes/gameplay/thorax_level.tscn": THORAX_CARD,
 }
 const FRAME_CACHE := preload("res://scenes/gameplay/prepared_sprite_frames.gd")
 var minimum_seconds := 3.0
@@ -28,6 +31,7 @@ var robot_clock := 0.0
 var sources_ready := false
 var preparing_sources := false
 var background: TextureRect
+var thorax_copy: Control
 var cover: ColorRect
 var status_group: Control
 var progress_target := 0.0
@@ -44,6 +48,7 @@ static func return_home(tree: SceneTree) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group(&"achievement_toast_cover")
 	layer = 200
 	background = TextureRect.new()
 	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -103,6 +108,12 @@ func _layout_status() -> void:
 	status_group.position = cover.size-(Vector2(32,24)+status_group.size)*scale_factor
 	back.scale = Vector2.ONE*scale_factor
 	back.position = status_group.position-Vector2(0,42)*scale_factor
+	if thorax_copy != null and thorax_copy.visible:
+		var image_size := THORAX_CARD.get_size()
+		var image_scale := minf(cover.size.x / image_size.x, cover.size.y / image_size.y)
+		var fitted_size := image_size * image_scale
+		thorax_copy.scale = fitted_size / thorax_copy.size
+		thorax_copy.position = (cover.size - fitted_size) * 0.5
 
 func begin(path: String, resource: PackedScene = null) -> void:
 	target_path = path
@@ -111,6 +122,12 @@ func begin(path: String, resource: PackedScene = null) -> void:
 	if card_scene == TITLE_SCENE and get_tree().current_scene != null:
 		card_scene = get_tree().current_scene.scene_file_path
 	background.texture = LEVEL_CARDS.get(card_scene)
+	if background.texture == THORAX_CARD and thorax_copy == null:
+		thorax_copy = THORAX_COPY.instantiate()
+		background.add_child(thorax_copy)
+	if thorax_copy != null:
+		thorax_copy.visible = background.texture == THORAX_CARD
+		_layout_status()
 	previous_pause = get_tree().paused
 	get_tree().paused = true
 	if packed != null:

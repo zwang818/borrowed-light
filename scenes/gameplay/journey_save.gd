@@ -3,6 +3,7 @@ extends RefCounted
 const DEFAULT_PATH := "user://journey_save.json"
 const SCENE := "res://scenes/gameplay/abdomen_level.tscn"
 const SPINE := "res://scenes/gameplay/spine_level.tscn"
+const THORAX := "res://scenes/gameplay/thorax_level.tscn"
 const ABDOMEN_CHECKPOINT := "p1_first_combat"
 const ABDOMEN_BOSS_CHECKPOINT := "p1_boss_approach"
 const ABDOMEN_CHECKPOINT_IDS := [ABDOMEN_CHECKPOINT, ABDOMEN_BOSS_CHECKPOINT]
@@ -29,11 +30,11 @@ static func _read(path: String) -> Dictionary:
 			if data.get("scene") != SCENE or data.has("snapshot"):
 				return {}
 		2:
-			if data.get("scene") not in [SCENE, SPINE] or not _valid_snapshot(data.get("snapshot")):
+			if data.get("scene") not in [SCENE, SPINE, THORAX] or not _valid_snapshot(data.get("snapshot")):
 				return {}
 		_:
 			return {}
-	if data.get("scene") == SPINE and data.get("first_level_cleared") != true:
+	if data.get("scene") in [SPINE, THORAX] and data.get("first_level_cleared") != true:
 		return {}
 	if not data.get("saved_at") is String or not data.get("ducts") is Array or not data.get("explored") is Array:
 		return {}
