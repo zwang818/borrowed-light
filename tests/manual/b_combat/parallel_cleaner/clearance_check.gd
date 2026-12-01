@@ -438,9 +438,9 @@ func run() -> void:
 	boss = await make_boss()
 	boss.health = 11
 	boss.take_pulse_hit(11, room.player)
-	assert(boss.phase == BOSS.Phase.OFFLINE and not boss.clearance_pending and not boss.clearance_used)
+	assert(boss.phase == BOSS.Phase.AWAITING_UNPLUG and not boss.clearance_pending and not boss.clearance_used)
 	assert(not boss.clearance.active and boss.leftover_silk.is_empty() and room.camera.offset == room.shake_base)
-	print("CLEARANCE_FATAL: threshold kill goes straight to normal shutdown")
+	print("CLEARANCE_FATAL: lethal hit clears protocol and waits for unplug")
 	room.queue_free()
 	await process_frame
 	print("CLEARANCE_PASS")

@@ -138,7 +138,9 @@ func finish(at: Vector2, normal: Vector2, actor: Node2D, kind: StringName) -> vo
 		damage = actor.take_directional_pulse_contact(amount, shooter, at, normal)
 	elif is_instance_valid(actor) and actor.has_method("apply_damage"):
 		var before: int = actor.health if "health" in actor else 0
-		if actor.has_method("take_pulse_hit"):
+		if actor.has_method("take_weapon_contact"):
+			actor.take_weapon_contact(amount, at, shooter)
+		elif actor.has_method("take_pulse_hit"):
 			actor.take_pulse_hit(amount, shooter)
 		else:
 			actor.apply_damage(amount)

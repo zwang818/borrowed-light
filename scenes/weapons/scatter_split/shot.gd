@@ -169,6 +169,8 @@ func advance_pellet(pellet: Pellet, delta: float) -> bool:
 		if is_instance_valid(actor):
 			if actor.has_method("receive_scatter_hit"):
 				actor.receive_scatter_hit(1, get_instance_id())
+			elif actor.has_method("take_weapon_contact"):
+				actor.take_weapon_contact(1, contact.position)
 			elif actor.has_method("apply_damage"):
 				actor.apply_damage(1)
 		var normal: Vector2 = contact.normal if actor == null else Vector2.ZERO
