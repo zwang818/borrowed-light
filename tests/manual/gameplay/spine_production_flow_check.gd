@@ -1,6 +1,8 @@
 extends SceneTree
 ## Actual title/intro/first exit/video/loading/production route, with isolated saves.
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
+const PULSE := preload("res://scenes/weapons/directional_pulse/gun.gd")
+const SCATTER := preload("res://scenes/weapons/scatter_split/shot.gd")
 const PATH := "user://test_spine_production_journey.json"
 var failures: Array[String] = []
 func _initialize() -> void: call_deferred("run")
@@ -23,6 +25,13 @@ func press(action: String) -> void:
 		event.pressed = down
 		root.push_input(event,true)
 		await process_frame
+
+func check_weapons(player: Node2D, room: String) -> void:
+	check(player.pulse_gun is PULSE and player.pulse_gun.directional_enabled
+		and player.scatter_burst_script == SCATTER, room + " uses both production weapon modules")
+	check(not player.pulse_gun.get_node("Barrel").visible, room + " keeps the placeholder barrel hidden after the upgrade")
+	check(player.has_node("MuzzleAimGuide"), room + " mounts the muzzle sight")
+
 func run() -> void:
 	create_timer(180,true,false,true).timeout.connect(func(): printerr("FAIL: production watchdog"); quit(1))
 	var personal: Array = []
@@ -50,6 +59,8 @@ func run() -> void:
 		quit(1)
 		return
 	var first = current_scene
+	check_weapons(first.player, "First level")
+	check(not first.player.pulse_gun_equipped and not first.player.scatter_unlocked, "New journey keeps both arms locked until learned")
 	check(first.game_menus.unlock_achievement("first_weapon"), "First level records a journey achievement")
 	# Fixture only shortens first-level combat; it does not replace the exit route.
 	first.blueprint_known = true
@@ -67,6 +78,7 @@ func run() -> void:
 	if transition!=null: await transition.video.finished
 	check(await wait_room("res://scenes/gameplay/spine_level.tscn"),"Video natural completion and common loading reach the formal interactive second level")
 	var level = current_scene
+	check_weapons(level.hero(), "Second level")
 	check(level.get_meta("flow_version","")=="spine_v5_interactive" and level.story_ready,"Production scene binds the interactive v5 flow")
 	check(not level.isolate_progress and level.playtest_start==0 and level.save_path==PATH,"Formal flow uses the original journey with no developer jump")
 	check(level.menus.achievements.get("first_weapon", false), "Second level sees achievements earned in the first level")
@@ -94,9 +106,11 @@ func run() -> void:
 	level._begin_workshop_trip()
 	check(await wait_room("res://scenes/gameplay/spine_workshop_visit.tscn"),"Formal journey can revisit the real abdomen workshop")
 	var workshop = current_scene
+	check_weapons(workshop.player, "Return workshop")
 	check(workshop.flow_path==PATH and workshop.game_menus.achievements.get("first_weapon", false),"Workshop retains the journey and its achievements")
 	workshop._return_spine()
 	check(await wait_room("res://scenes/gameplay/spine_level.tscn"),"Formal workshop return reaches production spine")
+	check_weapons(current_scene.hero(), "Second level after workshop return")
 	check(current_scene.save_path==PATH and not current_scene.isolate_progress and current_scene.menus.achievements.get("first_weapon", false),"Workshop return preserves the journey and its achievements")
 	current_scene.queue_free()
 	await process_frame

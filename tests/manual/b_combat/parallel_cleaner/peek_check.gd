@@ -144,6 +144,7 @@ func check_punish(boss: BOSS) -> void:
 
 func run() -> void:
 	room = SCENE.instantiate()
+	room.legacy_ray_diagnostics = true
 	root.add_child(room)
 	current_scene = room
 	while not room.prototype_ready:

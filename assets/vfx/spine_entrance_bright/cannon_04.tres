@@ -1,0 +1,233 @@
+[gd_resource type="SpriteFrames" load_steps=38 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/vfx/spine_entrance_bright/cannon_04.png" id="1_tex"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_0"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 0, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1"]
+atlas = ExtResource("1_tex")
+region = Rect2(240, 0, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_2"]
+atlas = ExtResource("1_tex")
+region = Rect2(480, 0, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_3"]
+atlas = ExtResource("1_tex")
+region = Rect2(720, 0, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_4"]
+atlas = ExtResource("1_tex")
+region = Rect2(960, 0, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_5"]
+atlas = ExtResource("1_tex")
+region = Rect2(1200, 0, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_6"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 224, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_7"]
+atlas = ExtResource("1_tex")
+region = Rect2(240, 224, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_8"]
+atlas = ExtResource("1_tex")
+region = Rect2(480, 224, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_9"]
+atlas = ExtResource("1_tex")
+region = Rect2(720, 224, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_10"]
+atlas = ExtResource("1_tex")
+region = Rect2(960, 224, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_11"]
+atlas = ExtResource("1_tex")
+region = Rect2(1200, 224, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_12"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 448, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_13"]
+atlas = ExtResource("1_tex")
+region = Rect2(240, 448, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_14"]
+atlas = ExtResource("1_tex")
+region = Rect2(480, 448, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_15"]
+atlas = ExtResource("1_tex")
+region = Rect2(720, 448, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_16"]
+atlas = ExtResource("1_tex")
+region = Rect2(960, 448, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_17"]
+atlas = ExtResource("1_tex")
+region = Rect2(1200, 448, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_18"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 672, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_19"]
+atlas = ExtResource("1_tex")
+region = Rect2(240, 672, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_20"]
+atlas = ExtResource("1_tex")
+region = Rect2(480, 672, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_21"]
+atlas = ExtResource("1_tex")
+region = Rect2(720, 672, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_22"]
+atlas = ExtResource("1_tex")
+region = Rect2(960, 672, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_23"]
+atlas = ExtResource("1_tex")
+region = Rect2(1200, 672, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_24"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 896, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_25"]
+atlas = ExtResource("1_tex")
+region = Rect2(240, 896, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_26"]
+atlas = ExtResource("1_tex")
+region = Rect2(480, 896, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_27"]
+atlas = ExtResource("1_tex")
+region = Rect2(720, 896, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_28"]
+atlas = ExtResource("1_tex")
+region = Rect2(960, 896, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_29"]
+atlas = ExtResource("1_tex")
+region = Rect2(1200, 896, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_30"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 1120, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_31"]
+atlas = ExtResource("1_tex")
+region = Rect2(240, 1120, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_32"]
+atlas = ExtResource("1_tex")
+region = Rect2(480, 1120, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_33"]
+atlas = ExtResource("1_tex")
+region = Rect2(720, 1120, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_34"]
+atlas = ExtResource("1_tex")
+region = Rect2(960, 1120, 240, 224)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_35"]
+atlas = ExtResource("1_tex")
+region = Rect2(1200, 1120, 240, 224)
+filter_clip = true
+
+[resource]
+animations = [{
+"frames": [
+{"duration": 1.0, "texture": SubResource("AtlasTexture_0")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_1")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_2")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_3")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_4")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_5")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_6")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_7")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_8")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_9")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_10")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_11")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_12")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_13")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_14")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_15")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_16")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_17")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_18")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_19")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_20")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_21")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_22")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_23")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_24")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_25")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_26")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_27")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_28")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_29")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_30")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_31")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_32")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_33")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_34")},
+{"duration": 1.0, "texture": SubResource("AtlasTexture_35")}
+],
+"loop": false,
+"name": &"default",
+"speed": 24.0
+}]
+metadata/anchor = Vector2(120, 144)
+metadata/base_width = 156
+metadata/axis = Vector2(0.5, 0.8660254)
+metadata/release_frame = 24
+metadata/muzzles = PackedVector2Array(83.3326, 153.4849, 83.331, 153.4856, 83.3195, 153.491, 83.2883, 153.5055, 83.2276, 153.5338, 83.1275, 153.5805, 82.9781, 153.6502, 82.7697, 153.7473, 83.1203, 154.4724, 84.7118, 156.4085, 87.5905, 159.5627, 91.9963, 163.8168, 98.6131, 169.0182, 107.7836, 174.6169, 118.8463, 179.285, 130.4961, 181.4928, 141.1236, 180.6878, 149.4152, 178.0373, 154.7147, 175.5699, 156.5851, 174.5358, 156.5851, 174.5358, 156.5851, 174.5358, 156.5851, 174.5358, 156.5851, 174.5358, 153.4501, 169.1058, 151.3711, 165.5049, 151.7325, 166.1308, 152.5921, 167.6197, 153.6451, 169.4434, 154.715, 171.2967, 155.6578, 172.9297, 156.3293, 174.0926, 156.5851, 174.5358, 156.5851, 174.5358, 156.5851, 174.5358, 156.5851, 174.5358)

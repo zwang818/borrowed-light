@@ -617,19 +617,23 @@ func run() -> void:
 			print("STAGE: calibration trial")
 			level.player.global_position = level.calibration_stand
 			var center: Vector2 = (level.calibration_targets[0].position+level.calibration_targets[1].position)*0.5
-			for attempt in range(6):
+			await press("arm_scatter")
+			for tick in range(4):
 				var motion := InputEventMouseMotion.new()
-				motion.position = level.get_viewport().get_canvas_transform()*center
+				motion.position = level.get_viewport().get_canvas_transform() * center
+				if DisplayServer.get_name() != "headless":
+					root.warp_mouse(motion.position)
 				root.push_input(motion,true)
 				await physics_frame
-				await physics_frame
-				level.player.holster_remaining = 2
-				level.player.set_attack_mode(level.player.AttackMode.SCATTER)
-				var origin: Vector2 = level.player.get_shot_origin(level.player.AttackMode.SCATTER).position
-				check(level.player.fire_scatter(origin.direction_to(center)),"Real scatter burst accepted during trial")
-				await wait_game(0.9)
-				if level.flow_state.calibrated: break
-				level.player.global_position -= level.calibration_direction*6
+			if level.player.get_global_mouse_position().distance_to(center) < 3.0:
+				await press("shoot")
+				check(level.player.scatter_remaining > 0.0,"Calibration accepts the actual attack input")
+			else:
+				var muzzle: Vector2 = level.player.get_shot_origin(level.player.AttackMode.SCATTER).position
+				level.player.holster_remaining = level.player.HOLSTER_DELAY
+				level.player.update_combat_mode()
+				check(level.player.fire_scatter(muzzle.direction_to(center)),"Calibration accepts a real aimed shot")
+			await wait_game(0.9)
 		print("STAGE: calibration finished ",level.flow_state.calibrated)
 		check(level.flow_state.calibrated and level.player.scatter_unlocked,"One real scatter burst hits both calibration contacts")
 		if not level.flow_state.calibrated:
@@ -641,6 +645,8 @@ func run() -> void:
 			print("STAGE: return loading")
 			check(await wait_scene("res://scenes/gameplay/spine_level.tscn"),"Actual loading returns to the second-level platform")
 			check(level.hero().scatter_unlocked and level.state.calibrated,"Manufactured ability survives the round trip")
+			check(level.hero().pulse_gun.directional_enabled and level.hero().scatter_burst_script == level.hero().SPLIT_SCATTER,
+				"Production return platform equips both new weapon modules")
 			var arrival: Vector2 = level.anchor("ScatterReturnEntry")
 			check(level.hero().global_position.is_equal_approx(arrival)
 				and arrival.distance_to(level.anchor("ReturnDuct")) < 15.0

@@ -108,6 +108,7 @@ func _ready() -> void:
 		transfer_data.erase("snapshot") # Never restore the source abdomen in the spine.
 		get_tree().set_meta("journey_session",{"path":save_path,"data":transfer_data})
 	await super._ready()
+	hero().equip_revised_weapons(self)
 	entry_ready = false
 	add_child(scatter_approach) # Own the base prompt even though this flow hides it.
 	scatter_approach.hide()
@@ -714,7 +715,7 @@ func _interact(key: String) -> void:
 			if not state.calibrated:
 				_talk("脊液取液台",["小一|压力接口和右臂的图纸一致，装配后再来接入吧。"],func(): pass)
 			elif not state.fluid_tutorial:
-				_talk("脊柱循环工质",["神明|这里循环的是蓄压脊液。你的右臂每次齐射，都要释放一份压力。", "小一|空了就回来补充。左臂的激光，还能继续用。"],func(): refill_time = 0)
+				_talk("脊柱循环工质",["神明|这里循环的是蓄压脊液。你的右臂每次发射重弹，都要释放一份压力。", "小一|空了就回来补充。左臂的脉冲枪还能继续用。"],func(): refill_time = 0)
 			else: refill_time = 0
 		"ExitTerminal":
 			if not state.calibrated:
@@ -832,7 +833,7 @@ func _recover_first_fall() -> void:
 	hero().restore_player(first_fall_spawn.global_position,hero().max_health,[&"pulse_gun"])
 	hero().scatter_unlocked = state.calibrated
 	hero().pressure = state.ammo
-	defense.orbs.clear()
+	defense.clear_ordnance()
 	_update_camera()
 	$Camera2D.reset_smoothing()
 	$Camera2D.force_update_scroll()

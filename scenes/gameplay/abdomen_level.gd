@@ -1358,7 +1358,7 @@ func _request_story(id: StringName) -> void:
 		&"pulse_workbench": {"title": "接入制造台", "summary": "", "confirm": "完成装配", "category": "通讯", "dialogue": [
 			{"speaker": "小一", "text": "图纸和接口对上了。"},
 			{"speaker": "神明", "text": "把模块接入左臂。它会先蓄力，再释放一道脉冲。"},
-			{"speaker": "神明", "text": "试着按下鼠标左键。前面有维护单元，小心些。"}]},
+			{"speaker": "神明", "text": "按住攻击键蓄力，松开就射。蓄满也会自动发射。前面有维护单元，小心些。"}]},
 		&"workshop_origin": {"title": "操作台的记录", "summary": "", "confirm": "结束通话", "category": "通讯", "dialogue": [
 			{"speaker": "小一", "text": "这里的接口，和我身上的一样。"},
 			{"speaker": "神明", "text": "这里……就是我制造你的地方。"},
@@ -1539,7 +1539,7 @@ func _update_pulse_gate_contact() -> void:
 		if player.get_slide_collision(index).get_collider() == pulse_assembly_gate:
 			if not touching_pulse_gate:
 				touching_pulse_gate = true
-				_show_notification("请先到制造台装配激光装置。")
+				_show_notification("请先到制造台装配脉冲机械臂。")
 			return
 	touching_pulse_gate = false
 

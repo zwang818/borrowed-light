@@ -24,7 +24,7 @@ func _ready() -> void:
 	var previous := $Facing/PulseGun
 	$Facing.remove_child(previous)
 	previous.free()
-	pulse_gun = preload("res://tests/manual/b_combat/muzzle_pulse_gun.tscn").instantiate()
+	pulse_gun = preload("res://scenes/weapons/muzzle_pulse_gun.tscn").instantiate()
 	pulse_gun.name = "PulseGun"
 	pulse_gun.muzzle_owner = self
 	$Facing.add_child(pulse_gun)
@@ -108,10 +108,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		holster_remaining = HOLSTER_DELAY
 		attack_mode = selected_mode
 	if attack_mode == AttackMode.SCATTER and event.is_action_pressed(shoot_action):
-		fire_scatter(mouse_facing)
+		fire_scatter(_scatter_input_direction())
 		get_viewport().set_input_as_handled()
 		return
 	super._unhandled_input(event)
+
+func _scatter_input_direction() -> Vector2:
+	return mouse_facing
 
 func fire_scatter(direction: Vector2) -> bool:
 	if not scatter_unlocked or attack_mode != AttackMode.SCATTER or is_dead or not controls_enabled or has_protocol or scatter_remaining > 0.0 or direction.is_zero_approx():
@@ -152,7 +155,7 @@ func get_shot_origin(mode: int) -> Dictionary:
 		var target: Object = preload("res://scenes/weapons/laser_trace.gd").damage_receiver(hit.collider)
 		if (hit.collider.collision_layer & 1) != 0 or not is_instance_valid(target) or not target.has_method("apply_damage"):
 			target = null
-		return {"position": hit.position, "blocked": true, "target": target}
+		return {"position": hit.position, "blocked": true, "target": target, "normal": hit.normal}
 	var bounds: Rect2 = pulse_gun.map_bounds
 	var outside := bounds.has_area() and not bounds.has_point(desired)
 	return {"position": desired if not outside else global_position, "blocked": outside, "target": null}

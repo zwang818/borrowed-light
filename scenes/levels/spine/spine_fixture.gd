@@ -74,8 +74,6 @@ func _draw() -> void:
 			_draw_seam()
 		"dock_flange":
 			_draw_dock_flange()
-		"wall_emitter":
-			_draw_emitter()
 		"ground_electrode":
 			_draw_electrode()
 		"isolation_gate":
@@ -121,19 +119,6 @@ func _draw_dock_flange() -> void:
 		draw_rect(Rect2(x + 3.0, -half.y + 3.0, 1.0, span.y - 6.0), EDGE.darkened(0.26))
 	for y in range(int(-half.y + 7.0), int(half.y - 4.0), 12):
 		_bolt(Vector2(-1, y))
-
-func _draw_emitter() -> void:
-	var copper := Color("a76544")
-	_panel(Rect2(-28, -17, 48, 34), Color("66413c"))
-	_panel(Rect2(-25, -12, 22, 24), Color("474042"), 2)
-	for x in [-20.0, -13.0]:
-		draw_rect(Rect2(x, -7, 3, 14), INK)
-	_panel(Rect2(-6, -9, 31, 18), copper, 3)
-	draw_rect(Rect2(15, -13, 12, 26), Color("402b31"))
-	_panel(Rect2(20, -13, 12, 26), Color("6d5250"), 2)
-	draw_rect(Rect2(28, -8, 6, 16), INK)
-	draw_rect(Rect2(31, -5, 3, 10), Color("c27d63"))
-	_lamp(Rect2(-20, -14, 7, 3), AMBER)
 
 func _draw_electrode() -> void:
 	var radius := span.x * 0.5

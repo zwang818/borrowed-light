@@ -3,6 +3,10 @@ extends RefCounted
 static func damage_receiver(collider: Object) -> Object:
 	return collider.get_damage_receiver() if collider != null and collider.has_method("get_damage_receiver") else collider
 
+static func direction_from_muzzle(origin: Vector2, aim_point: Vector2, fallback: Vector2) -> Vector2:
+	var offset := aim_point - origin
+	return offset.normalized() if aim_point.is_finite() and offset.dot(fallback) > 8.0 else fallback
+
 static func distance_to_boundary(origin: Vector2, direction: Vector2, bounds: Rect2) -> float:
 	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
 		return 0.0
@@ -32,6 +36,7 @@ static func trace(space: PhysicsDirectSpaceState2D, origin: Vector2, direction: 
 		points.append(end)
 	else:
 		result.hit = true
+		result.normal = hit.normal
 		points.append(hit.position)
 		var collider := hit.collider as CollisionObject2D
 		if collider != null and (collider.collision_layer & 1) == 0:

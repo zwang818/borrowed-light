@@ -1,12 +1,33 @@
 extends "res://scenes/gameplay/abdomen_boss_level.gd"
 
 const TEST_PULSE := preload("res://tests/manual/b_combat/parallel_cleaner/test_pulse.gd")
-const PULSE_SCENE := preload("res://tests/manual/b_combat/muzzle_pulse_gun.tscn")
+const PULSE_SCENE := preload("res://scenes/weapons/muzzle_pulse_gun.tscn")
 const PLAYTEST_ENTRY := Vector2(640, 679)
+var legacy_ray_diagnostics := false
 var prototype_ready := false
+var pulse_trace: Node2D
+var pulse_trace_start := Vector2.ZERO
+var pulse_trace_end := Vector2.ZERO
+var pulse_trace_kind: StringName
 
 
 func _configure_player() -> void:
+	if not legacy_ray_diagnostics:
+		await super._configure_player()
+		player.equip_revised_weapons(self)
+		pulse_trace = Node2D.new()
+		pulse_trace.z_index = 9
+		pulse_trace.draw.connect(_draw_pulse_trace)
+		add_child(pulse_trace)
+		player.pulse_gun.shot_fired.connect(func(at: Vector2):
+			pulse_trace_start = at
+			pulse_trace_kind = &""
+			pulse_trace.queue_redraw())
+		player.pulse_gun.wave_resolved.connect(func(kind: StringName, at: Vector2, _actor: Node2D, _damage: int):
+			pulse_trace_end = at
+			pulse_trace_kind = kind
+			pulse_trace.queue_redraw())
+		return
 	var parent: Node = player.pulse_gun.get_parent()
 	var prior: Node = player.pulse_gun
 	parent.remove_child(prior)
@@ -61,10 +82,19 @@ func _input(event: InputEvent) -> void:
 
 func set_combat_debug(active: bool) -> void:
 	combat_debug = active
-	player.pulse_gun.trace_debug = active
+	if legacy_ray_diagnostics:
+		player.pulse_gun.trace_debug = active
+	else:
+		pulse_trace.queue_redraw()
 	if is_instance_valid(boss):
 		boss.combat_debug = active
 		boss.debug_shapes.queue_redraw()
+
+func _draw_pulse_trace() -> void:
+	if combat_debug and not pulse_trace_kind.is_empty():
+		var end := pulse_trace.to_local(pulse_trace_end)
+		pulse_trace.draw_dashed_line(pulse_trace.to_local(pulse_trace_start), end, Color.CHARTREUSE, 1.0, 5.0)
+		pulse_trace.draw_circle(end, 5.0, Color.YELLOW if pulse_trace_kind != &"end" else Color.AQUAMARINE, false, 1.5)
 
 func _can_begin_fusion_here() -> bool:
 	return prototype_ready
@@ -73,6 +103,9 @@ func _can_begin_fusion_here() -> bool:
 func _retry_level() -> void:
 	is_level_complete = false
 	super._retry_level()
+	pulse_trace_kind = &""
+	if is_instance_valid(pulse_trace):
+		pulse_trace.queue_redraw()
 	robot_visual.show()
 	dead_enemies = 0
 	for enemy in enemies:

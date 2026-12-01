@@ -1,0 +1,273 @@
+{
+  "frames": [
+    {
+      "filename": "borrowed-light-bracket-dispersal 0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 1",
+      "frame": {
+        "x": 90,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 2",
+      "frame": {
+        "x": 180,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 3",
+      "frame": {
+        "x": 0,
+        "y": 68,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 4",
+      "frame": {
+        "x": 90,
+        "y": 68,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 5",
+      "frame": {
+        "x": 180,
+        "y": 68,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 6",
+      "frame": {
+        "x": 0,
+        "y": 136,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 7",
+      "frame": {
+        "x": 90,
+        "y": 136,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 8",
+      "frame": {
+        "x": 180,
+        "y": 136,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-dispersal 9",
+      "frame": {
+        "x": 0,
+        "y": 204,
+        "w": 90,
+        "h": 68
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 90,
+        "h": 68
+      },
+      "sourceSize": {
+        "w": 90,
+        "h": 68
+      },
+      "duration": 17
+    }
+  ],
+  "meta": {
+    "app": "https://github.com/patch-gg/pixelfx",
+    "version": "1",
+    "image": "borrowed-light-bracket-dispersal.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 270,
+      "h": 272
+    },
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "borrowed-light-bracket-dispersal",
+        "from": 0,
+        "to": 9,
+        "direction": "forward"
+      }
+    ],
+    "pixelfx": {
+      "id": "scifi/borrowed-light-bracket-dispersal",
+      "name": "Borrowed Light – Bracket end dispersal",
+      "fps": 60,
+      "loop": false,
+      "frames": 10,
+      "frameSize": [
+        90,
+        68
+      ],
+      "pivot": [
+        62,
+        34
+      ],
+      "columns": 3
+    },
+    "borrowed_light": {
+      "charge": {
+        "maximum_charge_seconds": 0.8,
+        "range_at_tap": 100,
+        "range_at_full_charge": 220,
+        "range_interpolation": "linear",
+        "reference_wave_speed": 750,
+        "launch": "release_or_full_charge"
+      },
+      "playback": {
+        "sample": "elapsed_seconds_after_expiry",
+        "damage": false
+      }
+    }
+  }
+}

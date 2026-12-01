@@ -4,6 +4,7 @@ const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const ABDOMEN_PATH := "user://test_snapshot_abdomen.json"
 const SPINE_PATH := "user://test_snapshot_spine.json"
 const DEATH_PATH := "user://test_snapshot_death.json"
+const LEGACY_SCATTER := preload("res://tests/manual/b_combat/scatter_burst_a.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -47,12 +48,15 @@ func _write() -> void:
 	abdomen._open_door("p1_terminal_access_gate")
 	abdomen.terminal.get_node("FacilityVisual").set_power(true)
 	assert(abdomen.player.pulse_gun.request_fire(Vector2.RIGHT))
+	abdomen.player.pulse_gun.release_charge()
+	abdomen.player.pulse_gun.restore_shot_cooldown(0.15)
 	abdomen.game_menus.toggle_pause()
 	assert(abdomen._save_journey() == OK)
 	assert(SAVE.read_save(ABDOMEN_PATH).version == 2)
 
 	var spine = await _continue_from_title(SPINE_PATH)
 	var player = spine.get_node("SpawnPoints/PlayerSpawn/Player")
+	assert(player.pulse_gun.directional_enabled and player.scatter_burst_script == player.SPLIT_SCATTER)
 	player.global_position += Vector2(30.25, -18.75)
 	player.apply_damage(1)
 	assert(player.set_attack_mode(player.AttackMode.SCATTER))
@@ -79,7 +83,9 @@ func _write() -> void:
 	var hazard := {"position": [player.global_position.x + 100, player.global_position.y],
 		"direction": [-1, 0], "travel_left": 97.5}
 	spine.entrance_hazards.restore_journey_state({"orbs": [hazard]})
-	var burst = player.scatter_burst_script.new()
+	# An older V2 save may contain a live legacy spray. Test migration alongside
+	# the new heavy-shell and post-split phases in the same encounter.
+	var burst = LEGACY_SCATTER.new()
 	burst.player = player
 	player.get_parent().add_child(burst)
 	burst.global_position = player.global_position
@@ -87,6 +93,21 @@ func _write() -> void:
 	burst.distances[0] = 50.5
 	burst.spent[0] = true
 	burst.age = 0.17
+	var heavy = player.scatter_burst_script.new()
+	heavy.player = player
+	player.get_parent().add_child(heavy)
+	heavy.heavy.global_position = player.global_position + Vector2(20, 5)
+	heavy.heavy_remaining = 109.0
+	var split = player.scatter_burst_script.new()
+	split.player = player
+	player.get_parent().add_child(split)
+	split.split_shell(player.global_position + Vector2(40, 0), sentry)
+	split.pellets[0].remaining = 46.5
+	var gun = player.pulse_gun
+	var wave = gun.spawn_wave(player.global_position + Vector2(35, 4), Vector2.RIGHT, 160.0, true, 0.40)
+	wave.distance = 29.5
+	wave.global_position += Vector2(29.5, 0)
+	gun.restore_shot_cooldown(0.20)
 	spine.state.first_fall = true
 	assert(spine._save_progress())
 
@@ -112,7 +133,10 @@ func _read() -> void:
 	var abdomen = await _continue_from_title(ABDOMEN_PATH)
 	assert(abdomen.player.global_position.is_equal_approx(abdomen._find_spawn_position()))
 	assert(abdomen.player.health == 2 and is_equal_approx(abdomen.player.web_speed_factor, 0.6))
-	assert(abdomen.player.pulse_gun.state == abdomen.player.pulse_gun.State.CHARGING)
+	assert(abdomen.player.pulse_gun.state == abdomen.player.pulse_gun.State.IDLE)
+	assert(is_equal_approx(abdomen.player.pulse_gun.minimum_shot_interval, 0.40))
+	assert(not abdomen.player.pulse_gun.release_requested)
+	assert(is_equal_approx(abdomen.player.pulse_gun.shot_cooldown_left(), 0.15))
 	var cleaner = abdomen.enemies[0]
 	assert(cleaner.health == cleaner.max_health - 1 and cleaner.state == cleaner.State.WARNING)
 	assert(is_equal_approx(cleaner.remaining, 0.37) and is_equal_approx(cleaner.web_cooldown, 1.2))
@@ -144,14 +168,24 @@ func _read() -> void:
 	assert(is_equal_approx(spine.entrance_hazards.elapsed, 8.25) and spine.entrance_hazards.ring_hit_cycle[0] == 1)
 	assert(is_equal_approx(spine.entrance_hazards.orbs.back().travel_left, 97.5))
 	assert(is_equal_approx(spine.get_node("EnemyProjectiles").get_child(0).travelled, 53.5))
-	var burst = get_first_node_in_group("b_scatter_flashes")
+	var shots := get_nodes_in_group("b_scatter_flashes")
+	var burst = shots.filter(func(shot): return shot is LEGACY_SCATTER)[0]
 	assert(burst.spent[0] and is_equal_approx(burst.distances[0], 50.5))
+	var heavy = shots.filter(func(shot): return "heavy" in shot and is_instance_valid(shot.heavy))[0]
+	var split = shots.filter(func(shot): return "pellets" in shot and shot.pellets.size() == 5)[0]
+	assert(is_equal_approx(heavy.heavy_remaining, 109.0) and is_equal_approx(split.pellets[0].remaining, 46.5))
+	assert(split.pellets[0].excluded_actor == sentry and split.pellets[2].excluded_actor == null)
+	var gun = player.pulse_gun
+	var wave = gun.ordnance.get_children().filter(func(node): return node.get_script() == gun.WAVE)[0]
+	assert(is_equal_approx(wave.distance, 29.5) and is_equal_approx(wave.shot_reach, 160.0))
+	assert(is_equal_approx(wave.charge_seconds, 0.40) and is_equal_approx(gun.shot_cooldown_left(), 0.20))
 
 	spine = await _continue_from_title(DEATH_PATH)
 	player = spine.get_node("SpawnPoints/PlayerSpawn/Player")
 	assert(paused and player.is_dead and player.health == 0 and spine.menus.page == spine.menus.Page.DEATH)
 	spine._retry()
 	assert(not paused and not player.is_dead and player.scatter_unlocked)
+	assert(is_equal_approx(player.pulse_gun.minimum_shot_interval, 0.40) and player.pulse_gun.shot_cooldown_left() == 0.0)
 
 	abdomen = await _continue_from_title(ABDOMEN_PATH)
 	abdomen.player.health = 2

@@ -131,7 +131,11 @@ godot --headless --path . --script res://tests/manual/a_map/web_break_check.gd
 正式旅程在出口小房间触发并联清扫者。两台出口清扫者停机后会合体，南侧主入口门关闭。Boss 战中死亡后可在主入口门外重试，已击败的清扫者保持停机，重新进门即可挑战满耐久的 Boss。Boss 停机后主入口门重开，终端区域入口在并联清扫者和其他清扫者均停机后开放。找到口令并完成终端授权，再从原出口转场去脊柱。Boss 的实体底盘、护甲命中、半血清场协议和随机安全缺口使用同一套运行资源。
 
 - `BossEntrance` 和 `BossRetryPoint` 是腹腔运行场景的入口与重试标记。战斗入口门 `p1_boss_entry_gate` 由战斗状态恢复，沿用第 1 层世界碰撞。
+- Boss 的搜索、抬手预警和攻击区延伸到关闭门的房内侧，门外按实体遮挡处理。`configure_arena(zone, doors)` 接收房间多边形与门的矩形碰撞形状，覆盖仍在战斗房内但已越出地板多边形的门槛站位。
 - 并联清扫者的背壳和金属下缘沿用第 3 层受击查询。腹腔运行场景的 Boss 底盘与小一脚底分别使用第 9、10 层，命中判定继续使用原伤害代理。管道落点查询包含当前角色移动掩码。
-- 脉冲可通过 `take_pulse_hit(amount, shooter)` 向并联清扫者传递命中来源，持续光束对同一对象只伤害一次。`snapshot.room.parallel_cleaner` 保存 Boss 胜负、耐久与清场协议进度，兼容原存档。
+- 左臂按住攻击键蓄力，松开发射，满 0.8 秒自动发一发。折角脉冲射程随蓄力从 100 增至 220 世界单位，飞行首碰结算一次伤害。蓄力至少 0.60 秒且在距炮口 100 单位内接触时扣 2 点，其他有效命中扣 1 点。脉冲通过 `take_pulse_hit(amount, shooter)` 向并联清扫者传递命中来源。
+- 正式腹腔、输能脊柱、返程工坊和 Combat Test 共用 `scenes/weapons/directional_pulse/`。第一关仍由原工作台授予左臂能力。
+- 第二关仍须取图纸、返程制造，再用同一发重弹分裂出的弹丸点亮两个校准触点。右臂正式解锁后，每发重弹消耗一份压力，分裂成五枚独立结算的弹丸。
+- `snapshot.room.parallel_cleaner` 保存 Boss 胜负、耐久与清场协议进度。旅程存档也可恢复飞行中的脉冲、重弹和分裂弹，旧存档中的已发射齐射仍能完成。
 
 [F6 独立测试房](../tests/manual/b_combat/parallel_cleaner/abdomen_boss_playtest.tscn) 继续提供 B 快进、R 重试和 O 调试。 [正式旅程回归](../tests/manual/gameplay/abdomen_boss_journey_check.gd)覆盖合体门禁、正式脉冲、半血存档、死亡重试、终端口令和第二关转场。
