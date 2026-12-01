@@ -68,6 +68,20 @@ func run() -> void:
 	DirAccess.remove_absolute(PATH)
 	JOURNEY.erase(JOURNEY_PATH)
 	var defaults := BINDINGS.defaults()
+	var legacy := defaults.duplicate(true)
+	legacy.erase("switch_arm")
+	legacy.arm_pulse = [BINDINGS.key(KEY_1), null]
+	legacy.arm_scatter = [BINDINGS.key(KEY_2), null]
+	check(BINDINGS.sanitize(legacy) == defaults, "Old default arm keys migrate to the R toggle")
+	legacy.interact[0] = BINDINGS.key(KEY_R)
+	var migrated := BINDINGS.sanitize(legacy)
+	check(migrated.interact[0] == BINDINGS.key(KEY_R) and migrated.switch_arm[0] == BINDINGS.key(KEY_2),
+		"Migration keeps a custom use of R and reuses a freed arm key")
+	legacy.erase("inventory")
+	legacy.interact[0] = BINDINGS.key(KEY_TAB)
+	migrated = BINDINGS.sanitize(legacy)
+	check(migrated.interact[0] == BINDINGS.key(KEY_TAB) and migrated.inventory[0] == BINDINGS.key(KEY_I),
+		"Introducing the backpack preserves an older custom use of Tab")
 	var corrupt := defaults.duplicate(true)
 	corrupt.move_left[0] = BINDINGS.key(KEY_W)
 	check(BINDINGS.sanitize(corrupt)==defaults,"Conflicting saved controls safely revert to defaults")
@@ -113,8 +127,7 @@ func run() -> void:
 	await bind_key(panel,"interact",1,KEY_ENTER)
 	check(panel.visible and panel.waiting_action.is_empty(),"Binding Enter does not also activate a focused menu button")
 	await bind_key(panel,"b_sprint",0,KEY_CTRL)
-	await bind_key(panel,"arm_pulse",0,KEY_V)
-	await bind_key(panel,"arm_scatter",0,KEY_B)
+	await bind_key(panel,"switch_arm",0,KEY_V)
 	await bind_key(panel,"pause",0,KEY_P)
 	check(InputMap.action_has_event(&"pause",BINDINGS.decode(BINDINGS.key(KEY_ESCAPE))),"Escape always remains a working pause fallback")
 	var gamepad := InputEventJoypadButton.new()
@@ -145,9 +158,9 @@ func run() -> void:
 		await process_frame
 		check(root.get_visible_rect().encloses(panel.panel.get_global_rect()),"Keys tab fits 16:9 and 4:3")
 		await capture("layout_%dx%d" % [dimensions.x,dimensions.y])
-	var font := preload("res://assets/fonts/noto_sans_sc_settings.ttf")
 	for control in panel.find_children("*","Control",true,false):
 		if control is Label or control is Button:
+			var font: Font = control.get_theme_font("font")
 			for character in control.text:
 				if character.unicode_at(0)>32: check(font.has_char(character.unicode_at(0)),"Key page glyph: "+character)
 	click(panel.back_button)
@@ -195,10 +208,10 @@ func run() -> void:
 	player.learn_pulse()
 	player.scatter_unlocked = true
 	player.inspection_remaining = 0
-	await press(KEY_B)
-	check(player.selected_mode==player.AttackMode.SCATTER,"Rebound B switches to the unlocked scatter arm")
 	await press(KEY_V)
-	check(player.selected_mode==player.AttackMode.LASER,"Rebound V selects the pulse arm")
+	check(player.selected_mode==player.AttackMode.SCATTER,"Rebound V switches to the unlocked scatter arm")
+	await press(KEY_V)
+	check(player.selected_mode==player.AttackMode.LASER,"Pressing V again selects the pulse arm")
 	await mouse(MOUSE_BUTTON_LEFT)
 	check(player.pulse_gun.state==player.pulse_gun.State.IDLE,"Old left mouse no longer fires")
 	await mouse(MOUSE_BUTTON_RIGHT)
@@ -223,15 +236,18 @@ func run() -> void:
 	await process_frame
 	BINDINGS.apply(defaults)
 	player.scatter_unlocked = false
-	await press(KEY_2)
-	check(player.selected_mode==player.AttackMode.LASER,"Default 2 cannot bypass scatter acquisition")
+	await press(KEY_R)
+	check(player.selected_mode==player.AttackMode.LASER,"Default R cannot bypass scatter acquisition")
 	player.scatter_unlocked = true
 	await press(KEY_2)
-	check(player.selected_mode==player.AttackMode.SCATTER,"Default 2 still selects learned scatter")
-	await press(KEY_1)
-	check(player.selected_mode==player.AttackMode.LASER,"Default 1 still selects learned pulse")
+	check(player.selected_mode==player.AttackMode.LASER,"The former number key no longer switches the attack arm")
+	await press(KEY_R)
+	check(player.selected_mode==player.AttackMode.SCATTER and player.attack_mode==player.AttackMode.SCATTER,
+		"Default R selects and raises the learned scatter arm")
+	await press(KEY_R)
+	check(player.selected_mode==player.AttackMode.LASER,"Pressing R again selects the pulse arm")
 	player.pulse_gun.request_fire(Vector2.RIGHT)
-	await press(KEY_2)
+	await press(KEY_R)
 	check(player.selected_mode==player.AttackMode.LASER,"Rebindable arm actions preserve the charge switch restriction")
 	player.pulse_gun.cancel()
 	level.queue_free()

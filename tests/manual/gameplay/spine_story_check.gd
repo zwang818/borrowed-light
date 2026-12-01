@@ -248,7 +248,7 @@ func run() -> void:
 	create_timer(180,true,false,true).timeout.connect(func(): printerr("FAIL: watchdog timeout"); quit(1))
 	Engine.time_scale = 4
 	Engine.physics_ticks_per_second = 240
-	for path in ["spine_flow_state","spine_flow_player","spine_calibration_target","spine_flow_gate","spine_protocol_panel","spine_protocol_rail","spine_patrol_demo","spine_flow_loading","spine_story_defense","spine_story_signals","spine_story_level","spine_workshop_visit"]:
+	for path in ["spine_flow_state","spine_flow_player","spine_flow_gate","spine_protocol_panel","spine_protocol_rail","spine_patrol_demo","spine_flow_loading","spine_story_defense","spine_story_signals","spine_story_level","spine_workshop_visit"]:
 		var script = load("res://scenes/gameplay/"+path+".gd")
 		check(script != null and script.can_instantiate(),"Script compiles: "+path)
 	if not failures.is_empty():
@@ -262,7 +262,7 @@ func run() -> void:
 	check(level.story_ready,"Playable entry initializes")
 	if level.story_ready:
 		check(not level.hero().scatter_unlocked and level.hero().pulse_gun_equipped,"Entry grants only the inherited pulse arm")
-		check(not level.pressure_panel.visible, "The scatter pressure panel is hidden before calibration")
+		check(not level.pressure_panel.visible, "The scatter pressure panel is hidden before assembly")
 		check(not level.authorized_gate.is_open,"Authorization gate starts physically locked")
 		check(level.defense.emitters.size()==8 and level.defense.electrodes.size()==7,"Authored defense devices drive real damage")
 		check(is_equal_approx(level.defense.cycle_speed, 4.0 / 3.0), "Entrance devices release 25% sooner each cycle")
@@ -581,8 +581,15 @@ func run() -> void:
 		await press("interact")
 		await dialogue()
 		check(level.state.scatter_blueprint and not level.hero().scatter_unlocked,"Blueprint records knowledge without granting the scatter arm")
+		check(level._inventory_items() == [level.ITEMS.SCATTER_BLUEPRINT], "The completed dialogue grants the scatter blueprint")
+		check(paused and level.item_acquisition.visible
+			and level.item_acquisition._picture.texture == level.ITEMS.ITEMS[level.ITEMS.SCATTER_BLUEPRINT].image
+			and level.item_acquisition._item_info.text == "散弹图纸 · 用于装配右臂散弹模块",
+			"The first completed dialogue shows the scatter schematic and its purpose")
+		await capture("scatter_blueprint_acquired")
+		await press("pause")
 		check(level.status_notice.visible and level.status_label.text == "请通过返程井前往制造台",
-			"Reading the blueprint shows the return-duct instruction in the top banner")
+			"Closing the award shows the return-duct instruction in the top banner")
 		await capture("scatter_blueprint_hint")
 		var original_room = level
 		var before_baseline: Dictionary = level.state.baseline.duplicate(true)
@@ -608,39 +615,24 @@ func run() -> void:
 			return
 		level.player.global_position = level.interaction_points[&"pulse_workbench"].global_position+Vector2(0,36)
 		await physics_frame
-		print("WORKSHOP BENCH: ",level.player.global_position," anchor ",level.interaction_points[&"pulse_workbench"].global_position," clear ",level._visit_line_clear(level.player.global_position,level.interaction_points[&"pulse_workbench"].global_position)," paused ",paused," busy ",level.visit_busy," completed ",level.is_level_complete)
 		await press("interact")
+		check(level.blueprint_submission.visible and not level.inventory_panel.visible,
+			"The returning workbench opens a dedicated blueprint confirmation")
+		level.blueprint_submission._confirm.pressed.emit()
 		await dialogue()
-		check(level.calibration_active and not level.player.scatter_unlocked,"Manufacture starts a trial without committing the ability")
+		check(level.flow_state.assembled and level.player.scatter_unlocked
+			and level.player.inspection_remaining > 0.0 and level.player.selected_mode == level.player.AttackMode.SCATTER,
+			"Completing assembly grants the scatter arm and plays its inspection pose")
+		check(level.notify_bg.visible and level.notify_label.text.ends_with("切换攻击手臂。") and level.player.pressure == 0,
+			"Assembly first explains arm switching and starts with empty pressure")
 		await capture("workshop")
-		if level.calibration_active:
-			print("STAGE: calibration trial")
-			level.player.global_position = level.calibration_stand
-			var center: Vector2 = (level.calibration_targets[0].position+level.calibration_targets[1].position)*0.5
-			for attempt in range(6):
-				var motion := InputEventMouseMotion.new()
-				motion.position = level.get_viewport().get_canvas_transform()*center
-				root.push_input(motion,true)
-				await physics_frame
-				await physics_frame
-				level.player.holster_remaining = 2
-				level.player.set_attack_mode(level.player.AttackMode.SCATTER)
-				var origin: Vector2 = level.player.get_shot_origin(level.player.AttackMode.SCATTER).position
-				check(level.player.fire_scatter(origin.direction_to(center)),"Real scatter burst accepted during trial")
-				await wait_game(0.9)
-				if level.flow_state.calibrated: break
-				level.player.global_position -= level.calibration_direction*6
-		print("STAGE: calibration finished ",level.flow_state.calibrated)
-		check(level.flow_state.calibrated and level.player.scatter_unlocked,"One real scatter burst hits both calibration contacts")
-		if not level.flow_state.calibrated:
-			print("CALIBRATION: ",level.calibration_stand," targets ",level.calibration_targets.map(func(t):return t.position)," hits ",level.calibration_hits)
-		else:
+		if level.flow_state.assembled:
 			level.player.global_position = level.ducts[&"duct_arrival"].point.global_position+Vector2(0,36)
 			await physics_frame
 			await press("interact")
 			print("STAGE: return loading")
 			check(await wait_scene("res://scenes/gameplay/spine_level.tscn"),"Actual loading returns to the second-level platform")
-			check(level.hero().scatter_unlocked and level.state.calibrated,"Manufactured ability survives the round trip")
+			check(level.hero().scatter_unlocked and level.state.assembled,"Manufactured ability survives the round trip")
 			var arrival: Vector2 = level.anchor("ScatterReturnEntry")
 			check(level.hero().global_position.is_equal_approx(arrival)
 				and arrival.distance_to(level.anchor("ReturnDuct")) < 15.0
@@ -654,7 +646,9 @@ func run() -> void:
 			await press("interact")
 			check(paused and level.busy, "The blueprint can still be reread after the arm is installed")
 			await dialogue()
-			check(not paused and level.state.scatter_blueprint and level.hero().scatter_unlocked
+			check(not paused and not level.item_acquisition.visible
+				and level.state.scatter_blueprint and level.hero().scatter_unlocked
+				and level._inventory_items().is_empty()
 				and not level.status_label.text.contains("请通过返程井前往制造台"),
 				"Rereading the blueprint after manufacture does not repeat the workshop instruction")
 			level.hero().global_position = level.interaction_points["SpinalFluidTapUse"].global_position
@@ -663,17 +657,18 @@ func run() -> void:
 			await dialogue()
 			await wait_game(0.35)
 			check(level.status_notice.visible and level.status_label.text.contains("脊液接入")
-				and not level.status_label.text.contains("右臂蓄压"), "The top banner shows refill progress separately")
+				and not level.status_label.text.contains("右臂弹量"), "The top banner shows refill progress separately")
 			var health_box: Rect2 = level.health_display.get_global_rect()
 			var pressure_box: Rect2 = level.pressure_panel.get_global_rect()
-			check(level.pressure_panel.visible and level.pressure_label.text == "右臂蓄压  0 / %d" % level.state.capacity
+			check(level.pressure_panel.visible and level.pressure_panel.title_label.text == "右臂弹量"
+				and level.pressure_panel.value_label.text == "0 / %d" % level.state.capacity
 				and is_equal_approx(pressure_box.position.x, health_box.position.x)
 				and is_equal_approx(pressure_box.size.x, health_box.size.x)
 				and is_equal_approx(pressure_box.end.y, health_box.position.y - 8.0),
 				"Scatter pressure is aligned just above the bottom-left health display")
 			await capture("refill_status")
 			await wait_game(1.5)
-			check(level.hero().pressure==level.state.capacity,"Real refill interaction fills finite pressure cells")
+			check(level.hero().pressure == 5, "Real refill interaction loads all five scatter rounds")
 			check(level.status_notice.visible and level.status_label.text == "脊液补能完成",
 				"Finishing refill shows the refill confirmation in the top banner")
 			await capture("refill_complete")
@@ -684,7 +679,7 @@ func run() -> void:
 			check(level.hero().pressure==level.state.capacity-1,"One volley consumes exactly one pressure cell")
 			await process_frame
 			await process_frame
-			check(level.pressure_label.text == "右臂蓄压  %d / %d" % [level.state.capacity - 1, level.state.capacity],
+			check(level.pressure_panel.value_label.text == "%d / %d" % [level.state.capacity - 1, level.state.capacity],
 				"The bottom-left panel updates after firing")
 			level.hero().pressure = 0
 			await wait_game(0.8)
@@ -698,7 +693,7 @@ func run() -> void:
 			level.state.ammo = 3
 			print("STAGE: refill and retry")
 			level._retry()
-			check(level.hero().scatter_unlocked and level.state.calibrated,"Death retry keeps manufacture/calibration memory")
+			check(level.hero().scatter_unlocked and level.state.assembled,"Death retry keeps assembly progress")
 			level.hero().global_position = level.interaction_points["MaintenanceRecord"].global_position
 			await physics_frame
 			await press("interact")

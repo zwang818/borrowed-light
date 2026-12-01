@@ -89,7 +89,6 @@ func run() -> void:
 	# Completed manufacture fixture: the real manufacture is covered separately.
 	level.state.scatter_blueprint = true
 	level.state.assembled = true
-	level.state.calibrated = true
 	level.hero().scatter_unlocked = true
 	level._begin_workshop_trip()
 	check(await wait_room("res://scenes/gameplay/spine_workshop_visit.tscn"),"Formal journey can revisit the real abdomen workshop")

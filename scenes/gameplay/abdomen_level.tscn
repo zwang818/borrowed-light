@@ -21,9 +21,6 @@ script = ExtResource("1_abdomen_level")
 [node name="BossEntrance" type="Marker2D" parent="."]
 position = Vector2(640, 660)
 
-[node name="BossRetryPoint" type="Marker2D" parent="."]
-position = Vector2(640, 704)
-
 [node name="Camera2D" type="Camera2D" parent="."]
 zoom = Vector2(1.5, 1.5)
 limit_smoothed = true

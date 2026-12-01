@@ -1,8 +1,10 @@
 extends RefCounted
 ## Keyboard/mouse preferences only; UI navigation and gamepad events remain intact.
-const ACTIONS := [&"move_up",&"move_down",&"move_left",&"move_right",&"shoot",&"interact",&"b_sprint",&"arm_pulse",&"arm_scatter",&"protocol_exit",&"pause"]
-const LABELS := ["向上移动","向下移动","向左移动","向右移动","射击","交互 / 对话","加速移动","左臂脉冲","右臂散射","退出维护协议","暂停游戏"]
-const EXTRA_KEYS := {&"b_sprint":KEY_SHIFT,&"arm_pulse":KEY_1,&"arm_scatter":KEY_2,&"protocol_exit":KEY_Q}
+const SWITCH_ARM := &"switch_arm"
+const INVENTORY := &"inventory"
+const ACTIONS := [&"move_up",&"move_down",&"move_left",&"move_right",&"shoot",&"interact",&"b_sprint",SWITCH_ARM,&"protocol_exit",INVENTORY,&"pause"]
+const LABELS := ["向上移动","向下移动","向左移动","向右移动","射击","交互 / 对话","加速移动","切换攻击手臂","退出维护协议","背包","暂停游戏"]
+const EXTRA_KEYS := {&"b_sprint":KEY_SHIFT,SWITCH_ARM:KEY_R,&"protocol_exit":KEY_Q,INVENTORY:KEY_TAB}
 
 static func key(code: int) -> Dictionary:
 	return {"type":"key","code":code}
@@ -77,11 +79,34 @@ static func sanitize(raw: Variant) -> Dictionary:
 			if not valid(binding,action): return defaults()
 		if slots[0] == null and slots[1] == null and action != &"pause": return defaults()
 		data[String(action)] = slots.duplicate(true)
+	if not raw.has(String(SWITCH_ARM)) and not conflict(data, SWITCH_ARM, 0, key(KEY_R)).is_empty():
+		data[String(SWITCH_ARM)][0] = _legacy_switch_key(raw, data)
+	if not raw.has(String(INVENTORY)) and not conflict(data, INVENTORY, 0, key(KEY_TAB)).is_empty():
+		# An earlier custom binding may already use Tab.
+		var candidates := [KEY_I, KEY_B]
+		candidates.append_array(range(KEY_A, KEY_Z + 1))
+		for code in candidates:
+			if conflict(data, INVENTORY, 0, key(code)).is_empty():
+				data[String(INVENTORY)][0] = key(code)
+				break
 	for action in ACTIONS:
 		for slot in 2:
 			var binding = data[String(action)][slot]
 			if binding != null and not conflict(data,action,slot,binding).is_empty(): return defaults()
 	return data
+
+static func _legacy_switch_key(raw: Dictionary, data: Dictionary) -> Dictionary:
+	# Keep a user's existing R binding by reusing a freed arm key.
+	var candidates: Array = []
+	for action in ["arm_scatter", "arm_pulse"]:
+		var slots = raw.get(action)
+		if slots is Array:
+			candidates.append_array(slots)
+	candidates.append_array([key(KEY_2), key(KEY_1)])
+	for binding in candidates:
+		if binding != null and valid(binding, SWITCH_ARM) and conflict(data, SWITCH_ARM, 0, binding).is_empty():
+			return binding
+	return key(KEY_R)
 
 static func apply(data: Dictionary) -> void:
 	ensure_actions()

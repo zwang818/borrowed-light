@@ -20,7 +20,7 @@ const FATAL_HIT_FEEDBACK_TIME := 0.23
 @export var seal_boss_room := true
 
 @onready var boss_entrance := $BossEntrance as Marker2D
-@onready var boss_retry_point := $BossRetryPoint as Marker2D
+@onready var boss_retry_point := $AbdomenGraybox/Checkpoints/BossApproach as Marker2D
 @onready var abdomen_music: AudioStreamPlayer = $AbdomenMusic
 @onready var boss_music: AudioStreamPlayer = $BossMusic
 
@@ -285,7 +285,7 @@ func _on_fusion_defeated() -> void:
 
 func _on_player_died() -> void:
 	if (is_instance_valid(boss_gate) and is_instance_valid(boss) and not boss_beat
-			and _can_begin_fusion_here()):
+			and (_can_begin_fusion_here() or boss.applying_feedback_hit)):
 		retry_at_boss_gate = true
 	if is_instance_valid(boss) and boss.applying_feedback_hit:
 		var attacker := boss
@@ -307,7 +307,7 @@ func _open_death_menu() -> void:
 	robot_visual.show()
 	if retry_at_boss_gate:
 		_update_hp_bar()
-		game_menus.show_death(true, "重试将回到出口房门外")
+		game_menus.show_death(true, "重试将回到门外存档点")
 	else:
 		super._on_player_died()
 

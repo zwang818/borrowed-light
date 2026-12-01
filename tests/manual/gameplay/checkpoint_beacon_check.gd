@@ -80,7 +80,8 @@ func _run() -> void:
 	var old_abdomen := {"blueprint_known":true, "pulse_learned":false, "workshop_seen":false,
 		"ducts":[], "explored":[], "abdomen_checkpoint":SAVE.ABDOMEN_CHECKPOINT}
 	var abdomen = await _open(SAVE.SCENE, PATH_ABDOMEN, old_abdomen)
-	var beacon = abdomen.checkpoint_beacon
+	var beacon = abdomen.checkpoint_beacons[SAVE.ABDOMEN_CHECKPOINT]
+	var housing = beacon.get_node("Housing")
 	check(not beacon.activated and abdomen._retry_spawn() == abdomen._find_spawn_position(),
 		"A legacy save without the laser starts on the accessible side of the locked gate")
 	abdomen.pulse_learned = true
@@ -94,7 +95,7 @@ func _run() -> void:
 		and at_threshold.y < 0.0 and at_threshold.y >= -24.0
 		and at_threshold.x >= 0.0 and at_threshold.x < threshold.size.x
 		and _open_space(abdomen.player, foot), "The first beacon fits just across the grate in the combat room")
-	check(not beacon.activated and not beacon.lamp_material.get_shader_parameter("activated"), "First beacon starts red")
+	check(not beacon.activated and not housing.active, "First beacon starts red")
 	abdomen.player.global_position = foot + Vector2(0, 48)
 	abdomen.camera.global_position = abdomen.player.global_position
 	abdomen.camera.reset_smoothing()
@@ -112,7 +113,7 @@ func _run() -> void:
 	await _frames(2)
 	abdomen.player.global_position = foot + Vector2(0, 15)
 	await _frames(3)
-	check(beacon.activated and beacon.lamp_material.get_shader_parameter("activated")
+	check(beacon.activated and housing.active
 		and abdomen.notify_bg.visible and abdomen.notify_label.text == "存档点已保存",
 		"Body contact saves, turns green and announces on the HUD")
 	var saved := SAVE.read_save(PATH_ABDOMEN)
@@ -123,7 +124,7 @@ func _run() -> void:
 	abdomen.player.health = 2
 	check(abdomen._save_journey() == OK, "A later save records the player away from the lamp")
 	abdomen = await _continue_from_title(PATH_ABDOMEN)
-	check(abdomen.checkpoint_beacon.activated and abdomen.player.global_position.is_equal_approx(foot)
+	check(abdomen.checkpoint_beacons[SAVE.ABDOMEN_CHECKPOINT].activated and abdomen.player.global_position.is_equal_approx(foot)
 		and abdomen.player.health == 2, "Title Continue uses the first beacon position and keeps saved health")
 	abdomen.player.global_position -= Vector2(0, 80)
 	abdomen.player.invulnerability_remaining = 0.0
@@ -133,6 +134,34 @@ func _run() -> void:
 	check(not paused and abdomen.player.global_position == foot and abdomen.player.health == abdomen.player.max_health,
 		"Death retry chooses the touched first beacon")
 	check(abdomen._remaining_cleaners() == 4, "Retry still restores the combat baseline")
+
+	var boss_beacon = abdomen.checkpoint_beacons[SAVE.ABDOMEN_BOSS_CHECKPOINT]
+	var boss_foot: Vector2 = boss_beacon.global_position
+	var approach = abdomen.map.get_node("Floors/UpperPassage")
+	check(Rect2(Vector2.ZERO, approach.size).has_point(approach.to_local(boss_foot))
+		and boss_foot == abdomen.boss_retry_point.global_position and _open_space(abdomen.player, boss_foot),
+		"The Boss checkpoint is a clear landing on the south grate")
+	abdomen.player.global_position = boss_foot + Vector2(35, 30)
+	abdomen.camera.global_position = boss_foot
+	abdomen.camera.reset_smoothing()
+	await _capture("abdomen-boss-red")
+	abdomen.player.global_position = boss_beacon.to_global(Vector2(22, 9))
+	await _frames(3)
+	check(boss_beacon.activated and boss_beacon.get_node("Housing").active,
+		"Touching the edge of the Boss checkpoint activates the housing")
+	saved = SAVE.read_save(PATH_ABDOMEN)
+	check(saved.abdomen_checkpoint == SAVE.ABDOMEN_BOSS_CHECKPOINT
+		and saved.abdomen_saved_beacons.size() == 2,
+		"The latest Boss checkpoint and both activated beacons are saved")
+	await _capture("abdomen-boss-green")
+	abdomen = await _continue_from_title(PATH_ABDOMEN)
+	check(abdomen.player.global_position.is_equal_approx(boss_foot)
+		and abdomen.checkpoint_beacons.values().all(func(item): return item.activated),
+		"Continue uses the Boss checkpoint and relights both housings")
+	abdomen.player.global_position = foot
+	await _frames(3)
+	check(abdomen.last_checkpoint_id == SAVE.ABDOMEN_CHECKPOINT,
+		"Returning to the earlier activated beacon makes it the latest checkpoint")
 
 	var opening := {"first_level_cleared": true, "blueprint_known": true, "pulse_learned": true,
 		"workshop_seen": false, "ducts": [], "explored": [],
@@ -170,7 +199,7 @@ func _run() -> void:
 		and spine.hero().global_position.is_equal_approx(foot) and spine.hero().health == 2,
 		"Title Continue uses the service beacon position and keeps saved health")
 	spine.hero().global_position = spine.anchor("ScatterCheckpoint")
-	spine.state.calibrated = true
+	spine.state.assembled = true
 	await _frames(2)
 	check(spine.state.checkpoint == FLOW.SERVICE_CHECKPOINT, "The invisible return fallback cannot replace a touched beacon")
 	var hud: Rect2 = spine.health_display.get_global_rect()

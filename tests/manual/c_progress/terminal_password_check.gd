@@ -25,7 +25,7 @@ func press_key(keycode: Key, unicode: int = 0) -> void:
 
 func approach(level: Node, target: Node2D) -> void:
 	var access: Vector2 = level._terminal_access_position() if target == level.terminal else target.global_position
-	level.player.global_position = access + Vector2(0, 24)
+	level.player.global_position = access + Vector2(0, 20)
 	await physics_frame
 	press_interact()
 
@@ -52,7 +52,8 @@ func run_checks() -> void:
 	var level = load("res://scenes/gameplay/abdomen_level.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
-	await create_timer(0.15).timeout
+	while not level.entry_ready:
+		await process_frame
 	level.player.set_physics_process(false)
 	for enemy in level.enemies:
 		enemy.set_physics_process(false)
@@ -68,6 +69,8 @@ func run_checks() -> void:
 	await finish_story(level)
 	await create_timer(5.2).timeout
 	check(level.terminal_clues.get(&"pulse_blueprint") == "04", "Completed reading records first fragment")
+	if level.item_acquisition.visible:
+		level.item_acquisition.dismiss()
 	await approach(level, level.interaction_points[&"workshop_origin"])
 	check(str(level.interaction_sheet.dialogue).contains("17"), "Side room contains second labeled fragment")
 	await finish_story(level)

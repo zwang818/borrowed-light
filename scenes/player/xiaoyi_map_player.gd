@@ -51,6 +51,13 @@ func learn_pulse() -> void:
 	selected_mode = AttackMode.LASER
 	inspection_remaining = INSPECTION_DURATION
 
+func learn_scatter() -> void:
+	if scatter_unlocked:
+		return
+	scatter_unlocked = true
+	selected_mode = AttackMode.SCATTER
+	inspection_remaining = INSPECTION_DURATION
+
 func update_combat_mode() -> void:
 	enemies_on_screen = has_visible_enemy()
 	if is_dead:
@@ -99,8 +106,12 @@ func set_attack_mode(mode: int) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	update_combat_mode()
-	if not event.is_echo() and (event.is_action_pressed("arm_pulse") or event.is_action_pressed("arm_scatter")):
-		set_attack_mode(AttackMode.LASER if event.is_action_pressed("arm_pulse") else AttackMode.SCATTER)
+	if event.is_action_pressed(INPUT_BINDINGS.SWITCH_ARM):
+		var next_mode := AttackMode.SCATTER if selected_mode == AttackMode.LASER else AttackMode.LASER
+		if set_attack_mode(next_mode):
+			inspection_remaining = 0.0
+			holster_remaining = HOLSTER_DELAY
+			update_combat_mode()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(shoot_action) and controls_enabled and not is_dead and not has_protocol and has_arm_module(0 if selected_mode == AttackMode.LASER else 1):
