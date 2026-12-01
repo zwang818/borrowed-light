@@ -43,8 +43,8 @@ func _configure_player() -> void:
 func _ready() -> void:
 	await super._ready()
 	game_menus.bind_achievement_journey("parallel_cleaner_playtest")
-	notify_bg.offset_top = 15
-	notify_bg.offset_bottom = 61
+	notify_bg.offset_top = 74
+	notify_bg.offset_bottom = 120
 	notify_label.add_theme_font_size_override("font_size", 19)
 	blueprint_known = true
 	pulse_learned = true

@@ -228,6 +228,7 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	assert(await until(func(): return is_instance_valid(level.boss)))
 	var boss := level.boss
 	assert(boss.phase == BOSS.Phase.ASSEMBLE)
+	assert(level.boss_health_hud == null)
 	await physics_frame
 	check_boss_door(level, false)
 	level.player.global_position = INSIDE_BOSS_DOOR
@@ -235,6 +236,8 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	assert(crossing != null and crossing.get_collider() == level.boss_gate)
 	enter_exit_room(level)
 	assert(await until(func(): return not boss.chassis.disabled))
+	assert(level.boss_health_hud.health == BOSS.MAX_HP)
+	assert(level.boss_health_hud.max_health == BOSS.MAX_HP and level.boss_health_hud.phase_threshold == BOSS.RAGE_HP)
 	boss.set_physics_process(false)
 	await check_doorway_attacks(level, boss)
 	await check_exit_duct(level, boss)
@@ -309,17 +312,99 @@ func retry_boss_death(level: LEVEL) -> void:
 	print("BOSS_JOURNEY_RETRY_PASS: death retry returns to the Boss checkpoint with the pair already defeated")
 
 
-func finish_room(level: LEVEL) -> Dictionary:
+func knock_boss_down(level: LEVEL) -> Dictionary:
 	assert(level.player.move_and_collide(INSIDE_BOSS_DOOR - level.player.global_position) == null)
 	assert(level.player.global_position.is_equal_approx(INSIDE_BOSS_DOOR))
 	assert(await until(func(): return is_instance_valid(level.boss)))
 	assert(level.boss.health == BOSS.MAX_HP)
 	assert(await until(func(): return level.boss.phase != BOSS.Phase.ASSEMBLE))
 	check_boss_door(level, false)
-	level.boss.apply_damage(level.boss.health)
+
+	var boss := level.boss
+	boss.health = 1
+	boss.set_physics_process(false)
+	var near_wall := Vector2(984, 512)
+	level.player.global_position = Vector2(883, 554)
+	assert(boss._chassis_is_clear_at(near_wall))
+	boss.global_position = near_wall
+	boss.face_right = false
 	await physics_frame
+	var aim := boss.armor.global_position
+	assert(TAP.place_at_edge(level.player, aim, boss))
+	# Capture the contact from a real production pulse.
+	var hits: Array[Vector2] = []
+	level.player.pulse_gun.wave_resolved.connect(func(_kind, at, actor, damage):
+		if actor == boss and damage == 1:
+			hits.append(at))
+	level.player.set_physics_process(true)
+	TAP.click(level.player, aim)
+	assert(await until(func(): return is_instance_valid(level.unplug_point)))
+	level.player.set_physics_process(false)
+	var fx := level.disconnect_fx
+	assert(hits.size() == 1 and fx.to_global(fx.hit_at).is_equal_approx(hits[0]))
+	assert(boss.phase == BOSS.Phase.AWAITING_UNPLUG and boss.health == 0)
+	assert(level.boss_health_hud.health == 0)
+	assert(not level._is_unplug_floor(boss.global_position + Vector2(58, 4)))
+	assert(level.unplug_point.global_position.x < boss.global_position.x and fx.socket().x < boss.global_position.x)
+	assert(fx.shell.flip_h and fx.fixture.visible and not level.unplug_point.visible)
+	assert(not boss.chassis.disabled and boss.armor.collision_layer == 0)
+	var player_start := level.player.global_position
+	level.player.global_position = level.unplug_point.global_position
+	var chassis_contact := level.player.move_and_collide(boss.global_position - level.player.global_position, true)
+	assert(chassis_contact != null and chassis_contact.get_collider() == boss)
+	level.player.global_position = player_start
+	assert(level.player.controls_enabled and Engine.time_scale == 1.0)
+	assert(not level.boss_music.playing and level.abdomen_music.volume_db < -60.0)
+	await create_timer(0.4).timeout
+	assert(not level.boss_health_hud.is_visible() and fx.fixture.visible)
+	boss.apply_damage(30)
+	level._try_interact()
+	assert(not fx.executing and not level.boss_beat and level._remaining_cleaners() == 1)
+	check_boss_door(level, false)
+	assert(level.terminal_gate.collision_layer == 1)
+	assert(level._save_journey() == OK)
+	print("BOSS_UNPLUG_WAIT_PASS: real pulse, zero HP, no repeat damage, terminal stays locked")
+	return SAVE.read_save(PATH)
+
+
+func finish_room(level: LEVEL) -> Dictionary:
+	assert(await until(func(): return is_instance_valid(level.unplug_point)))
+	var fx := level.disconnect_fx
+	assert(fx.ready_to_unplug and level.boss.phase == BOSS.Phase.AWAITING_UNPLUG and fx.fixture.visible)
+	assert(level.boss_health_hud == null)
+	assert(not level.boss_beat and not level.boss_music.playing)
+	level.player.global_position = level.unplug_point.global_position
+	await process_frame
+	var enemies_down := level.dead_enemies
+	var use := InputEventAction.new()
+	use.action = &"interact"
+	use.pressed = true
+	level._input(use)
+	level._input(use)
+	assert(fx.executing and not level.player.controls_enabled)
+	assert(await until(func(): return fx.execution_time >= 0.26))
+	assert(fx.fold.get_shader_parameter("right_drop") < 0.0)
+	assert(not level.boss_beat)
+	assert(fx.socket().distance_to(level.player.global_position) > 20.0)
+	var during_pull := level._capture_room_snapshot()
+	assert(during_pull.room.parallel_cleaner.awaiting_unplug)
+	assert(await until(func(): return level.boss_beat))
+	assert(level.player.controls_enabled and Engine.time_scale == 1.0 and level.shake_left > 0)
+	assert(level.dead_enemies == enemies_down + 1)
+	assert(level.victory_title == null)
 	check_boss_door(level, true)
-	assert(level.boss_beat and level._remaining_cleaners() == 0 and level.terminal_gate.collision_layer == 0)
+	assert(level._remaining_cleaners() == 0 and level.terminal_gate.collision_layer == 0)
+	assert(await until(func(): return not fx.executing))
+	assert(fx.shell.visible and fx.fixture.visible and not fx.is_processing() and not level.boss.body_sprite.visible)
+	assert(level.boss.chassis.disabled)
+	var title := level.victory_title
+	assert(is_instance_valid(title) and title.audio.playing and level.player.controls_enabled)
+	assert(await until(func(): return title.surface.modulate.a < 0.75))
+	assert(title.surface.modulate.a > 0.0 and level.abdomen_music.volume_db < -60.0)
+	assert(await until(func(): return level.victory_title == null))
+	assert(await until(func(): return level.abdomen_music.volume_db >= -9.0))
+	assert(level.terminal.get_node("FacilityVisual").access_open)
+	print("BOSS_UNPLUG_FINISH_PASS: restored at socket, one interaction, lands before unlock")
 	assert(level._save_journey() == OK)
 	var won := SAVE.read_save(PATH)
 	level.player.global_position = level._terminal_access_position()
@@ -382,6 +467,17 @@ func run() -> void:
 	await dispose_room(level)
 	level = await load_room(dead, true)
 	await retry_boss_death(level)
+	var waiting := await knock_boss_down(level)
+	if waiting.is_empty():
+		quit(1)
+		return
+	var at := level.boss.global_position
+	await dispose_room(level)
+	level = await load_room(waiting, true)
+	assert(level.boss.global_position.is_equal_approx(at))
+	check_boss_door(level, true)
+	assert(level.player.move_and_collide(INSIDE_BOSS_DOOR - level.player.global_position) == null)
+	assert(await until(func(): return not level.boss_gate.get_meta("is_open")))
 	var won := await finish_room(level)
 	if won.is_empty():
 		quit(1)
@@ -390,6 +486,8 @@ func run() -> void:
 	level = await load_room(won, true)
 	assert(level.boss_beat and level._remaining_cleaners() == 0 and level.terminal_gate.collision_layer == 0)
 	check_boss_door(level, true)
+	assert(is_instance_valid(level.disconnect_fx) and not level.disconnect_fx.is_processing())
+	assert(level.disconnect_fx.global_position == SAVE.SNAPSHOT.vector(won.snapshot.room.parallel_cleaner.wreck_position))
 	await dispose_room(level)
 	won.snapshot.room.erase("parallel_cleaner")
 	level = await load_room(won, true)

@@ -65,6 +65,8 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 
 运行资源和测试房共用 `assets/sprites/enemies/parallel_cleaner/`。Boss 身体动作来自团队的项目素材包，PixelFX 图集、帧数据和原许可随素材保存。[来源与许可索引](../tests/manual/b_combat/parallel_cleaner/README.md#素材来源)
 
+「并联断开」使用原并联清扫者机身图和现有 Noto Sans SC 字体。最后一击、支腿落点、机身砸地和胜利收束音为项目原创合成。待拔电伺服声和插头卡扣声使用项目内已有的机械音试听素材，适用范围见[音效声明](../assets/audio/mechanicals/README.md)。[合成音说明](../assets/audio/README.md#并联断开)
+
 ## 定向脉冲、分裂散射与脊柱入口防线
 
 | 素材路径 | 来源与许可 |
