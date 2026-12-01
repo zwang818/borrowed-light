@@ -27,6 +27,22 @@ func press_interact() -> void:
 	release.pressed = false
 	root.push_input(release, true)
 
+func press_key(key: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = key
+		event.keycode = key
+		event.pressed = down
+		root.push_input(event, true)
+
+func click(control: Control) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = control.get_global_rect().get_center()
+		event.pressed = down
+		root.push_input(event, true)
+
 func receive_story(_id: StringName, _payload: Dictionary, token: int) -> void:
 	received_token = token
 
@@ -35,11 +51,30 @@ func run_checks() -> void:
 	var level = load("res://scenes/gameplay/abdomen_level.tscn").instantiate()
 	root.add_child(level)
 	current_scene = level
-	await create_timer(0.15).timeout
+	while not level.entry_ready:
+		await process_frame
+	press_key(KEY_TAB)
+	check(paused and level.inventory_panel.visible and level.inventory_panel._items.is_empty(),
+		"Tab opens the empty backpack")
+	press_key(KEY_TAB)
+	check(not paused and not level.inventory_panel.visible, "Tab closes the backpack and resumes play")
 	check(level.interaction_points.size() == 4, "Four stable story interaction points exist")
 	var duct = level.ducts[&"duct_arrival"].point
-	for point in level.interaction_points.values():
+	var points: Array = level.interaction_points.values()
+	for route in level.ducts.values():
+		points.append(route.point)
+	var spawn: Vector2 = level.player.global_position
+	level.player.velocity = Vector2.RIGHT * 100.0
+	for point in points:
 		check(point.cue == duct.cue, "Story point uses the duct marker: " + String(point.interaction_id))
+		level.player.global_position = point.global_position + Vector2(0, 20)
+		level._update_interaction()
+		level._update_world_prompts()
+		check(point.prompt_ready and point._rectangle_focused and level.interact_bg.visible
+			and level.interact_label.text == level._point_prompt(point.interaction_id),
+			"Walking into range shows the interaction prompt immediately: " + String(point.interaction_id))
+	level.player.global_position = spawn
+	level.player.velocity = Vector2.ZERO
 	check(level.terminal.get_node("InteractionMarker").cue == duct.cue, "Terminal uses the duct marker")
 	check(not level.notify_bg.visible, "No opening navigation notification")
 	var gate: StaticBody2D = level.pulse_assembly_gate
@@ -70,7 +105,10 @@ func run_checks() -> void:
 	level._toggle_pause()
 	await process_frame
 	await interact_at(level, &"pulse_workbench")
-	check(not paused and not level.pulse_learned, "Workbench cannot skip blueprint")
+	check(not paused and not level.inventory_panel.visible and not level.blueprint_submission.visible
+		and level.notify_label.text == "这台设备似乎还在等待一份图纸。"
+		and level.blueprint_hint.visible and not level.pulse_learned,
+		"A missing blueprint shows the original notification and reference image in the world")
 	var blueprint_point = level.interaction_points[&"pulse_blueprint"]
 	var rack = level.map.get_node("Walls/GunRackBase")
 	check(is_equal_approx(blueprint_point.global_position.x, rack.to_global(rack.size * 0.5).x),
@@ -83,6 +121,10 @@ func run_checks() -> void:
 		"The visible blueprint casing still prevents walking through it")
 	level.player.global_position = level.interaction_points[&"pulse_blueprint"].global_position + Vector2(0, 32)
 	await physics_frame
+	level._update_interaction()
+	level._update_world_prompts()
+	check(not blueprint_point.prompt_ready and not blueprint_point._rectangle_focused,
+		"Leaving interaction range clears the blueprint prompt and enlarged marker")
 	press_interact()
 	check(not paused and level.pending_interaction.is_empty(), "Standing beyond duct reach cannot open the blueprint panel")
 	await interact_at(level, &"pulse_blueprint")
@@ -108,6 +150,7 @@ func run_checks() -> void:
 	await process_frame
 	check(level.player.z_index == player_z and not level.blueprint_computer.transfer_cable.visible,
 		"Canceling transfer restores the regular player layer")
+	check(not level.item_acquisition.visible and not level.blueprint_known, "Canceled transfer displays no award")
 	await interact_at(level, &"pulse_blueprint")
 	for _page in level.abdomen_voice._page_count():
 		level.abdomen_voice._advance()
@@ -116,13 +159,66 @@ func run_checks() -> void:
 	check(level.player.z_index == player_z and not level.blueprint_computer.transfer_cable.visible,
 		"Finishing transfer restores the regular player layer")
 	check(level.blueprint_known and not level.pulse_learned, "Blueprint records knowledge but does not grant attack")
+	var award = level.item_acquisition
+	check(paused and award.visible and award._picture.texture == level.ITEMS.ITEMS[level.ITEMS.LASER_BLUEPRINT].image
+		and award._item_info.text == "激光图纸 · 用于装配左臂激光模块",
+		"The completed transfer shows the laser schematic and its purpose")
+	press_key(KEY_TAB)
+	check(award.visible and not level.inventory_panel.visible, "The award keeps the backpack closed until acknowledged")
+	click(award._dismiss_surface)
+	check(not paused and not award.visible, "Clicking closes the award and resumes play")
+	var inventory_hint := "按 [Tab] 打开背包，查看已获得的物品。"
+	check(level.notify_bg.visible and level.notify_label.text == inventory_hint,
+		"Closing the first laser blueprint award shows the backpack shortcut in the top banner")
+	var font: Font = level.notify_label.get_theme_font("font")
+	for character in inventory_hint:
+		check(font.has_char(character.unicode_at(0)), "The HUD font covers the backpack hint character " + character)
+	press_key(KEY_TAB)
+	await process_frame
+	await process_frame
+	var bag = level.inventory_panel
+	check(paused and bag._items == [level.ITEMS.LASER_BLUEPRINT], "Finished transfer adds one laser blueprint to the backpack")
+	click(bag._entries.get_child(0))
+	check(bag._detail_title.text == "激光图纸" and bag._description.text.contains("左臂"),
+		"Clicking the laser blueprint shows its details")
+	press_key(KEY_TAB)
+	var hint_revision: int = level.notification_revision
+	await interact_at(level, &"pulse_blueprint")
+	for _page in level.abdomen_voice._page_count():
+		level.abdomen_voice._advance()
+	await process_frame
+	check(not paused and not award.visible, "Rereading the diagram does not repeat the award")
+	check(level.notification_revision == hint_revision, "Rereading the diagram does not repeat the backpack hint")
 	check(gate.collision_layer == 1 and not gate.get_meta("is_open"), "Reading the schematic alone keeps the gate locked")
 	check(level.current_objective == level.Objective.CRAFT_ARM, "Blueprint switches internal crafting phase")
 	await interact_at(level, &"pulse_workbench")
+	var submission = level.blueprint_submission
+	check(paused and submission.visible and not bag.visible and level.pending_interaction.is_empty()
+		and submission._preview.texture == level.ITEMS.ITEMS[level.ITEMS.LASER_BLUEPRINT].image,
+		"The workbench opens a dedicated confirmation with the laser diagram")
+	press_key(KEY_TAB)
+	check(submission.visible and not bag.visible, "The backpack cannot replace the confirmation")
+	press_key(KEY_ESCAPE)
+	check(not paused and not submission.visible and level._inventory_items().has(level.ITEMS.LASER_BLUEPRINT),
+		"Canceling the confirmation keeps the blueprint and returns to play")
+	await interact_at(level, &"pulse_workbench")
+	await process_frame
+	await process_frame
+	click(submission._confirm)
+	check(paused and not submission.visible and level.pending_interaction == &"pulse_workbench",
+		"Confirming the blueprint starts the original manufacturing dialogue")
+	level._toggle_pause()
+	await process_frame
+	check(level._inventory_items() == [level.ITEMS.LASER_BLUEPRINT], "Canceling assembly keeps the laser blueprint")
+	await interact_at(level, &"pulse_workbench")
+	await process_frame
+	await process_frame
+	click(submission._confirm)
 	for _page in level.abdomen_voice._page_count():
 		level.abdomen_voice._advance()
 	await process_frame
 	check(not paused and level.pulse_learned and level.player.pulse_gun_equipped, "Manufacturing grants pulse ability once")
+	check(level._inventory_items().is_empty(), "Completed assembly consumes the laser blueprint")
 	check(gate.get_meta("is_open") and gate.collision_layer == 0, "Finishing assembly automatically opens the route")
 	check(not level.player.test_move(Transform2D(0, approach), Vector2(0, -72)),
 		"The open gate lets the player cross the passage")
@@ -146,6 +242,12 @@ func run_checks() -> void:
 	check(player.test_move(player.global_transform, Vector2(0, -60)), "Closed entrance physically blocks player")
 	level._update_interaction()
 	check(level.nearest_interactable != level.terminal, "Terminal cannot be used through closed gate")
+	player.global_position = level.terminal_gate.global_position + Vector2(0, 48)
+	player.velocity = Vector2.UP * 100.0
+	level._update_interaction()
+	level._update_world_prompts()
+	check(level.interact_bg.visible and level.interact_label.text.begins_with("终端区域入口锁定"),
+		"The locked entrance notice appears while approaching it")
 	check(await BATTLE_FIXTURE.clear_exit_encounter(level), "Exit encounter cleared")
 	await physics_frame
 	check(level.terminal_gate.collision_layer == 0 and level.terminal_gate.get_meta("is_open"), "Defeating the exit encounter opens entrance")
@@ -165,6 +267,11 @@ func run_checks() -> void:
 		"The unpowered terminal marks the right-hand lever")
 	player.global_position = level._terminal_access_position() + Vector2(0, 20)
 	await physics_frame
+	player.velocity = Vector2.RIGHT * 100.0
+	level._update_interaction()
+	level._update_world_prompts()
+	check(marker.prompt_ready and level.interact_bg.visible and level.interact_label.text.ends_with("拉下电闸"),
+		"The lever prompt appears immediately while moving")
 	press_interact()
 	check(not paused and console.powered, "Interact from beside the marker powers the terminal")
 	check(marker.visible and marker.to_global(marker.cue_offset).is_equal_approx(console.to_global(console.SCREEN.get_center())),
@@ -173,6 +280,11 @@ func run_checks() -> void:
 	check(not paused and level.pending_interaction.is_empty(), "The previous lever approach is out of reach of the new screen point")
 	player.global_position = level._terminal_access_position() + Vector2(0, 20)
 	await physics_frame
+	player.velocity = Vector2.RIGHT * 100.0
+	level._update_interaction()
+	level._update_world_prompts()
+	check(marker.prompt_ready and level.interact_bg.visible and level.interact_label.text.ends_with("接入终端"),
+		"The screen prompt appears immediately while moving")
 	press_interact()
 	check(paused and level.pending_interaction == level.TERMINAL_REQUEST and not level.terminal_activated, "E opens terminal password entry")
 	if not is_instance_valid(level.interaction_sheet._code_input):

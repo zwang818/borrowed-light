@@ -3,7 +3,10 @@ extends RefCounted
 const DEFAULT_PATH := "user://journey_save.json"
 const SCENE := "res://scenes/gameplay/abdomen_level.tscn"
 const SPINE := "res://scenes/gameplay/spine_level.tscn"
+const THORAX := "res://scenes/gameplay/thorax_level.tscn"
 const ABDOMEN_CHECKPOINT := "p1_first_combat"
+const ABDOMEN_BOSS_CHECKPOINT := "p1_boss_approach"
+const ABDOMEN_CHECKPOINT_IDS := [ABDOMEN_CHECKPOINT, ABDOMEN_BOSS_CHECKPOINT]
 const SNAPSHOT := preload("res://scenes/gameplay/journey_snapshot.gd")
 const FLAGS := ["blueprint_known", "pulse_learned", "workshop_seen"]
 const DUCTS := ["duct_arrival", "duct_weapon", "duct_exit"]
@@ -27,11 +30,11 @@ static func _read(path: String) -> Dictionary:
 			if data.get("scene") != SCENE or data.has("snapshot"):
 				return {}
 		2:
-			if data.get("scene") not in [SCENE, SPINE] or not _valid_snapshot(data.get("snapshot")):
+			if data.get("scene") not in [SCENE, SPINE, THORAX] or not _valid_snapshot(data.get("snapshot")):
 				return {}
 		_:
 			return {}
-	if data.get("scene") == SPINE and data.get("first_level_cleared") != true:
+	if data.get("scene") in [SPINE, THORAX] and data.get("first_level_cleared") != true:
 		return {}
 	if not data.get("saved_at") is String or not data.get("ducts") is Array or not data.get("explored") is Array:
 		return {}
@@ -47,8 +50,15 @@ static func _read(path: String) -> Dictionary:
 	data["first_level_cleared"] = data.get("first_level_cleared", false)
 	if data.has("scatter_unlocked") and not data.scatter_unlocked is bool:
 		return {}
-	if data.get("abdomen_checkpoint", "") not in ["", ABDOMEN_CHECKPOINT]:
+	var abdomen_checkpoint = data.get("abdomen_checkpoint", "")
+	if abdomen_checkpoint != "" and abdomen_checkpoint not in ABDOMEN_CHECKPOINT_IDS:
 		return {}
+	var abdomen_beacons = data.get("abdomen_saved_beacons", [])
+	if not abdomen_beacons is Array or abdomen_beacons.size() > ABDOMEN_CHECKPOINT_IDS.size():
+		return {}
+	for id in abdomen_beacons:
+		if id not in ABDOMEN_CHECKPOINT_IDS or abdomen_beacons.count(id) > 1:
+			return {}
 	var seen: Dictionary = {}
 	for id in data.ducts:
 		if not id is String or not (id in DUCTS) or seen.has(id):

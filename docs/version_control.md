@@ -195,7 +195,7 @@ git switch -c recover/v0.1 v0.1
 | `.gitignore` | 仓库根目录 | 告诉 Git 哪些文件不用管（`.godot/` 缓存、`.DS_Store`、构建产物等） |
 | `docs/version_control.md` | 本文 | 手册本体 |
 
-> **关于 Git LFS：现阶段不用。** 我们的素材是像素图和小音效，体积很小，普通 Git 完全够用。等出现「单个素材 > 10MB」或「仓库总量 > 100MB」时再启用——那时每个人要先装 `git-lfs` 并执行 `git lfs install`（macOS 用 `brew install git-lfs`；GitHub Desktop 自带，无需单装）。
+> **关于 Git LFS。** 回流清运机灰盒的 PNG 图集使用目录内的 `.gitattributes` 交给 LFS。GitHub Desktop 内置 LFS，命令行使用者安装 `git-lfs` 并执行 `git lfs install`、`git lfs pull` 后再导入 Godot 项目。其他目录按现有属性提交，后续大型素材由团队确认跟踪路径。
 
 ---
 

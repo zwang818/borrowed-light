@@ -2,6 +2,8 @@ extends "res://scenes/gameplay/spine_level.gd"
 ## Interactive v5 flow on A's source map and B's real player/weapons/enemies.
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const INPUT := preload("res://scenes/gameplay/input_bindings.gd")
+const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
+const AMMO_DISPLAY := preload("res://scenes/gameplay/scatter_ammo_display.gd")
 const CHECKPOINT_BEACON := preload("res://scenes/gameplay/checkpoint_beacon.gd")
 const CHECKPOINT_MARKERS := {
 	FLOW.SERVICE_CHECKPOINT: &"ServiceExit",
@@ -9,8 +11,12 @@ const CHECKPOINT_MARKERS := {
 	FLOW.BLUEPRINT_CHECKPOINT: &"BlueprintApproach",
 }
 const INTERACTION_POINT := preload("res://scenes/gameplay/interaction_point.gd")
+const INVENTORY_PANEL := preload("res://scenes/gameplay/inventory_panel.gd")
+const ITEM_ACQUISITION := preload("res://scenes/gameplay/item_acquisition_panel.gd")
+const ITEMS := preload("res://scenes/gameplay/inventory_items.gd")
 const INTERACTION_RANGE := 44.5
 const REFILL_HINT := "请前往脊液补能处补能"
+const BLUEPRINT_GUIDE := "请通过返程井前往制造台"
 const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord", "ProtocolObservation",
 	"ProtocolTerminalUse", "ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
@@ -40,6 +46,8 @@ var state := FLOW.fresh()
 var story_ready := false
 var busy := false
 var sheet
+var inventory_panel: INVENTORY_PANEL
+var item_acquisition: ITEM_ACQUISITION
 var dialog_action: Callable
 var dialog_token := 0
 var dialog_required := false
@@ -51,6 +59,7 @@ var signals
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
 var protocol_rail
 var demo_cleaner
+var patrol_guards: Array[CharacterBody2D] = []
 var guard_patrol_time := 0.0
 var guard_alerted := false
 var authorized_gate
@@ -73,8 +82,7 @@ var status_notice: PanelContainer
 var status_label: Label
 var status_message := ""
 var status_message_left := 0.0
-var pressure_panel: PanelContainer
-var pressure_label: Label
+var pressure_panel: AMMO_DISPLAY
 var interaction_points: Dictionary[String, INTERACTION_POINT] = {}
 var interaction_panel: PanelContainer
 var interaction_label: Label
@@ -82,6 +90,8 @@ var death_pending := false
 var protocol_suspended := false
 var tree_installed := false
 var pending_live_snapshot: Dictionary = {}
+var thorax_transfer_pending := false
+var thorax_exit_retry_blocked := false
 @onready var first_fall_spawn: Marker2D = map.get_node("FirstFallRespawn")
 @onready var protocol_zone: Node2D = map.get_node("Reservations/ProtocolZone")
 @onready var protocol_approach: Node2D = map.get_node("Reservations/ProtocolApproach")
@@ -120,7 +130,6 @@ func _ready() -> void:
 	if transfer_payload.is_empty() and not save_data.has("spine_flow") and save_data.get("scatter_unlocked",false):
 		state.scatter_blueprint = true
 		state.assembled = true
-		state.calibrated = true
 	if not transfer_payload.is_empty():
 		save_path = transfer_payload.get("path","")
 		save_data = transfer_payload.get("data",{}).duplicate(true)
@@ -128,7 +137,7 @@ func _ready() -> void:
 	state.room = "spine"
 	hero().pressure_limited = true
 	hero().pressure = state.ammo
-	hero().scatter_unlocked = state.calibrated
+	hero().scatter_unlocked = state.assembled
 	hero().pressure_changed.connect(func(value): state.ammo = value)
 	hero().scatter_empty.connect(_show_status_message.bind(REFILL_HINT))
 	$SpawnPoints/SentrySpawn/Sentry.entity_id = "p2_sentry_01"
@@ -139,9 +148,11 @@ func _ready() -> void:
 		var unit := enemies[i]
 		if unit is CharacterBody2D:
 			if unit != demo_cleaner:
+				patrol_guards.append(unit)
 				unit.patrol_offsets = PackedVector2Array([Vector2.ZERO, -F * GUARD_PATROL_DISTANCE])
 				unit.patrol_cycle_query = _guard_patrol_cycle
 				unit.target_defeated.connect(_queue_patrol_reminder)
+				unit.died.connect(_on_patrol_guard_died)
 				baselines[i].position = unit.home
 				baselines[i].state.position = unit.home
 				baselines[i].state.patrol_index = 0
@@ -172,6 +183,10 @@ func _ready() -> void:
 	sheet = preload("res://scenes/gameplay/interaction_sheet.gd").new()
 	add_child(sheet)
 	sheet.finished.connect(_dialog_finished)
+	inventory_panel = INVENTORY_PANEL.new()
+	add_child(inventory_panel)
+	item_acquisition = ITEM_ACQUISITION.new()
+	add_child(item_acquisition)
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	notice.hide()
@@ -207,11 +222,16 @@ func _ready() -> void:
 		pending_live_snapshot = {}
 	protocol_rail.set_powered(state.receipt_learned)
 	hero().protocol_after_move = _after_player_move
+	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
 	story_ready = true
 	_after_player_move()
 	entry_ready = true
 	_update_camera()
 	$Camera2D.reset_smoothing()
+	var patrol_cleared := _update_patrol_achievement_progress()
+	if not save_path.is_empty():
+		state.patrol_cleared = state.patrol_cleared or patrol_cleared
+		FLOW.restore_achievements(menus, state)
 	# The base cannot capture story nodes before this asynchronous setup finishes.
 	if not defer_entry_save and not save_path.is_empty() and transfer_payload.is_empty():
 		_save_progress(false)
@@ -305,17 +325,14 @@ func _process(delta: float) -> void:
 	if not story_ready: return
 	_update_camera()
 	health_display.set_health(hero().health,hero().max_health)
-	pressure_panel.visible = state.calibrated and not hero().is_dead
-	if pressure_panel.visible:
-		pressure_label.text = "右臂蓄压  %d / %d" % [hero().pressure, state.capacity]
+	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
 	hero().modulate = Color(0.62,0.83,0.92,0.82) if hero().has_protocol else Color.WHITE
 	_update_interaction_prompts()
 	_update_status(delta)
 	var art := map.get_node("SpineArt")
 	art.gate_reader.set_active(state.receipt_learned)
 	art.transfer_receiver.set_active(state.receipt_learned)
-	var pressure_fraction := float(hero().pressure) / maxf(1.0, state.capacity)
-	art.fluid_station.set_fluid_state(pressure_fraction, refill_time / 1.6)
+	art.fluid_station.set_fluid_state(hero().pressure, refill_time / 1.6)
 
 func _physics_process(delta: float) -> void:
 	if not story_ready: return
@@ -332,7 +349,7 @@ func _physics_process(delta: float) -> void:
 		signals.record_at = anchor("MaintenanceRecord")
 		signals.record_clock = 0
 	# Keep the old automatic fallback for journeys that have not lit the beacon.
-	if state.checkpoint == "entry" and state.calibrated and hero().global_position.distance_to(anchor("ScatterCheckpoint")) < 48:
+	if state.checkpoint == "entry" and state.assembled and hero().global_position.distance_to(anchor("ScatterCheckpoint")) < 48:
 		state.checkpoint = "return"
 	if refill_time >= 0:
 		if hero().global_position.distance_to(interaction_points["SpinalFluidTapUse"].global_position) > 50.0:
@@ -344,9 +361,13 @@ func _physics_process(delta: float) -> void:
 				state.ammo = hero().pressure
 				state.fluid_tutorial = true
 				refill_time = -1
+				menus.unlock_achievement("spine_refill")
 				if _save_progress(false):
 					_show_status_message("脊液补能完成")
-	if exit_gate.is_open and hero().global_position.distance_to(anchor("ThoraxEntry")) < 76:
+	var at_thorax_exit: bool = hero().global_position.distance_to(anchor("ThoraxEntry")) < 76
+	if not at_thorax_exit:
+		thorax_exit_retry_blocked = false
+	elif exit_gate.is_open and not thorax_exit_retry_blocked:
 		_finish_level()
 
 func _setup_top_notices(hud: CanvasLayer) -> void:
@@ -362,45 +383,20 @@ func _setup_top_notices(hud: CanvasLayer) -> void:
 	notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	notices.add_theme_constant_override("separation", 8)
 	center.add_child(notices)
-	patrol_notice = _build_hud_notice(notices, "前方清扫者集结，正面交战危险！")
-	patrol_guide = _build_hud_notice(notices,
+	patrol_notice = HUD_NOTICE.new("前方清扫者集结，正面交战危险！")
+	patrol_guide = HUD_NOTICE.new(
 		"观察示范清扫者的路线和停靠点，破解检修终端，开启维护协议。\n保持隐身即可无伤通过这段走道。")
-	status_notice = _build_hud_notice(notices, "")
+	status_notice = HUD_NOTICE.new()
+	notices.add_child(patrol_notice)
+	notices.add_child(patrol_guide)
+	notices.add_child(status_notice)
 	status_label = status_notice.get_child(0) as Label
 	get_viewport().size_changed.connect(_resize_top_notices)
 	_resize_top_notices()
 
 func _setup_pressure_panel() -> void:
-	pressure_panel = _build_hud_notice(health_display, "")
-	pressure_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	pressure_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	pressure_panel.offset_left = 0.0
-	pressure_panel.offset_right = 0.0
-	pressure_panel.offset_top = -58.0
-	pressure_panel.offset_bottom = -8.0
-	pressure_label = pressure_panel.get_child(0) as Label
-
-func _build_hud_notice(parent: Control, text: String) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	panel.theme = health_display.theme
-	var style: StyleBoxFlat = interaction_panel.get_theme_stylebox("panel").duplicate()
-	style.bg_color = Color("101d25f2")
-	style.border_color = Color("ac8c60")
-	style.set_content_margin_all(12.0)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.hide()
-	parent.add_child(panel)
-	var message := Label.new()
-	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	message.text = text
-	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	message.add_theme_font_size_override("font_size", 18)
-	message.add_theme_color_override("font_color", Color("f3e6ca"))
-	panel.add_child(message)
-	return panel
+	pressure_panel = AMMO_DISPLAY.new()
+	pressure_panel.attach_above_health(health_display)
 
 func _resize_top_notices() -> void:
 	var available := maxf(0.0, get_viewport_rect().size.x - 48.0)
@@ -410,6 +406,19 @@ func _resize_top_notices() -> void:
 
 func _queue_patrol_reminder() -> void:
 	patrol_reminder_pending = true
+
+func _update_patrol_achievement_progress() -> bool:
+	var defeated := 0
+	for guard in patrol_guards:
+		if guard.health == 0:
+			defeated += 1
+	menus.set_achievement_progress("spine_patrol_clear", defeated, patrol_guards.size())
+	return defeated > 0 and defeated == patrol_guards.size()
+
+func _on_patrol_guard_died(_id: StringName) -> void:
+	if _update_patrol_achievement_progress():
+		state.patrol_cleared = true
+		menus.unlock_achievement("spine_patrol_clear")
 
 func _update_patrol_notice() -> void:
 	var position: Vector2 = hero().global_position
@@ -421,9 +430,8 @@ func _start_patrol_intro() -> void:
 	patrol_intro_seen = true
 	patrol_reminder_pending = false
 	var bounds := Rect2(anchor("ExitCleaner"), Vector2.ZERO)
-	for unit in enemies:
-		if unit is CharacterBody2D and unit != demo_cleaner:
-			bounds = bounds.expand(unit.home).expand(unit.home - F * GUARD_PATROL_DISTANCE)
+	for unit in patrol_guards:
+		bounds = bounds.expand(unit.home).expand(unit.home - F * GUARD_PATROL_DISTANCE)
 	patrol_camera_bounds = bounds.grow(72.0)
 	hero().controls_enabled = false
 	hero().velocity = Vector2.ZERO
@@ -534,7 +542,7 @@ func _update_scatter_prompt() -> void:
 	if is_instance_valid(scatter_station): scatter_station.hide()
 
 func try_unlock_scatter() -> bool:
-	# Production acquisition is the abdomen manufacture/calibration transaction.
+	# The original abdomen workbench owns scatter assembly.
 	return false
 
 func _setup_interaction_points(hud: CanvasLayer) -> void:
@@ -690,9 +698,13 @@ func _interact(key: String) -> void:
 			else:
 				state.hatch_open = true
 				map.set_service_passage_state(map.ServicePassage.OPEN, true)
+				menus.unlock_achievement("spine_hatch")
 				_save_progress(false)
 		"MaintenanceRecord":
-			_talk("旧记录 · 按事件先后排列",["记录|较早：返程路线已预约。", "记录|较晚：收到求救通讯。", "小一|这条返程记录……比那次通话还早。"],func(): state.record_read = true; _save_progress())
+			_talk("旧记录 · 按事件先后排列",["记录|较早：返程路线已预约。", "记录|较晚：收到求救通讯。", "小一|这条返程记录……比那次通话还早。"],func():
+				state.record_read = true
+				menus.unlock_achievement("spine_record")
+				_save_progress())
 		"ProtocolObservation":
 			_talk("检修窗", ["小一|它总从地面的起点出发。记下 %d 段方向，还有它中间停下的位置。" % demo_cleaner.waypoints.size()], func(): pass)
 		"ProtocolTerminalUse": _open_protocol()
@@ -700,10 +712,7 @@ func _interact(key: String) -> void:
 		"ProtocolTransferReceiver": _transfer_at_reader("ProtocolGateReader")
 		"ScatterEvolution":
 			_talk("散射机械臂图纸", ["小一|右臂的接口……原来还空着。",
-				"神明|把图纸带回腹腔的制造台。旁边的返程井还接着你醒来的地方。"], func():
-				state.scatter_blueprint = true
-				if _save_progress(false) and not (state.assembled or state.calibrated):
-					_show_status_message("请通过返程井前往制造台"))
+				"神明|把图纸带回腹腔的制造台。旁边的返程井还接着你醒来的地方。"], _finish_scatter_blueprint)
 		"ReturnDuct":
 			if not state.scatter_blueprint:
 				_talk("返程井",["小一|井边的图纸台还留着一份记录。"],func(): pass)
@@ -712,17 +721,28 @@ func _interact(key: String) -> void:
 				signals.record_clock = 0
 				_begin_workshop_trip()
 		"SpinalFluidTapUse":
-			if not state.calibrated:
+			if not state.assembled:
 				_talk("脊液取液台",["小一|压力接口和右臂的图纸一致，装配后再来接入吧。"],func(): pass)
 			elif not state.fluid_tutorial:
 				_talk("脊柱循环工质",["神明|这里循环的是蓄压脊液。你的右臂每次发射重弹，都要释放一份压力。", "小一|空了就回来补充。左臂的脉冲枪还能继续用。"],func(): refill_time = 0)
 			else: refill_time = 0
 		"ExitTerminal":
-			if not state.calibrated:
+			if not state.assembled:
 				_talk("胸腔接头",["神明|胸腔的接口需要你的双臂模块。先把右臂带回来，小一。"],func(): pass)
 			else:
 				_talk("胸腔接头",["神明|沿着这些管线走，小一。我在更深的地方。"],func(): exit_gate.unlock())
 	_update_interaction_prompts()
+
+func _finish_scatter_blueprint() -> void:
+	var acquired: bool = not state.scatter_blueprint and not state.assembled
+	state.scatter_blueprint = true
+	var saved := _save_progress(false)
+	if acquired:
+		if saved:
+			item_acquisition.dismissed.connect(_show_status_message.bind(BLUEPRINT_GUIDE), CONNECT_ONE_SHOT)
+		item_acquisition.present(ITEMS.SCATTER_BLUEPRINT)
+	elif saved and not state.assembled:
+		_show_status_message(BLUEPRINT_GUIDE)
 
 func _talk(title: String, lines: Array, action: Callable, required: bool = false) -> void:
 	busy = true
@@ -767,6 +787,7 @@ func _open_protocol() -> void:
 			state.receipt_learned = true
 			protocol_rail.set_powered(true)
 			_sync_protocol()
+			menus.unlock_achievement("spine_receipt")
 			if _save_progress(false):
 				_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0))
 	protocol_panel.closed.connect(func():
@@ -797,6 +818,9 @@ func _transfer_at_reader(destination_key: String) -> void:
 	$Camera2D.reset_smoothing()
 	$Camera2D.force_update_scroll()
 	_update_interaction_prompts()
+	if destination_key == "ProtocolTransferReceiver" and not guard_alerted:
+		state.quiet_transfer = true
+		menus.unlock_achievement("spine_quiet_transfer")
 
 func _on_player_died() -> void:
 	if death_pending: return
@@ -813,9 +837,33 @@ func _on_player_died() -> void:
 		menus.show_death(state.checkpoint != "entry")
 
 func _toggle_pause() -> void:
+	if is_instance_valid(item_acquisition) and item_acquisition.visible:
+		item_acquisition.dismiss()
+		return
+	if is_instance_valid(inventory_panel) and inventory_panel.visible:
+		inventory_panel.dismiss()
+		return
 	super._toggle_pause()
 	if story_ready:
 		_update_interaction_prompts()
+
+func _inventory_items() -> Array[StringName]:
+	var items: Array[StringName] = []
+	if state.scatter_blueprint and not state.assembled:
+		items.append(ITEMS.SCATTER_BLUEPRINT)
+	return items
+
+func _toggle_inventory() -> bool:
+	if is_instance_valid(inventory_panel) and inventory_panel.visible:
+		inventory_panel.dismiss()
+		return true
+	if not _can_interact() or is_instance_valid(complete_panel):
+		return false
+	hero().pulse_gun.cancel()
+	hero().velocity = Vector2.ZERO
+	inventory_panel.present(_inventory_items())
+	_update_interaction_prompts()
+	return true
 
 func _recover_first_fall() -> void:
 	busy = true
@@ -831,7 +879,7 @@ func _recover_first_fall() -> void:
 	await get_tree().create_timer(0.35,true).timeout
 	state.first_fall = true
 	hero().restore_player(first_fall_spawn.global_position,hero().max_health,[&"pulse_gun"])
-	hero().scatter_unlocked = state.calibrated
+	hero().scatter_unlocked = state.assembled
 	hero().pressure = state.ammo
 	defense.clear_ordnance()
 	_update_camera()
@@ -884,8 +932,9 @@ func _retry() -> void:
 			if unit.patrol_cycle_query.is_valid():
 				unit.get_node("Facing").global_rotation = (-F).angle()
 	reset_test_combat()
+	_update_patrol_achievement_progress()
 	hero().pressure = state.ammo
-	hero().scatter_unlocked = state.calibrated
+	hero().scatter_unlocked = state.assembled
 	hero().set_protocol_active(false)
 	hero().global_position = _retry_spawn()
 	exit_gate.set_open(baseline_exit)
@@ -953,16 +1002,23 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 	state.room = "spine"
 	hero().health = clampi(int(payload.get("health",hero().max_health)),1,hero().max_health)
 	if not _save_progress(false): return false
-	if state.calibrated:
+	if state.assembled:
 		_show_status_message(REFILL_HINT)
 	return true
 
-func flow_transfer_cancelled() -> void: busy = false
+func flow_transfer_cancelled() -> void:
+	busy = false
+	if thorax_transfer_pending:
+		thorax_transfer_pending = false
+		thorax_exit_retry_blocked = true
+		hero().controls_enabled = not hero().is_dead
+		_show_status_message("胸腔载入失败，离开出口后可再次进入。", 5.0)
 
 func _save_progress(show_result: bool = true) -> bool:
 	if not story_ready: return true
 	state.ammo = hero().pressure
 	var candidate := save_data.duplicate(true)
+	candidate.achievements = menus.saved_achievement_ids()
 	candidate.snapshot = _capture_room_snapshot(hero())
 	var result := FLOW.save(save_path,candidate,state)
 	if result == OK:
@@ -1072,8 +1128,32 @@ func on_entry_revealed() -> void:
 
 func _finish_level() -> void:
 	if busy: return
+	var completed_before: bool = state.completed
 	state.completed = true
-	_save_progress()
+	if not _save_progress(false):
+		state.completed = completed_before
+		thorax_exit_retry_blocked = true
+		return
+	menus.unlock_achievement("spine_complete")
+	if isolate_progress:
+		_talk("输能脊柱 · 试玩完成", ["系统|输能脊柱 · 试玩完成。", "小一|胸腔就在前面了。"], _return_title)
+		return
+	_begin_thorax_transfer()
+
+
+func _begin_thorax_transfer() -> void:
 	busy = true
-	var heading := "输能脊柱 · 试玩完成" if isolate_progress or save_path.is_empty() else "第二关 · 输能脊柱完成"
-	_talk(heading,["系统|"+heading+"。", "小一|胸腔就在前面了。", "系统|胸腔地图尚未接入，返回标题保留旅程记录。"],func(): _return_title())
+	thorax_transfer_pending = true
+	var player = hero()
+	player.controls_enabled = false
+	player.velocity = Vector2.ZERO
+	player.pulse_gun.cancel()
+	var loader := preload("res://scenes/gameplay/spine_flow_loading.gd").new()
+	loader.source = self
+	loader.payload = {"path": save_path, "data": save_data, "state": state,
+		"health": player.health, "attack_mode": player.selected_mode}
+	var transition := preload("res://scenes/ui/intro_cutscene/level_transition.gd").new()
+	transition.destination_path = JOURNEY.THORAX
+	transition.destination_loader = loader
+	transition.cinematic_scene = preload("res://scenes/ui/intro_cutscene/spine_to_thorax.tscn")
+	get_tree().root.add_child(transition)

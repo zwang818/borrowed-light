@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/gameplay/thorax_level.gd" id="1_level"]
+[ext_resource type="PackedScene" path="res://scenes/levels/thorax/thorax_graybox.tscn" id="2_map"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://scenes/gameplay/spine_flow_player.gd" id="4_player_script"]
+
+[sub_resource type="Gradient" id="Gradient_light"]
+offsets = PackedFloat32Array(0, 0.36, 0.76, 1)
+colors = PackedColorArray(1, 1, 1, 0.95, 1, 1, 1, 0.52, 1, 1, 1, 0.1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_light"]
+gradient = SubResource("Gradient_light")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="ThoraxLevel" type="Node2D"]
+script = ExtResource("1_level")
+
+[node name="Background" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Abyss" type="ColorRect" parent="Background"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.0353, 0.0471, 0.098, 1)
+
+[node name="Map" parent="." instance=ExtResource("2_map")]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+z_index = 3
+script = ExtResource("4_player_script")
+
+[node name="PersonalLight" type="PointLight2D" parent="Player"]
+color = Color(1, 0.9, 0.66, 1)
+energy = 0.88
+shadow_enabled = true
+shadow_filter = 1
+texture = SubResource("GradientTexture2D_light")
+texture_scale = 1.78125
+
+[node name="EnemyProjectiles" type="Node2D" parent="."]
+
+[node name="Camera" type="Camera2D" parent="."]
+zoom = Vector2(1.25, 1.25)
+position_smoothing_enabled = true
+limit_smoothed = true
+position_smoothing_speed = 8.0
+
+[node name="HUD" type="CanvasLayer" parent="."]

@@ -1,5 +1,8 @@
 extends CharacterBody2D
 
+signal combat_started
+signal health_changed(current: int)
+signal disabled_for_execution
 signal defeated
 signal slammed(at: Vector2)
 signal throw_landed(direction: Vector2)
@@ -105,7 +108,7 @@ const PINCH_HALF := deg_to_rad(48.0)
 const SILK := Color(0.72, 0.76, 0.61)
 const CAUTION := Color(0.92, 0.60, 0.24)
 const RAGE_RED := Color("f46b50")
-enum Phase { ASSEMBLE, STALK, FLANK, WEB_SHOT, REEL, PINCH, SWEEP, SLAM, GRAB_WARN, LIFT, THROW, RECOVER, OFFLINE, CLEARANCE }
+enum Phase { ASSEMBLE, STALK, FLANK, WEB_SHOT, REEL, PINCH, SWEEP, SLAM, GRAB_WARN, LIFT, THROW, RECOVER, OFFLINE, CLEARANCE, AWAITING_UNPLUG }
 enum PeekResponse { NONE, QUEUED, CROSSING, SEARCHING }
 
 var target: CharacterBody2D
@@ -116,7 +119,11 @@ var doorway_pockets: Array[Rect2] = []
 var arena := Rect2()
 var machine_bounds := Rect2()
 var chassis: CollisionShape2D
-var health := MAX_HP
+var health := MAX_HP:
+	set(value):
+		if health != value:
+			health = value
+			health_changed.emit(health)
 var applying_feedback_hit := false
 var holding_fatal_feedback := false
 var attack_pace := 1.0
@@ -125,6 +132,7 @@ var phase := Phase.ASSEMBLE
 var left := 1.38
 var span := 1.38
 var locked := Vector2.DOWN
+var defeat_contact := Vector2.INF
 var face_right := true
 var body_sprite := Sprite2D.new()
 var art: Array[Texture2D] = []
@@ -558,6 +566,7 @@ func _physics_process(delta: float) -> void:
 					metal.collision_layer = ARMOR_LAYER
 					web_cooldown = 0.25
 					_switch(Phase.STALK, 0.48)
+					combat_started.emit()
 			Phase.STALK:
 				if not _try_begin_clearance():
 					_stalk(delta)
@@ -1652,12 +1661,16 @@ func cancel_actions() -> void:
 	action_left = 0.0
 
 func take_pulse_hit(amount: int, shooter: Node2D) -> void:
-	if shooter == target and amount > 0 and phase not in [Phase.ASSEMBLE, Phase.OFFLINE]:
-		_observe_peek()
-	apply_damage(amount)
+	take_weapon_contact(amount, Vector2.INF, shooter)
 
-func apply_damage(amount: int) -> void:
-	if phase in [Phase.ASSEMBLE, Phase.OFFLINE] or amount <= 0:
+# Older callers can still deal damage without a world-space impact point.
+func take_weapon_contact(amount: int, at: Vector2, pulse_shooter: Node2D = null) -> void:
+	if pulse_shooter != null and pulse_shooter == target and amount > 0 and phase not in [Phase.ASSEMBLE, Phase.AWAITING_UNPLUG, Phase.OFFLINE]:
+		_observe_peek()
+	apply_damage(amount, at)
+
+func apply_damage(amount: int, at := Vector2.INF) -> void:
+	if phase in [Phase.ASSEMBLE, Phase.AWAITING_UNPLUG, Phase.OFFLINE] or amount <= 0:
 		return
 	var was_enraged := _is_enraged()
 	health = maxi(0, health - amount)
@@ -1669,13 +1682,31 @@ func apply_damage(amount: int) -> void:
 			print("[Boss rage] hp=%d pace=%.2f (next attack)" % [health, RAGE_ATTACK_PACE])
 	hit_flash = 0.11
 	if health == 0:
-		cancel_actions()
-		_switch(Phase.OFFLINE, 0.0)
-		set_deferred("collision_layer", 0)
-		chassis.set_deferred("disabled", true)
-		armor.set_deferred("collision_layer", 0)
-		metal.set_deferred("collision_layer", 0)
-		defeated.emit()
+		await_unplug(at)
+
+
+func await_unplug(at := Vector2.INF) -> void:
+	health = 0
+	defeat_contact = at
+	cancel_actions()
+	_switch(Phase.AWAITING_UNPLUG, 0.0)
+	set_physics_process(false)
+	set_deferred("collision_layer", CHASSIS_LAYER)
+	chassis.set_deferred("disabled", false)
+	armor.set_deferred("collision_layer", 0)
+	metal.set_deferred("collision_layer", 0)
+	queue_redraw()
+	debug_shapes.queue_redraw()
+	disabled_for_execution.emit()
+
+
+func finish_shutdown() -> void:
+	if phase != Phase.AWAITING_UNPLUG:
+		return
+	_switch(Phase.OFFLINE, 0.0)
+	set_deferred("collision_layer", 0)
+	chassis.set_deferred("disabled", true)
+	defeated.emit()
 
 func get_combat_state() -> Dictionary:
 	return {"alive": phase not in [Phase.ASSEMBLE, Phase.OFFLINE]}
@@ -1770,8 +1801,6 @@ func _draw() -> void:
 		for i in range(7):
 			var d := Vector2.from_angle(i * TAU / 7.0 + 0.2)
 			draw_line(p + d * (4.0 + age * 14.0), p + d * (9.0 + age * 19.0), Color(CAUTION, 1.0-age), 2.0)
-	if phase not in [Phase.ASSEMBLE, Phase.OFFLINE]:
-		_draw_health()
 
 func _draw_pressure_lights() -> void:
 	var reflection := 1.0 if face_right else -1.0
@@ -1784,21 +1813,6 @@ func _draw_pressure_lights() -> void:
 		var end := at + Vector2(11.0 * reflection, -3.0) * visual_scale
 		pressure_lights.draw_line(at, end, Color(0.56, 0.27, 0.09, 0.65), 4.0 * visual_scale)
 		pressure_lights.draw_line(at, end, Color("e8a751"), 2.0 * visual_scale)
-
-func _draw_health() -> void:
-	const BLOCK_SIZE := Vector2(4, 4)
-	const CELL_SPACING := 5.0
-	const PHASE_GAP := 4.0
-	var width := (MAX_HP - 1) * CELL_SPACING + BLOCK_SIZE.x + PHASE_GAP
-	var top_left := Vector2(-width * 0.5, -105.0)
-	var lit := RAGE_RED if _is_enraged() else CAUTION
-	draw_rect(Rect2((top_left - Vector2(2, 1)) * visual_scale, Vector2(width + 4.0, 6.0) * visual_scale), Color(0.08, 0.06, 0.05, 0.86))
-	for i in range(MAX_HP):
-		var separation := PHASE_GAP if i >= RAGE_HP else 0.0
-		var at := top_left + Vector2(i * CELL_SPACING + separation, 0.0)
-		draw_rect(Rect2(at * visual_scale, BLOCK_SIZE * visual_scale), lit if i < health else Color(0.29, 0.21, 0.17))
-	if rage_flash > 0.0:
-		draw_rect(Rect2((top_left - Vector2(2, 1)) * visual_scale, Vector2(width + 4.0, 6.0) * visual_scale), Color(RAGE_RED, rage_flash / RAGE_FLASH_TIME), false, 1.0)
 
 func _draw_sweep_warning() -> void:
 	var step := (SWEEP_HALF * 2.0) / SWEEP_SLICES

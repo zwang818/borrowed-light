@@ -66,7 +66,7 @@ func _ready() -> void:
 	notice.position = Vector2(24,110)
 	hud.add_child(notice)
 	menus = preload("res://scenes/gameplay/game_menus.gd").new()
-	menus.bind_achievement_journey(save_path)
+	menus.bind_achievement_journey(save_path, save_data)
 	add_child(menus)
 	menus.retry_requested.connect(_retry)
 	menus.restart_level_requested.connect(_restart_level)
@@ -134,7 +134,7 @@ func _refresh_scatter_response(delta: float) -> void:
 	var player = $SpawnPoints/PlayerSpawn/Player
 	var active: bool = not player.scatter_unlocked and not player.is_dead and player.controls_enabled and not player.has_protocol
 	scatter_approach.visible = active
-	scatter_approach.update_approach(player.global_position, active and _can_use_scatter_station(), player.velocity.length_squared() < 1.0, delta)
+	scatter_approach.update_approach(player.global_position, active and _can_use_scatter_station(), delta, player.velocity.length_squared() < 1.0)
 	scatter_prompt.visible = active and scatter_approach.prompt_ready
 
 func _toggle_pause() -> void:

@@ -292,6 +292,17 @@ func run() -> void:
 
 	# The inherited gate only opens after the real boss death callback.
 	boss.apply_damage(boss.health)
+	for i in 60:
+		if is_instance_valid(level.unplug_point):
+			break
+		await physics_frame
+	assert(not level.boss_beat and is_instance_valid(level.unplug_point))
+	level.player.global_position = level.unplug_point.global_position
+	level._try_interact()
+	for i in 120:
+		if level.boss_beat:
+			break
+		await physics_frame
 	assert(level.boss_beat and level._remaining_cleaners() == 0)
 	assert(level.terminal_gate.get_meta("is_open") and not level.terminal_activated)
 	await frames(2)

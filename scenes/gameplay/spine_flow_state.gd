@@ -1,12 +1,30 @@
 extends RefCounted
 ## Serializable knowledge is separate from room baselines and transient combat.
-const FLAGS := ["first_fall", "hatch_open", "record_read", "receipt_learned", "scatter_blueprint", "assembled", "calibrated", "fluid_tutorial", "completed"]
+const FLAGS := ["first_fall", "hatch_open", "record_read", "receipt_learned", "scatter_blueprint",
+	"assembled", "fluid_tutorial", "completed", "quiet_transfer", "patrol_cleared"]
+const ACHIEVEMENT_FLAGS := {
+	"hatch_open": "spine_hatch",
+	"record_read": "spine_record",
+	"receipt_learned": "spine_receipt",
+	"quiet_transfer": "spine_quiet_transfer",
+	"assembled": "spine_scatter_assembled",
+	"fluid_tutorial": "spine_refill",
+	"patrol_cleared": "spine_patrol_clear",
+	"completed": "spine_complete",
+}
 const SERVICE_CHECKPOINT := "service_exit"
 const PATROL_CHECKPOINT := "patrol_approach"
 const BLUEPRINT_CHECKPOINT := "blueprint_approach"
 const BEACON_CHECKPOINTS := [SERVICE_CHECKPOINT, PATROL_CHECKPOINT, BLUEPRINT_CHECKPOINT]
+const SCATTER_CAPACITY := 5
+
+static func restore_achievements(menus: CanvasLayer, state: Dictionary) -> void:
+	for flag in ACHIEVEMENT_FLAGS:
+		if state[flag]:
+			menus.unlock_achievement(ACHIEVEMENT_FLAGS[flag], false)
+
 static func fresh() -> Dictionary:
-	var state := {"ammo": 0, "capacity": 4, "room": "spine", "baseline": {}, "checkpoint": "entry", "saved_beacons": []}
+	var state := {"ammo": 0, "capacity": SCATTER_CAPACITY, "room": "spine", "baseline": {}, "checkpoint": "entry", "saved_beacons": []}
 	for flag in FLAGS: state[flag] = false
 	return state
 
@@ -15,8 +33,10 @@ static func sanitize(raw: Variant) -> Dictionary:
 	if not raw is Dictionary: return result
 	for flag in FLAGS:
 		if raw.get(flag) is bool: result[flag] = raw[flag]
-	if raw.get("capacity") is int or raw.get("capacity") is float: result.capacity = clampi(int(raw.capacity),1,12)
-	if raw.get("ammo") is int or raw.get("ammo") is float: result.ammo = clampi(int(raw.ammo),0,result.capacity)
+	# Earlier saves could track assembly and target practice separately.
+	result.assembled = result.assembled or raw.get("calibrated", false) == true
+	# Capacity follows the current balance, while old saves retain their usable ammo.
+	if raw.get("ammo") is int or raw.get("ammo") is float: result.ammo = clampi(int(raw.ammo),0,SCATTER_CAPACITY)
 	result.room = "workshop" if raw.get("room") == "workshop" else "spine"
 	result.checkpoint = "return" if raw.get("checkpoint") == "return" else "entry"
 	var saved: Variant = raw.get("saved_beacons", [])
@@ -45,8 +65,13 @@ static func save(path: String, original: Dictionary, state: Dictionary) -> Error
 	var data := original.duplicate(true)
 	data.merge({"blueprint_known": true, "pulse_learned": true, "workshop_seen": false, "ducts": [], "explored": []}, false)
 	data.first_level_cleared = true
-	data.scatter_unlocked = state.calibrated
 	data.spine_flow = sanitize(state)
+	if data.get("achievements") is Array:
+		for flag in ACHIEVEMENT_FLAGS:
+			var id: String = ACHIEVEMENT_FLAGS[flag]
+			if data.spine_flow[flag] and id not in data.achievements:
+				data.achievements.append(id)
+	data.scatter_unlocked = data.spine_flow.assembled
 	var journey = preload("res://scenes/gameplay/journey_save.gd")
 	var room: String = journey.SCENE if state.room == "workshop" or not data.has("snapshot") else journey.SPINE
 	return journey.write_save(path, data, room)

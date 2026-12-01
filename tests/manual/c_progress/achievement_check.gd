@@ -18,8 +18,10 @@ func check(condition: bool, message: String) -> void:
 func run_checks() -> void:
 	var legacy_exists := FileAccess.file_exists(LEGACY_FILE)
 	var legacy_bytes := FileAccess.get_file_as_bytes(LEGACY_FILE) if legacy_exists else PackedByteArray()
-	var font: FontFile = load("res://scenes/gameplay/gameplay_ui_theme.tres").default_font
-	check(not font.allow_system_fallback, "Product text uses bundled font without system fallback")
+	var font: FontVariation = load("res://scenes/gameplay/gameplay_ui_theme.tres").default_font
+	check(not font.base_font.allow_system_fallback, "Product text uses bundled font without system fallback")
+	for fallback in font.fallbacks:
+		check(not fallback.allow_system_fallback, "Achievement glyphs use the bundled fallback")
 	var glyphs: Dictionary = {}
 	for source in ["abdomen_level.gd", "game_menus.gd", "achievement_toasts.gd", "interaction_sheet.gd", "interaction_point.gd", "health_hearts.gd", "facility_visual.gd", "duct_visual.gd"]:
 		for character in FileAccess.get_file_as_string("res://scenes/gameplay/" + source):
@@ -63,6 +65,9 @@ func run_checks() -> void:
 	search.text_changed.emit("出口")
 	check(menus._manual_list.get_child_count() == 1, "Search matches completion conditions")
 	check(menus._manual_list.find_children("*", "Label", true, false)[0].text.contains("继续前行"), "Search finds correct locked achievement")
+	search.text = "第二关"
+	search.text_changed.emit(search.text)
+	check(menus._manual_list.get_child_count() == 8, "All second-level achievements are searchable together")
 	search.text = "不存在的名称"
 	search.text_changed.emit(search.text)
 	check(menus._manual_list.get_child(0).text == "没有符合条件的成就", "Search shows empty state")
@@ -97,6 +102,41 @@ func run_checks() -> void:
 	check(reloaded._completed_count() == 0, "New journey resets completed achievements")
 	check(toasts._active_id.is_empty() and not toasts._card.visible and toasts._queue.is_empty(), "New journey discards active and queued toasts")
 	check(reloaded.unlock_achievement("first_clear") and toasts._active_id == "first_clear", "New journey can unlock the same achievement again")
+	var flow = load("res://scenes/gameplay/spine_flow_state.gd")
+	var saved_state: Dictionary = flow.sanitize({"hatch_open": true, "calibrated": true, "completed": true})
+	flow.restore_achievements(reloaded, saved_state)
+	check(reloaded.achievements.has("spine_hatch") and reloaded.achievements.has("spine_scatter_assembled")
+		and reloaded.achievements.has("spine_complete") and not reloaded.achievements.has("spine_quiet_transfer"),
+		"Old saves restore only confirmed second-level milestones")
+	check(toasts._queue.is_empty(), "Restored achievements do not replay notifications")
+	var saved_ids: Array = reloaded.saved_achievement_ids()
+	reloaded.bind_achievement_journey("achievement_check_reloaded", {"achievements": saved_ids})
+	check(reloaded._completed_count() == saved_ids.size(), "A fresh journey scope restores every saved achievement")
+	reloaded.reset_journey_achievements()
+	reloaded.bind_achievement_journey("achievement_check_legacy", {"first_level_cleared": true, "pulse_learned": true, "workshop_seen": true})
+	check(reloaded._completed_count() == 4 and not reloaded.achievements.has("web_sweeper"),
+		"Legacy journey restores only achievements proven by the old save")
+	reloaded._show_page(reloaded.Page.ACHIEVEMENTS)
+	var cover = load("res://scenes/ui/intro_cutscene/entry_loading.gd").new()
+	root.add_child(cover)
+	check(reloaded.unlock_achievement("spine_complete") and reloaded._manual_progress.value == 5,
+		"The completion immediately adds one to the visible handbook while loading")
+	await create_timer(0.55, true).timeout
+	check(toasts._queue.size() == 1 and not toasts._card.is_visible_in_tree(), "Loading does not consume a queued toast")
+	cover.queue_free()
+	await create_timer(0.12, true).timeout
+	check(toasts._active_id == "spine_complete" and toasts._card.is_visible_in_tree(), "The toast appears when the loading cover leaves")
+	var corner: Vector2 = toasts._card.get_global_rect().end
+	var bounds := root.get_visible_rect()
+	check(bounds.has_point(corner) and corner.x > bounds.get_center().x and corner.y > bounds.get_center().y,
+		"The toast is inside the bottom-right corner of the viewport")
+	cover = load("res://scenes/ui/intro_cutscene/entry_loading.gd").new()
+	root.add_child(cover)
+	await create_timer(0.55, true).timeout
+	check(toasts._active_id == "spine_complete" and not toasts._card.is_visible_in_tree(), "A new cover pauses a toast already playing")
+	cover.queue_free()
+	await create_timer(0.55, true).timeout
+	check(toasts._active_id.is_empty(), "An interrupted toast finishes after the cover leaves")
 	check(FileAccess.file_exists(LEGACY_FILE) == legacy_exists
 		and (not legacy_exists or FileAccess.get_file_as_bytes(LEGACY_FILE) == legacy_bytes), "Achievements never write the legacy file")
 	reloaded.queue_free()

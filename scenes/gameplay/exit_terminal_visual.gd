@@ -6,6 +6,7 @@ const GREEN := Color("a5e8ae")
 const SCREEN := Rect2(-46, -10, 68, 20)
 const LEVER_WELL := Rect2(30, -13, 21, 26)
 var powered := false
+var access_open := false
 var authorized := false
 var sensing := false
 var lever := 0.0:
@@ -19,8 +20,9 @@ func active_control_center() -> Vector2:
 
 func set_status(available: bool, nearby: bool, unlocked: bool) -> void:
 	var response := available and nearby and not unlocked
-	if authorized == unlocked and sensing == response:
+	if access_open == available and authorized == unlocked and sensing == response:
 		return
+	access_open = available
 	authorized = unlocked
 	sensing = response
 	queue_redraw()
@@ -60,6 +62,8 @@ func _draw() -> void:
 	var handle_y := lerpf(-8.0, 7.0, lever)
 	draw_rect(Rect2(33, handle_y - 3, 15, 7), Color("7d4c2c"))
 	draw_rect(Rect2(34, handle_y - 3, 13, 3), Color("e0a464"))
+	# Access lamp follows the gate; the screen and lever still require local power.
+	draw_rect(Rect2(-46, -16, 9, 2), GREEN if access_open else Color("48534f"))
 	draw_rect(Rect2(27, -11, 2, 3), GREEN if powered else (Color("dfae75") if sensing else Color("78573d")))
 	if sensing and not powered:
 		draw_rect(Rect2(34, handle_y - 3, 13, 1), Color("f0ca91"))

@@ -72,6 +72,20 @@ func _ready() -> void:
 	_show_next()
 
 
+func _process(_delta: float) -> void:
+	if get_tree().has_group(&"achievement_toast_cover"):
+		if _host.visible:
+			_host.hide()
+			if _animation != null:
+				_animation.pause()
+	elif not _host.visible:
+		_host.show()
+		if _active_id.is_empty():
+			_show_next()
+		else:
+			_animation.play()
+
+
 func show_achievement(id: String, definition: Dictionary, completed: int, total: int) -> void:
 	_queue.append({"id": id, "title": definition.title, "description": definition.description, "completed": completed, "total": total})
 	if is_node_ready() and _active_id.is_empty():
@@ -83,6 +97,7 @@ func reset_notifications() -> void:
 		_animation.kill()
 	_queue.clear()
 	_active_id = ""
+	set_process(false)
 	if is_instance_valid(_card):
 		_card.hide()
 
@@ -91,7 +106,15 @@ func _show_next() -> void:
 	if _queue.is_empty():
 		_active_id = ""
 		_card.hide()
+		set_process(false)
 		return
+	set_process(true)
+	if get_tree().has_group(&"achievement_toast_cover"):
+		_active_id = ""
+		_host.hide()
+		_card.hide()
+		return
+	_host.show()
 	var entry: Dictionary = _queue.pop_front()
 	_active_id = entry.id
 	_title.text = entry.title

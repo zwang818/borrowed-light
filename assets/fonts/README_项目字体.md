@@ -8,6 +8,9 @@
 |---|---|---|
 | `lxgw_wenkai.ttf` | 霞鹜文楷 Regular | 神明对话、正文、标题衬线风 |
 | `lxgw_wenkai_mono.ttf` | 霞鹜文楷等宽 | 系统警告、菜单提示（等宽更规整） |
+| `noto_sans_sc_inventory.ttf` | Noto Sans SC Regular 子集 | 背包、提交页面及键位设置的补充字形 |
+
+背包子集使用与 `spine_flow_source.json` 记录一致的 `NotoSansSC-VF.ttf` 源文件，固定字重 400，包含「×于包品情消物类获详速」。授权见 [OFL-NotoSansSC.txt](OFL-NotoSansSC.txt)。
 
 ## 授权
 

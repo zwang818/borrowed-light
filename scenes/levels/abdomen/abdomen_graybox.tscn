@@ -655,6 +655,9 @@ metadata/requires_visibility_check = true
 [node name="FirstCombat" type="Marker2D" parent="Checkpoints"]
 position = Vector2(574, 1716)
 
+[node name="BossApproach" type="Marker2D" parent="Checkpoints"]
+position = Vector2(640, 712)
+
 [node name="Markers" type="Node2D" parent="."]
 
 [node name="PlayerSpawn" type="Marker2D" parent="Markers"]

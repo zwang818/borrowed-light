@@ -129,11 +129,14 @@ func _refresh_archive() -> void:
 	var cleared: bool = has_save and _save_data.get("first_level_cleared", false)
 	var spine_flow := SPINE_FLOW.sanitize(_save_data.get("spine_flow",{}))
 	var in_spine := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.SPINE
+	var in_thorax := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.THORAX
 	status_label.visible = cleared or start_scene == null
 	if cleared:
 		status_label.add_theme_font_override("font", preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
 		status_label.text = "腹腔 · 散射制造" if spine_flow.room=="workshop" else ("第二关 · 输能脊柱" if in_spine else "第一关已通关")
-		if spine_flow.completed:
+		if in_thorax:
+			status_label.text = "第三关 · 胸腔"
+		elif spine_flow.completed:
 			status_label.add_theme_font_override("font",preload("res://assets/fonts/noto_sans_sc_spine_flow.ttf"))
 			status_label.text = "第二关 · 输能脊柱完成"
 	_load_button.text = "继续旅程"
@@ -142,11 +145,18 @@ func _refresh_archive() -> void:
 	_delete_button.text = "确认删除" if _archive_action == "delete" else "删除存档"
 	_delete_button.disabled = not FileAccess.file_exists(game_save_path) and not FileAccess.file_exists(game_save_path + ".bak")
 	var slot: Node = archive_close.get_parent().get_node("EmptySlot")
+	var slot_title: Label = slot.get_node("EmptyTitle")
+	if not in_thorax:
+		slot_title.remove_theme_font_override("font")
 	if has_save:
-		slot.get_node("EmptyTitle").text = "第二关 · 输能脊柱" if in_spine else "腹腔 · " + ("脉冲机械臂已解锁" if _save_data.pulse_learned else ("已记录图纸" if _save_data.blueprint_known else "旅程起点"))
+		if in_thorax:
+			slot_title.add_theme_font_override("font", preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
+			slot_title.text = "第三关 · 胸腔"
+		else:
+			slot_title.text = "第二关 · 输能脊柱" if in_spine else "腹腔 · " + ("脉冲机械臂已解锁" if _save_data.pulse_learned else ("已记录图纸" if _save_data.blueprint_known else "旅程起点"))
 		slot.get_node("EmptyHint").text = "%s · 管道 %d/3%s" % [_save_data.saved_at, _save_data.ducts.size(), " · 备份恢复" if _save_data.get("recovered", false) else ""]
 	else:
-		slot.get_node("EmptyTitle").text = "尚无存档" if _delete_button.disabled else "存档无法读取"
+		slot_title.text = "尚无存档" if _delete_button.disabled else "存档无法读取"
 		slot.get_node("EmptyHint").text = "开启新旅程后自动建立记录。"
 	if not _archive_action.is_empty():
 		slot.get_node("EmptyHint").text = "再次点击确认将覆盖当前旅程，并重置成就。" if _archive_action == "new" else "再次点击确认删除存档。"
@@ -168,7 +178,8 @@ func _continue_journey() -> void:
 		get_tree().remove_meta("journey_session"))
 	get_tree().root.add_child(loading)
 	var destination := JOURNEY_SAVE.resume_scene(data)
-	if SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop": destination = "res://scenes/gameplay/spine_workshop_visit.tscn"
+	if destination != JOURNEY_SAVE.THORAX and SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop":
+		destination = "res://scenes/gameplay/spine_workshop_visit.tscn"
 	loading.begin(destination)
 
 func _new_journey() -> void:

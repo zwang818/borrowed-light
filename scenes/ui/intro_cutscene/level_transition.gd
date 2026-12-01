@@ -1,13 +1,22 @@
 extends CanvasLayer
-## First exit: full video, then the existing loading screen, then spine gameplay.
+## Play a full-screen cutscene before handing off to the destination loader.
 signal cancelled
-const NEXT_SCENE := "res://scenes/gameplay/spine_level.tscn"
+const ENTRY_LOADING := preload("res://scenes/ui/intro_cutscene/entry_loading.gd")
+var destination_path := "res://scenes/gameplay/spine_level.tscn"
+var destination_loader: CanvasLayer
+var cinematic_scene: PackedScene
+var cinematic: Control
 var video: VideoStreamPlayer
 var handing_off := false
 var previous_pause := false
 
+func _exit_tree() -> void:
+	if not handing_off and is_instance_valid(destination_loader):
+		destination_loader.free()
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group(&"achievement_toast_cover")
 	layer = 190
 	previous_pause = get_tree().paused
 	get_tree().paused = true
@@ -15,6 +24,11 @@ func _ready() -> void:
 	cover.color = Color.BLACK
 	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(cover)
+	if cinematic_scene != null:
+		cinematic = cinematic_scene.instantiate()
+		cinematic.finished.connect(_finish, CONNECT_ONE_SHOT)
+		cover.add_child(cinematic)
+		return
 	video = VideoStreamPlayer.new()
 	video.expand = true
 	video.stream = load("res://assets/video/abdomen_to_spine.ogv")
@@ -38,12 +52,11 @@ func _finish() -> void:
 	if handing_off: return
 	handing_off = true
 	get_tree().paused = previous_pause
-	var loading := preload("res://scenes/ui/intro_cutscene/entry_loading.gd").new()
+	if is_instance_valid(cinematic):
+		cinematic.queue_free()
+	var loading := destination_loader if destination_loader != null else ENTRY_LOADING.new()
 	loading.name = "EntryLoading"
-	loading.cancelled.connect(func():
-		cancelled.emit()
-		queue_free())
+	loading.cancelled.connect(func(): cancelled.emit())
+	loading.tree_exited.connect(queue_free, CONNECT_ONE_SHOT)
 	get_tree().root.add_child(loading)
-	loading.begin(NEXT_SCENE)
-	# Remain behind loading until the old scene is replaced; no exposed gameplay frame.
-	get_tree().scene_changed.connect(func(): queue_free(),CONNECT_ONE_SHOT)
+	loading.begin(destination_path)
