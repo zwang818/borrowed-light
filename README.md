@@ -166,4 +166,6 @@ res://
 
 ### 第二关正式接入与独立试玩（2026-11-17）
 
+回流清运机提供独立的[战斗灰盒与动作帧参考](tests/manual/b_combat/spine_hauler/README.md)。用 Godot 按 F6 打开二次遭遇，F9 跳到 Boss 检查点。命令行克隆后可用 `git lfs pull` 取齐 Boss 图集。该入口供队友复现移动、机首遮挡和阀体碰撞。
+
 打开 `scenes/gameplay/spine_story_playtest.tscn` 按F6，从仅有左臂的入口开始独立试玩。入口装置、暗道、记录、维护回执、授权门、原腹腔返程制造与真实散射校准、有限脊液补能及胸腔接头已接入；正常F5第二关复用同一运行流程。具体路线、真实验证范围和未完成项见 [试玩说明](docs/spine_playable_flow.md)。第三关地图尚未制作，出口以第二关试玩完成页收束。

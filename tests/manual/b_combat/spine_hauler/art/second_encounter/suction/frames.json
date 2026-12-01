@@ -1,0 +1,347 @@
+{
+ "columns": 6,
+ "coordinates": "1280x720 reference illustration only; bind path to live intake; size and roll baked into body atlas",
+ "fps": 30,
+ "frames": [
+  {
+   "close_lip_occlusion": false,
+   "frame": 1,
+   "screen_center": [
+    642.0,
+    455.0
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 2,
+   "screen_center": [
+    643.634765625,
+    455.04296875
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 3,
+   "screen_center": [
+    644.953125,
+    454.59375
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 4,
+   "screen_center": [
+    646.201171875,
+    453.91015625
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 5,
+   "screen_center": [
+    647.625,
+    453.25
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 6,
+   "screen_center": [
+    649.470703125,
+    452.87109375
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 7,
+   "screen_center": [
+    651.984375,
+    453.03125
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 8,
+   "screen_center": [
+    655.412109375,
+    453.98828125
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 9,
+   "screen_center": [
+    660.0,
+    456.0
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 10,
+   "screen_center": [
+    665.6669921875,
+    453.701629638672
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 11,
+   "screen_center": [
+    671.069091796875,
+    453.133117675781
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 12,
+   "screen_center": [
+    676.208068847656,
+    454.184020996094
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 13,
+   "screen_center": [
+    681.085693359375,
+    456.744323730469
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 14,
+   "screen_center": [
+    685.703674316406,
+    460.703643798828
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 15,
+   "screen_center": [
+    690.064086914063,
+    465.952056884766
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 16,
+   "screen_center": [
+    694.168212890625,
+    472.37890625
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 17,
+   "screen_center": [
+    698.018371582031,
+    479.874389648438
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 18,
+   "screen_center": [
+    701.615966796875,
+    488.328002929688
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 19,
+   "screen_center": [
+    704.963012695313,
+    497.629638671875
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 20,
+   "screen_center": [
+    708.06103515625,
+    507.669036865234
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 21,
+   "screen_center": [
+    710.912048339844,
+    518.335998535156
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 22,
+   "screen_center": [
+    713.517700195313,
+    529.520324707031
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 23,
+   "screen_center": [
+    715.879699707031,
+    541.111694335938
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 24,
+   "screen_center": [
+    718.0,
+    553.0
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 25,
+   "screen_center": [
+    719.584533691406,
+    562.146423339844
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 26,
+   "screen_center": [
+    720.592529296875,
+    571.921264648438
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 27,
+   "screen_center": [
+    721.40625,
+    582.078125
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 28,
+   "screen_center": [
+    722.407348632813,
+    592.370361328125
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 29,
+   "screen_center": [
+    723.978088378906,
+    602.551513671875
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 30,
+   "screen_center": [
+    726.5,
+    612.375
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 31,
+   "screen_center": [
+    730.355346679688,
+    621.594360351563
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": false,
+   "frame": 32,
+   "screen_center": [
+    735.925903320313,
+    629.963012695313
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": true,
+   "frame": 33,
+   "screen_center": [
+    743.59375,
+    637.234375
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": true,
+   "frame": 34,
+   "screen_center": [
+    753.74072265625,
+    643.161987304688
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": true,
+   "frame": 35,
+   "screen_center": [
+    766.748901367188,
+    647.499389648438
+   ],
+   "visible": true
+  },
+  {
+   "close_lip_occlusion": true,
+   "frame": 36,
+   "screen_center": [
+    783.0,
+    650.0
+   ],
+   "visible": false
+  }
+ ],
+ "pivot": [
+  72,
+  72
+ ],
+ "rows": 6,
+ "size": [
+  144,
+  144
+ ],
+ "events": {
+  "loss_of_control": 1,
+  "lift_off": 9,
+  "mouth_approach": 24,
+  "near_lip_occlusion": 33,
+  "hidden_and_dead": 36
+ }
+}

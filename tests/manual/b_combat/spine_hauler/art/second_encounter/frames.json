@@ -1,0 +1,27 @@
+{
+  "fps": 20,
+  "loop": false,
+  "frame_count": 170,
+  "canvas_size": [
+    640,
+    360
+  ],
+  "crop_xyxy": [
+    327,
+    64,
+    608,
+    357
+  ],
+  "reference_map_size": [
+    1280,
+    720
+  ],
+  "map_scale": 2,
+  "events": {
+    "suction_end": 45,
+    "first_grip": 82,
+    "both_grips": 89,
+    "body_pull": 95,
+    "battle_ready": 170
+  }
+}
