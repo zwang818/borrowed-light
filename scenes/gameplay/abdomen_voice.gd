@@ -26,6 +26,12 @@ const EFFECT_POINTS: Array[Vector4] = [
 	Vector4(0.17, 0.45, 0.54, 0.45),
 	Vector4(0.66, 0.54, 0.0, 0.0),
 	Vector4(0.46, 0.65, 0.58, 0.53),
+	Vector4(0.48, 0.43, 0.0, 0.0),
+	Vector4(0.60, 0.51, 0.0, 0.0),
+	Vector4(0.35, 0.66, 0.65, 0.66),
+	Vector4(0.56, 0.41, 0.0, 0.0),
+	Vector4(0.43, 0.57, 0.65, 0.57),
+	Vector4(0.50, 0.48, 0.0, 0.0),
 ]
 const FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
 const LINES: Array[String] = [
@@ -47,6 +53,8 @@ var _dialogue: Array[String] = []
 var _illustrations: Array[Texture2D] = []
 var _effect := ShaderMaterial.new()
 var _first_shot := 0
+var _cues: Array[AudioStream] = []
+var _cue_player := AudioStreamPlayer.new()
 var _confirm := ""
 
 func _ready() -> void:
@@ -60,6 +68,8 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
+	_cue_player.volume_db = -8.0
+	add_child(_cue_player)
 	_effect.shader = DIALOGUE_EFFECT
 	_art = TextureRect.new()
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -108,23 +118,28 @@ func _ready() -> void:
 	_subtitle = Label.new()
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle.add_theme_font_override("font", FONT)
+	var subtitle_font := FontVariation.new()
+	subtitle_font.base_font = FONT
+	subtitle_font.fallbacks = [preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf")]
+	_subtitle.add_theme_font_override("font", subtitle_font)
 	_subtitle.add_theme_font_size_override("font_size", 24)
 	_subtitle.add_theme_color_override("font_color", Color("eef0e9"))
 	column.add_child(_subtitle)
 
 	_next = Button.new()
 	_next.theme = preload("res://scenes/gameplay/gameplay_ui_theme.tres")
+	_next.add_theme_font_override("font", subtitle_font)
 	_next.focus_mode = Control.FOCUS_NONE
 	_next.flat = true
 	_next.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_next.pressed.connect(_advance)
 	column.add_child(_next)
 
-func present(token: int, dialogue: Array[String] = [], illustrations: Array[Texture2D] = [], confirm := "返回", first_shot := 0) -> void:
+func present(token: int, dialogue: Array[String] = [], illustrations: Array[Texture2D] = [], confirm := "返回", first_shot := 0, cues: Array[AudioStream] = []) -> void:
 	_dialogue = dialogue
 	_illustrations = illustrations
 	_first_shot = first_shot
+	_cues = cues
 	_confirm = confirm
 	_token = token
 	page = 0
@@ -133,6 +148,8 @@ func present(token: int, dialogue: Array[String] = [], illustrations: Array[Text
 	set_process(true)
 
 func dismiss() -> void:
+	_cue_player.stop()
+	_cues = []
 	_token = -1
 	_art.material = null
 	_illustrations = []
@@ -181,6 +198,10 @@ func _show_page() -> void:
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_art.material = _effect
 	_subtitle.text = _dialogue[page]
+	_cue_player.stop()
+	if page < _cues.size():
+		_cue_player.stream = _cues[page]
+		_cue_player.play()
 
 func _process(delta: float) -> void:
 	_elapsed += delta

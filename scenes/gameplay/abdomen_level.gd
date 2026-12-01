@@ -24,7 +24,24 @@ const STORY_ART := {
 		preload("res://assets/backgrounds/abdomen_dialogue/weapon-02.webp"),
 		preload("res://assets/backgrounds/abdomen_dialogue/weapon-03.webp"),
 	],
+	&"workshop_origin": [
+		preload("res://assets/backgrounds/abdomen_records/workshop-01.webp"),
+		preload("res://assets/backgrounds/abdomen_records/workshop-02.webp"),
+		preload("res://assets/backgrounds/abdomen_records/workshop-03.webp"),
+	],
 }
+const WORKSHOP_CUES: Array[AudioStream] = [
+	preload("res://assets/audio/mechanicals/01_connector_seat.wav"),
+	preload("res://assets/audio/mechanicals/03_welder_pulse.wav"),
+	preload("res://assets/audio/mechanicals/08_duct_latch.wav"),
+]
+const TERMINAL_INTRO_ART: Array[Texture2D] = [
+	preload("res://assets/backgrounds/abdomen_records/terminal-01.webp"),
+	preload("res://assets/backgrounds/abdomen_records/terminal-02.webp"),
+]
+const TERMINAL_EXIT_ART: Array[Texture2D] = [
+	preload("res://assets/backgrounds/abdomen_records/terminal-03.webp"),
+]
 const VOICE_POINT := &"abdomen_voice"
 const ARRIVAL_GRIP_RADIUS := 172.0
 const POINT_SCRIPT := preload("res://scenes/gameplay/interaction_point.gd")
@@ -230,7 +247,7 @@ func _ready() -> void:
 	abdomen_voice = ABDOMEN_VOICE.new()
 	abdomen_voice.name = "AbdomenVoice"
 	add_child(abdomen_voice)
-	abdomen_voice.finished.connect(finish_interaction)
+	abdomen_voice.finished.connect(_finish_illustrated_interaction)
 	cleaner_intro = CLEANER_INTRO.new()
 	cleaner_intro.name = "CleanerIntro"
 	add_child(cleaner_intro)
@@ -1065,8 +1082,22 @@ func _request_terminal_code() -> void:
 	interaction_token += 1
 	pending_interaction = TERMINAL_REQUEST
 	get_tree().paused = true
+	var subtitles: Array[String] = ["终端：已通电。", "终端：请输入四位维护口令。"]
+	var cues: Array[AudioStream] = [TERMINAL_POWER_AUDIO, MODULE_SEAT_AUDIO]
+	abdomen_voice.present(interaction_token, subtitles, TERMINAL_INTRO_ART, "输入口令", 11, cues)
+
+func _finish_illustrated_interaction(token: int, completed: bool) -> void:
+	if token == interaction_token and pending_interaction == TERMINAL_REQUEST and completed and not terminal_activated:
+		abdomen_voice.dismiss()
+		_present_terminal_input.call_deferred(token)
+		return
+	finish_interaction(token, completed)
+
+func _present_terminal_input(token: int) -> void:
+	if token != interaction_token or pending_interaction != TERMINAL_REQUEST or terminal_activated:
+		return
 	# Functional input belongs to C; D's story presenter never grants authorization.
-	interaction_sheet.present(interaction_token, {
+	interaction_sheet.present(token, {
 		"title": "EXIT MAINTENANCE", "category": "BL / SERVICE CONSOLE",
 		"summary": "POWER: ONLINE\nEXIT LOCK: ENGAGED\nAUTH: ENTER 4-DIGIT ACCESS CODE",
 		"confirm": "Enter", "input_mode": "terminal_code", "center_card": true})
@@ -1092,8 +1123,10 @@ func _submit_terminal_code(token: int, code: String) -> void:
 	game_menus.unlock_achievement("first_terminal")
 	_show_notification(C.t_terminal_ok, C.notify_default)
 	current_objective = Objective.REACH_EXIT
-	interaction_sheet.show_code_success(token)
-	get_tree().create_timer(1.8).timeout.connect(finish_interaction.bind(token, true))
+	interaction_sheet.dismiss()
+	var subtitles: Array[String] = ["小一：门开了。"]
+	abdomen_voice.present(token, subtitles, TERMINAL_EXIT_ART, "返回", 13)
+	get_tree().create_timer(2.4).timeout.connect(finish_interaction.bind(token, true))
 
 func _open_door(door_id: String, unlock_delay: float = 0.0) -> void:
 	for obj in interactables:
@@ -1384,7 +1417,14 @@ func _request_story(id: StringName) -> void:
 		if id == &"pulse_blueprint":
 			var reply: String = subtitles.pop_back()
 			subtitles[subtitles.size() - 1] += "\n" + reply
-		abdomen_voice.present(interaction_token, subtitles, illustrations, payload.confirm, 5 if id == &"pulse_workbench" else 0)
+		var first_shot := 0
+		var cues: Array[AudioStream] = []
+		if id == &"pulse_workbench":
+			first_shot = 5
+		elif id == &"workshop_origin":
+			first_shot = 8
+			cues = WORKSHOP_CUES
+		abdomen_voice.present(interaction_token, subtitles, illustrations, payload.confirm, first_shot, cues)
 	else:
 		interaction_sheet.present(interaction_token, payload)
 
@@ -1464,7 +1504,7 @@ func finish_interaction(token: int, completed: bool) -> void:
 	if token != interaction_token or pending_interaction.is_empty():
 		return
 	var id := pending_interaction
-	if STORY_ART.has(id):
+	if STORY_ART.has(id) or id == TERMINAL_REQUEST:
 		abdomen_voice.dismiss()
 	if id == &"pulse_blueprint":
 		if not blueprint_known and blueprint_transfer == null and completed:

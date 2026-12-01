@@ -43,7 +43,7 @@ signal intro_finished
 # system_lines 系统警告文字数组（空=不弹）
 @export var frames: Array[Dictionary] = [
 	{   # 3. 神明（edge-tts Yunxi 云希 + Madness 氛围）
-		"illustration": preload("res://assets/backgrounds/intro_story/call.png"),
+		"illustration": preload("res://assets/backgrounds/intro_story/call-abdomen.webp"),
 		"mode": "click", "duration": 4.5,
 		"text": "神明：小一……传回来的那片绿，是什么？", "dialog_style": "warm",
 		"show_deity": true, "robot_action": "idle",
@@ -52,7 +52,7 @@ signal intro_finished
 		"voice": "res://assets/audio/voices/frame03_deity.wav",
 	},
 	{   # 4. 小一（DROID 机器人素材 + 字幕）
-		"illustration": preload("res://assets/backgrounds/intro_story/seed.png"),
+		"illustration": preload("res://assets/backgrounds/intro_story/seed-abdomen.webp"),
 		"mode": "click", "duration": 1.5,
 		"text": "小一：……种子。从石缝里钻出来。", "dialog_style": "warm",
 		"show_deity": true, "robot_action": "pulse",
@@ -61,16 +61,17 @@ signal intro_finished
 		"voice": "res://assets/audio/voices/frame04_xiaoyi.wav",
 	},
 	{   # 5. 神明
-		"illustration": preload("res://assets/backgrounds/intro_story/alarm.png"),
+		"illustration": preload("res://assets/backgrounds/intro_story/alarm-abdomen.webp"),
 		"mode": "click", "duration": 4.0,
 		"text": "神明：小一……维护系统，在收紧。", "dialog_style": "warm_dim",
+		"mechanical_alarm": true,
 		"show_deity": true, "robot_action": "pulse",
 		"show_hud": false,
 		"landscape_alpha": 1.0, "beast_alpha": 1.0, "robot_alpha": 1.0,
 		"voice": "res://assets/audio/voices/frame05_deity.wav",
 	},
 	{   # 6. 神明
-		"illustration": preload("res://assets/backgrounds/intro_story/memory.png"),
+		"illustration": preload("res://assets/backgrounds/intro_story/memory-abdomen.webp"),
 		"mode": "click", "duration": 3.5,
 		"text": "神明：它们要清空……意识区。", "dialog_style": "warm_dim",
 		"show_deity": true, "robot_action": "pulse",
@@ -79,7 +80,7 @@ signal intro_finished
 		"voice": "res://assets/audio/voices/frame06_deity.wav",
 	},
 	{   # 7. 系统警告 auto
-		"illustration": preload("res://assets/backgrounds/intro_story/entry.png"),
+		"illustration": preload("res://assets/backgrounds/intro_story/entry-abdomen.webp"),
 		"mode": "auto", "duration": 3.0,
 		"text": "", "dialog_style": "hidden",
 		"show_deity": false, "robot_action": "idle",
@@ -89,7 +90,7 @@ signal intro_finished
 		"voice": "",
 	},
 	{   # 8. 延续外连镜头，接神明的求救和关卡入口
-		"illustration": preload("res://assets/backgrounds/intro_story/entry.png"),
+		"illustration": preload("res://assets/backgrounds/intro_story/entry-abdomen.webp"),
 		"mode": "click", "duration": 3.0,
 		"text": "神明：你能……回来吗？", "dialog_style": "warm",
 		"show_deity": true, "robot_action": "walk_to_beast",
@@ -106,7 +107,8 @@ var _elapsed: float = 0.0
 
 var _landscape: TextureRect
 var _showing_illustration := false
-var _warning_marker: TextureRect
+var _alarm_material := ShaderMaterial.new()
+var _alarm_active := false
 var _alarm_player: AudioStreamPlayer
 var _alarm_elapsed := 0.0
 var _alarm_beat := -1
@@ -367,8 +369,6 @@ func _fit_scene_art() -> void:
 		return
 	_scene_scale = minf(viewport_size.x / DESIGN_SIZE.x, viewport_size.y / DESIGN_SIZE.y)
 	_scene_offset = (viewport_size - DESIGN_SIZE * _scene_scale) * 0.5
-	_warning_marker.size = Vector2(120, 105) * _scene_scale
-	_warning_marker.position = _scene_offset + Vector2(580, 290) * _scene_scale
 	_beast.position = _scene_offset + Vector2(380.0, 145.0) * _scene_scale
 	_beast.size = Vector2(880.0, 440.0) * _scene_scale
 	_robot_anchor.position = _scene_offset + Vector2(200.0, 430.0) * _scene_scale
@@ -424,7 +424,9 @@ func _apply_frame_visuals(frame: Dictionary) -> void:
 	_beast.visible = not illustrated
 	_robot_anchor.visible = not illustrated
 	_grass_foreground.visible = not illustrated
-	_warning_marker.visible = frame.get("illustration") == preload("res://assets/backgrounds/intro_story/alarm.png")
+	_alarm_active = frame.get("mechanical_alarm", false)
+	_landscape.material = _alarm_material if _alarm_active else null
+	_alarm_material.set_shader_parameter("phase", 0.0)
 	_alarm_elapsed = 0.0
 	_alarm_beat = -1
 	if is_instance_valid(_alarm_player):
@@ -501,15 +503,14 @@ func _set_dialog_reflection(fill: Color) -> void:
 # ---------- 动态每帧 ----------
 func _apply_frame_dynamic(delta: float, frame: Dictionary) -> void:
 	if frame.has("illustration"):
-		if _warning_marker.visible:
+		if _alarm_active:
 			_alarm_elapsed += delta
 			var beat := int(_alarm_elapsed / ALARM_PERIOD)
 			if beat != _alarm_beat:
 				_alarm_beat = beat
 				_alarm_player.play()
 			var phase := fposmod(_alarm_elapsed, ALARM_PERIOD) / ALARM_PERIOD
-			var hop := sin(PI * minf(phase / 0.68, 1.0))
-			_warning_marker.position = _scene_offset + Vector2(580, 290 - 22 * hop) * _scene_scale
+			_alarm_material.set_shader_parameter("phase", phase)
 		return
 	var action: String = str(frame.get("robot_action", "idle"))
 	var walking := action == "walk_to_beast"
@@ -570,13 +571,7 @@ func _build_scene() -> void:
 	_landscape.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_landscape.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_landscape)
-	_warning_marker = TextureRect.new()
-	_warning_marker.texture = preload("res://assets/backgrounds/intro_story/warning.svg")
-	_warning_marker.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_warning_marker.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_warning_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_warning_marker.hide()
-	add_child(_warning_marker)
+	_alarm_material.shader = preload("res://scenes/ui/intro_cutscene/intro_alarm.gdshader")
 
 	# 神明遗体：透明像素贴图叠在荒原远景前
 	_beast = TextureRect.new()
