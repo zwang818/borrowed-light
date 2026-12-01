@@ -19,8 +19,6 @@ var sprite: Sprite2D
 var frames: Array[AtlasTexture] = []
 var mode_frames: Dictionary = {}
 var muzzle_points: Dictionary = {}
-var nearest_enemy: Node2D
-var arrow_direction := Vector2.ZERO
 var facing_row: int = 0
 var target_row: int = 0
 var walk_distance: float = 0.0
@@ -100,7 +98,6 @@ func _physics_process(delta: float) -> void:
 		displacement = Vector2.ZERO
 		walk_distance = 0.0
 	update_animation(delta, displacement, player.is_dead or not player.controls_enabled)
-	update_nearest_enemy()
 	if player.pulse_gun.has_method("refresh_muzzle_visuals"):
 		player.pulse_gun.refresh_muzzle_visuals()
 	queue_redraw()
@@ -165,31 +162,6 @@ func _draw() -> void:
 		var angle := TAU * float(i) / 24.0
 		points.append(Vector2(cos(angle) * 12.0, sin(angle) * 4.0 + 6.0))
 	draw_colored_polygon(points, Color(0, 0, 0, 0.28))
-	if player.is_dead or arrow_direction.is_zero_approx():
-		return
-	var direction: Vector2 = arrow_direction
-	var tip := direction * 26.0
-	var side := direction.orthogonal() * 3.0
-	draw_polyline(PackedVector2Array([tip - direction * 5.0 + side, tip, tip - direction * 5.0 - side]), Color(0.35, 0.95, 1.0, 0.85), 1.5)
-
-
-func update_nearest_enemy() -> void:
-	nearest_enemy = null
-	arrow_direction = Vector2.ZERO
-	if player.is_dead:
-		return
-	var best_distance := INF
-	for enemy in get_tree().get_nodes_in_group("combat_enemies"):
-		if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or not enemy is Node2D or not enemy.has_method("get_combat_state"):
-			continue
-		if not enemy.get_combat_state().alive:
-			continue
-		var distance: float = player.global_position.distance_squared_to(enemy.global_position)
-		if distance < best_distance:
-			best_distance = distance
-			nearest_enemy = enemy
-	if is_instance_valid(nearest_enemy):
-		arrow_direction = player.global_position.direction_to(nearest_enemy.global_position)
 
 
 func get_muzzle_world_position(mode: int) -> Vector2:

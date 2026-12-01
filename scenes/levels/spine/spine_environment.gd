@@ -801,9 +801,6 @@ func _build_entry_defense(spawn: Vector2) -> void:
 			var exposed := base + DOWN * side * 25.0
 			_ribbon(feeds, marker.name + "Supply", _curved_path(PackedVector2Array([supply,
 				supply - FORWARD * 20, exposed, base])), 15, Color("9e513a"), 42, Tube.COPPER)
-			_ribbon(fixtures, marker.name + "Inlet", PackedVector2Array([exposed, base]),
-				9, Color("8c553e"), 35, Tube.COPPER)
-			_fixture(fixtures, "wall_emitter", marker.position, marker.rotation).name = marker.name
 		elif role == "recessed_electrode":
 			_fixture(fixtures, "ground_electrode", marker.position, marker.rotation, marker.footprint).name = marker.name
 			var local_offset: Vector2 = marker.position - spawn
@@ -817,8 +814,9 @@ func _build_entry_defense(spawn: Vector2) -> void:
 			_ribbon(feeds, marker.name + "Feed", _curved_path(conduit),
 				11, Color("ad6947"), 43, Tube.COPPER)
 			var lead := PackedVector2Array([inlet, marker.position + DOWN * side * marker.footprint.x * 0.46])
-			_stroke(fixtures, lead, 9, Color("3c2c31"))
-			_stroke(fixtures, lead, 3, Color("b77854"))
+			var deck_lead := _group(String(marker.name) + "DeckLead", 0, fixtures)
+			_stroke(deck_lead, lead, 9, Color("3c2c31"))
+			_stroke(deck_lead, lead, 3, Color("b77854"))
 
 	var shutter: Node2D = marks.get_node("IsolationGate")
 	_fixture(fixtures, "isolation_gate", shutter.position, shutter.rotation, shutter.footprint).name = shutter.name
@@ -1053,6 +1051,24 @@ func _shape(group: Node2D, polygon: PackedVector2Array, paint: Color, finish := 
 	if finish >= 0:
 		face.material = metal[finish]
 	group.add_child(face)
+
+func fit_defense_electrode(marker: Marker2D, world_port: Vector2) -> void:
+	var fittings := get_node("EntranceFittings")
+	fittings.get_node(NodePath(marker.name)).hide()
+	var lead := fittings.get_node(NodePath(String(marker.name) + "DeckLead"))
+	for stroke: Line2D in lead.get_children():
+		var points := stroke.points
+		points[-1] = stroke.to_local(world_port)
+		stroke.points = points
+
+
+func fit_defense_cannon_feed(marker: Marker2D, anchor: Vector2) -> void:
+	var supply := get_node("DefenseFeeds/" + String(marker.name) + "Supply") as Line2D
+	var points := supply.points
+	var nose := Vector2.from_angle(marker.global_rotation)
+	points[-1] = supply.to_local(anchor - nose * 17.0)
+	supply.points = points
+
 
 func _stroke(group: Node2D, points: PackedVector2Array, width: float, paint: Color) -> void:
 	var line := Line2D.new()

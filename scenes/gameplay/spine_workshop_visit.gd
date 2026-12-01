@@ -71,6 +71,7 @@ func _ready() -> void:
 	player.facing = player.get_node("Facing")
 	player.pulse_gun = player.get_node("Facing/PulseGun")
 	player.pulse_gun.muzzle_owner = player
+	player.equip_revised_weapons(self)
 	player.pressure_limited = true
 	player.scatter_unlocked = flow_state.calibrated
 	player.pressure = flow_state.ammo
@@ -159,9 +160,13 @@ func _start_calibration() -> void:
 	for offset in [Vector2(60,80),Vector2(40,120),Vector2(60,140),Vector2(20,160),Vector2(80,100)]:
 		for direction in [Vector2.RIGHT,Vector2.DOWN,Vector2.UP,Vector2.LEFT]:
 			var stand: Vector2 = bench+offset
-			var center: Vector2 = stand+direction*110+direction.orthogonal()*-18
-			var a: Vector2 = center+direction.orthogonal()*16
-			var b: Vector2 = center-direction.orthogonal()*16
+			# Leave space for the shell to open before either contact. Use
+			# the two inner flanks so the middle pellet passes between them.
+			var flank_distance := 64.0
+			var center: Vector2 = stand + direction * (player.SPLIT_SCATTER.SPLIT_DISTANCE + flank_distance)
+			var separation := flank_distance * tan(deg_to_rad(player.SPLIT_SCATTER.ANGLES[3]))
+			var a: Vector2 = center + direction.orthogonal() * separation
+			var b: Vector2 = center - direction.orthogonal() * separation
 			if _on_floor(stand) and _on_floor(a) and _on_floor(b) and _visit_line_clear(stand,a) and _visit_line_clear(stand,b):
 				calibration_stand = stand
 				calibration_direction = direction

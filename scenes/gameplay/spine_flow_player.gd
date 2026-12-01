@@ -1,5 +1,5 @@
 extends "res://scenes/player/xiaoyi_journey_player.gd"
-## The production gun and swept pellets are unchanged; only the pressure budget is added.
+## Each accepted scatter shot spends one pressure unit outside calibration.
 signal pressure_changed(remaining: int)
 signal scatter_empty
 var pressure_limited := false
@@ -27,8 +27,11 @@ func set_attack_mode(mode: int) -> bool:
 	scatter_unlocked = learned
 	return result
 
+func has_scatter_ammo() -> bool:
+	return calibration_enabled or not pressure_limited or pressure > 0
+
 func fire_scatter(direction: Vector2) -> bool:
-	if pressure_limited and not calibration_enabled and pressure <= 0:
+	if not has_scatter_ammo():
 		if scatter_unlocked and attack_mode == AttackMode.SCATTER and controls_enabled and not is_dead and not has_protocol:
 			scatter_empty.emit()
 		return false

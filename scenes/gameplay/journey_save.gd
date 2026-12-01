@@ -101,7 +101,7 @@ static func _valid_snapshot(snapshot: Variant) -> bool:
 	if not projectiles is Array:
 		return false
 	for item in projectiles:
-		if not item is Dictionary or not item.get("state") is Dictionary or item.get("kind") not in ["bullet", "silk", "scatter"]:
+		if not item is Dictionary or not item.get("state") is Dictionary or item.get("kind") not in ["bullet", "silk", "scatter", "pulse_wave", "split_scatter"]:
 			return false
 		if not SNAPSHOT.point(item.state.get("global_position")) or not item.get("source", "") is String:
 			return false
@@ -111,7 +111,24 @@ static func _valid_snapshot(snapshot: Variant) -> bool:
 			for pellet in item.pellets:
 				if not pellet is Dictionary or not SNAPSHOT.point(pellet.get("point")) or not SNAPSHOT.number(pellet.get("distance")) or not pellet.get("spent") is bool:
 					return false
+		elif item.kind == "pulse_wave":
+			if not SNAPSHOT.point(item.state.get("axis")) or not SNAPSHOT.number(item.state.get("distance")) or not SNAPSHOT.number(item.state.get("shot_reach")):
+				return false
+		elif item.kind == "split_scatter" and not _valid_split(item):
+			return false
 	return snapshot.get("room") is Dictionary
+
+static func _valid_split(item: Dictionary) -> bool:
+	if not item.get("pellets") is Array or item.pellets.size() > 5:
+		return false
+	if item.state.has("heavy_position"):
+		return item.pellets.is_empty() and SNAPSHOT.point(item.state.heavy_position) and SNAPSHOT.number(item.state.get("heavy_remaining"))
+	if item.pellets.is_empty():
+		return false
+	for pellet in item.pellets:
+		if not pellet is Dictionary or not SNAPSHOT.point(pellet.get("point")) or not SNAPSHOT.point(pellet.get("axis")) or not SNAPSHOT.number(pellet.get("remaining")) or not pellet.get("excluded") is String:
+			return false
+	return true
 
 static func read_save(path: String = DEFAULT_PATH) -> Dictionary:
 	var data := _read(path)

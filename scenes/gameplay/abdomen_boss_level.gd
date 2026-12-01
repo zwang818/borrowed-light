@@ -106,6 +106,8 @@ func _show_level_complete() -> void:
 
 func _configure_player() -> void:
 	await super._configure_player()
+	if scene_file_path == JOURNEY_SAVE.SCENE:
+		player.equip_revised_weapons(self)
 	if exit_cleaners.size() == 2:
 		player.collision_mask |= BOSS_ACTOR.CHASSIS_LAYER
 		player.collision_layer |= BOSS_ACTOR.PLAYER_FEET_LAYER
@@ -221,7 +223,12 @@ func _begin_fusion() -> void:
 	boss.visual_scale = boss_art_scale
 	boss.clearance_damage = clearance_damage
 	boss.combat_debug = combat_debug
-	boss.configure_arena(exit_combat_zone)
+	var closed_doors: Array[CollisionShape2D] = []
+	if is_instance_valid(boss_gate):
+		for door in [boss_gate, interactables_parent.get_node_or_null("Door_p1_door_01")]:
+			if door is StaticBody2D and door.get_collision_layer_value(1):
+				closed_doors.append(door.get_child(0) as CollisionShape2D)
+	boss.configure_arena(exit_combat_zone, closed_doors)
 	var machine: Node2D = map.get_node("Walls/ExitMachine")
 	boss.machine_bounds = Rect2(machine.to_global(Vector2.ZERO), machine.to_global(machine.size) - machine.to_global(Vector2.ZERO))
 	boss.position = to_local(FUSION_POINT)

@@ -275,13 +275,19 @@ func run() -> void:
 	boss.miss_pose = false
 	await frames(2)
 	var gun: Node2D = level.player.pulse_gun
-	level.player.global_position = boss.global_position + Vector2(136, -32)
-	level.player.aim_at(boss.global_position + Vector2(0, -32))
+	boss.global_position = Vector2(774, 476)
+	level.player.global_position = Vector2(893, 479)
+	var aim := boss.armor.global_position
+	var direction: Vector2 = level.player.global_position.direction_to(aim)
+	level.player.aim_at(aim)
 	var hp := boss.health
-	assert(gun.request_fire(Vector2.LEFT))
-	for i in range(75):
+	assert(gun.request_fire(direction))
+	gun.release_charge()
+	for i in range(20):
+		gun.advance_directional_time(1.0 / 60.0, direction, aim)
 		await physics_frame
-		gun.advance_time(1.0 / 60.0, level.player.global_position, Vector2.LEFT)
+		if boss.health < hp:
+			break
 	assert(boss.health == hp - 1, "A horizontal pulse through the armor must hit once.")
 
 	# The inherited gate only opens after the real boss death callback.
