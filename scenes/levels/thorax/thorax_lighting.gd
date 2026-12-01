@@ -106,6 +106,16 @@ func pull_switch(world_position: Vector2) -> bool:
 func is_switch_on(switch_id: String) -> bool:
 	return _active.has(switch_id)
 
+func lit_switch_ids() -> Array:
+	return _active.keys()
+
+func restore_lit_switches(ids: Array) -> void:
+	_active.clear()
+	for marker in _switches:
+		if marker.object_id in ids:
+			_active[marker.object_id] = true
+	_refresh()
+
 func _refresh() -> void:
 	var ambient := Color.WHITE if _inspection else DARK_AMBIENT
 	_ambient.color = ambient

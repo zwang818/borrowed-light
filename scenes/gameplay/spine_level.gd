@@ -66,7 +66,7 @@ func _ready() -> void:
 	notice.position = Vector2(24,110)
 	hud.add_child(notice)
 	menus = preload("res://scenes/gameplay/game_menus.gd").new()
-	menus.bind_achievement_journey(save_path)
+	menus.bind_achievement_journey(save_path, save_data)
 	add_child(menus)
 	menus.retry_requested.connect(_retry)
 	menus.restart_level_requested.connect(_restart_level)

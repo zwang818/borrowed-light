@@ -95,6 +95,15 @@ func _ready() -> void:
 		_display_notification(idle_notification_text)
 	visit_ready = true
 	entry_ready = true
+	if not get_tree().root.has_node("EntryLoading"):
+		on_entry_revealed()
+
+func on_entry_revealed() -> void:
+	if not visit_ready:
+		return
+	if not flow_path.is_empty():
+		FLOW.restore_achievements(game_menus, flow_state)
+	super.on_entry_revealed()
 
 func _configure_player() -> void:
 	await super._configure_player()
@@ -173,6 +182,7 @@ func _finish_craft_dialogue(token: int, completed: bool) -> void:
 		flow_state.assembled = false
 		return
 	player.learn_scatter()
+	game_menus.unlock_achievement("spine_scatter_assembled")
 	_update_pressure_display()
 	_play_mechanical(MODULE_COMPLETE_AUDIO, player.global_position, -3.0, 320.0, true)
 	_show_assembly_notices()
@@ -223,6 +233,7 @@ func _save_journey() -> Error:
 	if not visit_ready: return OK
 	flow_state.ammo = player.pressure
 	var candidate := flow_data.duplicate(true)
+	candidate.achievements = game_menus.saved_achievement_ids()
 	candidate.snapshot = _capture_room_snapshot()
 	var result := FLOW.save(flow_path,candidate,flow_state)
 	if result == OK: flow_data = candidate

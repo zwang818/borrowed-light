@@ -19,5 +19,24 @@
     "sha256": "a8d2d50143b8422541f744a69d9fc6e50bdeb69599f6761a07a967bdb8f3cb34",
     "copied_at": "2026-11-17",
     "credit": "User-provided finished Chinese loading card, copied without modification."
+  },
+  {
+    "source": "Built-in ImageGen, based on the user's abdomen loading screenshot and assets/sprites/environment/thorax/parts/core_gate.png.",
+    "file": "thorax.png",
+    "sha256": "213810af2fb575935f71dccae19d84af0e7498cc49ec406a2cc608e2a6ea8c33",
+    "copied_at": "2026-12-01",
+    "credit": "Third-chapter loading illustration with game-rendered copy.",
+    "typography": {
+      "file": "../fonts/noto_sans_sc_thorax_loading.ttf",
+      "family": "Noto Sans SC",
+      "source_file": "NotoSansSC-VF.ttf",
+      "source_version": "Version 2.04;241114210130;non-release",
+      "source_sha256": "763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a",
+      "sha256": "d5662ac85ecc67375fd7da8a6abf2fc67fc9484960308b15222b2caecee82ea8",
+      "license": "../fonts/OFL-NotoSansSC.txt",
+      "heading_weight": 750,
+      "description_weight": 400
+    },
+    "prompt": "Create one widescreen 16:9 illustration for the third chapter loading screen of the same original 2D industrial game. Reference 1 is the existing first chapter loading screen: match its restrained dark, hand-painted pixel-art texture, 2/3 environment composition and blank left text area. Reference 2 is the same game's third-chapter door design: preserve the specific closed circular slate-blue twin-leaf bulkhead, heavy octagonal external blue ribs, and single segmented warm amber ring. Show this third-chapter door from standing eye height, on the RIGHT side in a cavernous machinery thorax; the framing is a medium-wide environmental vignette, not a symmetrical or centered cinematic. Indicate enormous curved dark steel thorax ribs behind it and a riveted plate walkway leading in from the lower right, with subtle indigo textures and the warm ring reflected on the nearest deck plates. There are no other strong light sources. Place the center of the door at approximately x=74%, y=46%. Keep from x=0 to x=32% uniformly almost black with only faint edge texture, via dark foreground wall/shadow blending into the scene across x=32–43%, so live cream typography will be legible there. Keep the bottom-right corner dark and subdued for the live loading indicator. Blackened slate and navy industrial environment, localized muted honey-gold glow, worn steel at readable pixel-art scale, restrained contrast like the screenshot and clear rendering of actual map architecture. Full-bleed illustration, no borders or graphic frame. Do not put ANY wording, UI, progress bar, numbers, or cartoon character into the image; game UI will be drawn separately. No watermark."
   }
 ]

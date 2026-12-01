@@ -1,11 +1,28 @@
 extends RefCounted
 ## Serializable knowledge is separate from room baselines and transient combat.
-const FLAGS := ["first_fall", "hatch_open", "record_read", "receipt_learned", "scatter_blueprint", "assembled", "fluid_tutorial", "completed"]
+const FLAGS := ["first_fall", "hatch_open", "record_read", "receipt_learned", "scatter_blueprint",
+	"assembled", "fluid_tutorial", "completed", "quiet_transfer", "patrol_cleared"]
+const ACHIEVEMENT_FLAGS := {
+	"hatch_open": "spine_hatch",
+	"record_read": "spine_record",
+	"receipt_learned": "spine_receipt",
+	"quiet_transfer": "spine_quiet_transfer",
+	"assembled": "spine_scatter_assembled",
+	"fluid_tutorial": "spine_refill",
+	"patrol_cleared": "spine_patrol_clear",
+	"completed": "spine_complete",
+}
 const SERVICE_CHECKPOINT := "service_exit"
 const PATROL_CHECKPOINT := "patrol_approach"
 const BLUEPRINT_CHECKPOINT := "blueprint_approach"
 const BEACON_CHECKPOINTS := [SERVICE_CHECKPOINT, PATROL_CHECKPOINT, BLUEPRINT_CHECKPOINT]
 const SCATTER_CAPACITY := 5
+
+static func restore_achievements(menus: CanvasLayer, state: Dictionary) -> void:
+	for flag in ACHIEVEMENT_FLAGS:
+		if state[flag]:
+			menus.unlock_achievement(ACHIEVEMENT_FLAGS[flag], false)
+
 static func fresh() -> Dictionary:
 	var state := {"ammo": 0, "capacity": SCATTER_CAPACITY, "room": "spine", "baseline": {}, "checkpoint": "entry", "saved_beacons": []}
 	for flag in FLAGS: state[flag] = false
@@ -49,6 +66,11 @@ static func save(path: String, original: Dictionary, state: Dictionary) -> Error
 	data.merge({"blueprint_known": true, "pulse_learned": true, "workshop_seen": false, "ducts": [], "explored": []}, false)
 	data.first_level_cleared = true
 	data.spine_flow = sanitize(state)
+	if data.get("achievements") is Array:
+		for flag in ACHIEVEMENT_FLAGS:
+			var id: String = ACHIEVEMENT_FLAGS[flag]
+			if data.spine_flow[flag] and id not in data.achievements:
+				data.achievements.append(id)
 	data.scatter_unlocked = data.spine_flow.assembled
 	var journey = preload("res://scenes/gameplay/journey_save.gd")
 	var room: String = journey.SCENE if state.room == "workshop" or not data.has("snapshot") else journey.SPINE

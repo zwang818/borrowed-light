@@ -353,6 +353,7 @@ func run() -> void:
 		var deck_material := deck.material
 		await press("interact")
 		check(level.state.hatch_open,"Real E input opens maintenance passage")
+		check(level.menus.achievements.has("spine_hatch"), "Opening the hatch unlocks its achievement")
 		check(not hatch.visible, "The marker disappears once the hatch opens")
 		var reveal_start: Vector3 = deck.material.get_shader_parameter("service_reveal")
 		await wait_game(0.55)
@@ -457,6 +458,7 @@ func run() -> void:
 		level.protocol_panel._send()
 		check(not level.state.receipt_learned and level.protocol_panel.directions == original,
 			"An incorrect sequence keeps input and grants no authorization")
+		check(not level.menus.achievements.has("spine_receipt"), "An incorrect route grants no achievement")
 		for i in range(observed.size()):
 			while level.protocol_panel.directions[i] != observed[i]:
 				level.protocol_panel._rotate(i)
@@ -478,6 +480,7 @@ func run() -> void:
 		await process_frame
 		check(level.state.receipt_learned and level.hero().has_protocol,
 			"Copying the observed sequence enables concealment even at the console")
+		check(level.menus.achievements.has("spine_receipt"), "Submitting the correct route and stop unlocks the receipt achievement")
 		check(not observation.visible, "Learning the route removes the observation marker")
 		var success_at: Vector2 = level.status_notice.get_global_rect().get_center()
 		check(level.status_notice.visible and level.status_label.text.begins_with("维护协议已启用\n隐身已接通")
@@ -505,6 +508,11 @@ func run() -> void:
 		check(level.hero().global_position.distance_to(gate_approach) < 6 and level.hero().has_protocol
 			and level.hero().health == before_patrol_health and not level.guard_alerted,
 			"The player can walk through the patrol unharmed without raising the alert while hidden")
+		await walk_to(reader.global_position, 4.0)
+		await press("interact")
+		check(level.hero().global_position.distance_to(receiver.global_position) < 1.0
+			and level.menus.achievements.has("spine_quiet_transfer"), "A concealed transfer without alerting the patrol unlocks the achievement")
+		await press("interact")
 		await walk_to(gate_approach + level.F * 8 + side * 54, 4)
 		check(level.hero().has_protocol, "Moving across the width of the corridor stays hidden")
 		await press("protocol_exit")
@@ -623,6 +631,7 @@ func run() -> void:
 		check(level.flow_state.assembled and level.player.scatter_unlocked
 			and level.player.inspection_remaining > 0.0 and level.player.selected_mode == level.player.AttackMode.SCATTER,
 			"Completing assembly grants the scatter arm and plays its inspection pose")
+		check(level.game_menus.achievements.has("spine_scatter_assembled"), "Assembly unlocks the achievement at the workshop")
 		check(level.notify_bg.visible and level.notify_label.text.ends_with("切换攻击手臂。") and level.player.pressure == 0,
 			"Assembly first explains arm switching and starts with empty pressure")
 		await capture("workshop")
@@ -633,6 +642,7 @@ func run() -> void:
 			print("STAGE: return loading")
 			check(await wait_scene("res://scenes/gameplay/spine_level.tscn"),"Actual loading returns to the second-level platform")
 			check(level.hero().scatter_unlocked and level.state.assembled,"Manufactured ability survives the round trip")
+			check(level.menus.achievements.has("spine_scatter_assembled"), "Workshop achievement stays unlocked after returning")
 			check(level.hero().pulse_gun.directional_enabled and level.hero().scatter_burst_script == level.hero().SPLIT_SCATTER,
 				"Production return platform equips both new weapon modules")
 			var arrival: Vector2 = level.anchor("ScatterReturnEntry")
@@ -660,6 +670,7 @@ func run() -> void:
 			await wait_game(0.35)
 			check(level.status_notice.visible and level.status_label.text.contains("脊液接入")
 				and not level.status_label.text.contains("右臂弹量"), "The top banner shows refill progress separately")
+			check(not level.menus.achievements.has("spine_refill"), "Connecting to the tap alone grants no achievement")
 			var health_box: Rect2 = level.health_display.get_global_rect()
 			var pressure_box: Rect2 = level.pressure_panel.get_global_rect()
 			check(level.pressure_panel.visible and level.pressure_panel.title_label.text == "右臂弹量"
@@ -671,6 +682,7 @@ func run() -> void:
 			await capture("refill_status")
 			await wait_game(1.5)
 			check(level.hero().pressure == 5, "Real refill interaction loads all five scatter rounds")
+			check(level.menus.achievements.has("spine_refill"), "Completing the refill unlocks its achievement")
 			check(level.status_notice.visible and level.status_label.text == "脊液补能完成",
 				"Finishing refill shows the refill confirmation in the top banner")
 			await capture("refill_complete")
@@ -701,15 +713,27 @@ func run() -> void:
 			await press("interact")
 			await dialogue()
 			check(level.state.record_read,"Optional record remains readable after the main progression")
+			check(level.menus.achievements.has("spine_record"), "Reading the optional record unlocks its achievement")
 			level.hero().global_position = level.interaction_points["ExitTerminal"].global_position
 			await physics_frame
 			await press("interact")
 			await dialogue()
 			await wait_game(0.9)
 			check(level.exit_gate.is_open,"Exit terminal opens a real gate after manufacture")
+			check(not level.menus.achievements.has("spine_complete"), "Unlocking the gate does not complete the level")
 			print("STAGE: exit gate walking")
 			await walk_to(level.anchor("ThoraxEntry"),4)
 			check(level.state.completed,"Actual exit walking reaches the second-level completion screen")
+			check(level.menus.achievements.has("spine_complete"), "Walking to the exit unlocks the completion achievement")
 			await capture("complete")
+			var patrol: Array = level.patrol_guards
+			for unit in patrol.slice(0, -1):
+				unit.apply_damage(unit.health)
+			check(not level.menus.achievements.has("spine_patrol_clear")
+				and level.menus.achievement_progress["spine_patrol_clear"] == Vector2i(6, 7), "Six guards advance progress without unlocking it")
+			var last_guard = patrol.back()
+			last_guard.apply_damage(last_guard.health)
+			check(level.menus.achievements.has("spine_patrol_clear") and level.demo_cleaner.health > 0,
+				"Defeating all seven combat guards unlocks the achievement without the protected demo cleaner")
 	print("SPINE STORY CHECK: ","PASS" if failures.is_empty() else failures)
 	quit(0 if failures.is_empty() else 1)

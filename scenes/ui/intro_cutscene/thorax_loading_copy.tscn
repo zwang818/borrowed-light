@@ -1,0 +1,47 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_thorax_loading.ttf" id="1_font"]
+
+[sub_resource type="FontVariation" id="FontVariation_heading"]
+base_font = ExtResource("1_font")
+variation_opentype = {2003265652: 750.0}
+spacing_glyph = 3
+
+[node name="ThoraxCopy" type="Control"]
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="LeftBackdrop" type="ColorRect" parent="."]
+layout_mode = 0
+anchor_bottom = 1.0
+offset_right = 405.0
+mouse_filter = 2
+color = Color(0.067, 0.063, 0.055, 1)
+
+[node name="Heading" type="Label" parent="."]
+layout_mode = 0
+offset_left = 41.0
+offset_top = 98.0
+offset_right = 405.0
+offset_bottom = 175.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.941, 0.906, 0.835, 1)
+theme_override_fonts/font = SubResource("FontVariation_heading")
+theme_override_font_sizes/font_size = 58
+text = "机械胸腔"
+
+[node name="Description" type="Label" parent="."]
+layout_mode = 0
+offset_left = 42.0
+offset_top = 194.0
+offset_right = 405.0
+offset_bottom = 311.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.824, 0.812, 0.789, 1)
+theme_override_fonts/font = ExtResource("1_font")
+theme_override_constants/line_spacing = 6
+theme_override_font_sizes/font_size = 26
+text = "脊柱的灯光留在身后。
+胸腔深处，核心门还亮着。
+小一循着门上的光前进。"

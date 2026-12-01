@@ -56,6 +56,8 @@ func run() -> void:
 	if current_scene.scene_file_path=="res://scenes/gameplay/spine_workshop_visit.tscn":
 		var workshop = current_scene
 		check(not workshop.player.scatter_unlocked, "Continuing to an unfinished workbench carries only the blueprint")
+		check(workshop.game_menus.achievements.has("spine_hatch") and not workshop.game_menus.achievements.has("spine_scatter_assembled"),
+			"The workshop restores the saved hatch milestone and leaves unfinished assembly locked")
 		check(not workshop.pressure_panel.visible, "The workshop hides pressure before scatter assembly")
 		var bench: Node2D = workshop.interaction_points[&"pulse_workbench"]
 		var duct: Node2D = workshop.ducts[&"duct_arrival"].point
@@ -85,6 +87,7 @@ func run() -> void:
 		workshop.interaction_sheet._advance_or_finish()
 		check(not paused and not workshop.flow_state.assembled and not workshop.player.scatter_unlocked,
 			"A failed save leaves assembly available to retry")
+		check(not workshop.game_menus.achievements.has("spine_scatter_assembled"), "Cancelled or rolled back assembly grants no achievement")
 		workshop.flow_path = PATH
 		submit_blueprint(workshop)
 		workshop.interaction_sheet._advance_or_finish()
@@ -94,6 +97,7 @@ func run() -> void:
 			and workshop.player.inspection_remaining > 0.0 and workshop.player.pressure == 0,
 			"Completing assembly unlocks the empty scatter arm and starts inspection")
 		check(workshop._inventory_items().is_empty(), "Completed assembly consumes the scatter blueprint")
+		check(workshop.game_menus.achievements.has("spine_scatter_assembled"), "Successful assembly unlocks its achievement")
 		var visual = workshop.robot_visual
 		visual._show_frame()
 		var left_angle: float = visual.arm_nodes[0].rotation
@@ -111,6 +115,7 @@ func run() -> void:
 		var assembled := SAVE.read_save(PATH)
 		check(assembled.get("scatter_unlocked", false) and assembled.get("spine_flow", {}).get("assembled", false),
 			"Assembly writes the unlock without a shot")
+		check("spine_scatter_assembled" in assembled.get("achievements", []), "The successful transaction saves the assembly achievement")
 		await process_frame
 		await process_frame
 		var ammo_box: Rect2 = workshop.pressure_panel.get_global_rect()
@@ -138,9 +143,11 @@ func run() -> void:
 		workshop.player.global_position = workshop._duct_landing(&"duct_arrival")
 		workshop.player.health = 2
 		paused = true
+		workshop.game_menus.unlock_achievement("first_web", false)
 		check(workshop._save_journey()==OK,"The workshop writes a real version-2 snapshot")
 		var saved := SAVE.read_save(PATH)
 		check(saved.get("version")==2 and SAVE.resume_scene(saved)==SAVE.SCENE,"Workshop snapshot owns the abdomen scene, never the previous spine scene")
+		workshop.game_menus.achievements.clear()
 		workshop.queue_free()
 		await process_frame
 		paused = false
@@ -157,6 +164,8 @@ func run() -> void:
 		check(current_scene.player.health==2 and current_scene.player.global_position.distance_to(current_scene._duct_landing(&"duct_arrival"))<0.01,"Workshop continue resumes at the duct landing with saved health")
 		check(current_scene.flow_state.assembled and current_scene.player.scatter_unlocked,
 			"Workshop continue retains the manufactured arm")
+		check(current_scene.game_menus.achievements.has("spine_scatter_assembled") and current_scene.game_menus.achievements.has("first_web"),
+			"Continuing from disk restores achievements from both levels with an empty in-memory ledger")
 		check(current_scene.pressure_panel.visible and current_scene.pressure_panel.value_label.text == "0 / 5",
 			"Workshop continue restores the ammo display")
 		check(current_scene.notify_bg.visible and current_scene.notify_label.text == "请通过管道返回",

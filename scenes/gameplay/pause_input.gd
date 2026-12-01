@@ -7,8 +7,8 @@ var target: Node
 
 
 func _input(event: InputEvent) -> void:
-	# Loading owns input even on its failure/Return screen.
-	if not is_instance_valid(target) or get_tree().root.has_node("EntryLoading"): return
+	# Cutscenes and loading own input, including the loader's Return screen.
+	if not is_instance_valid(target) or get_tree().has_group(&"achievement_toast_cover"): return
 	if event.is_action_pressed("pause"):
 		target.call("_toggle_pause")
 		get_viewport().set_input_as_handled()
