@@ -201,15 +201,24 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	shortcut.pressed = true
 	level._input(shortcut)
 	assert(level._remaining_cleaners() == 4 and not is_instance_valid(level.boss))
+	level.journey_save_path = PATH
 	var confirm := func(_id: StringName, _payload: Dictionary, token: int):
 		level.finish_interaction(token, true)
 	level.interaction_requested.connect(confirm)
 	level._request_story(&"pulse_blueprint")
-	assert(await until(func(): return level.blueprint_known and not paused, 370))
+	assert(await until(func(): return level.item_acquisition.visible, 370))
+	assert(level.blueprint_known and paused)
+	level.item_acquisition.dismiss()
 	level._request_story(&"pulse_workbench")
+	assert(level.blueprint_submission.visible and paused)
+	level.blueprint_submission._confirm.pressed.emit()
 	assert(await until(func(): return level.pulse_learned and not paused, 20))
 	level.interaction_requested.disconnect(confirm)
-	assert(level.pulse_learned and level.player.pulse_gun_equipped and not paused)
+	assert(level.player.pulse_gun_equipped)
+	var beacon := level.checkpoint_beacons[SAVE.ABDOMEN_BOSS_CHECKPOINT]
+	level.player.global_position = beacon.global_position
+	assert(await until(func(): return beacon.activated))
+	assert(SAVE.read_save(PATH).abdomen_checkpoint == SAVE.ABDOMEN_BOSS_CHECKPOINT)
 	level.exit_cleaners[0].apply_damage(level.exit_cleaners[0].health)
 	assert(not is_instance_valid(level.boss))
 	clear_cleaners(level)
@@ -258,8 +267,6 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	assert(await until(func(): return boss.clearance.active))
 	assert(await until(func(): return boss.clearance.clock >= 0.42))
 	assert(not boss.leftover_silk.is_empty() and level.terminal_gate.collision_layer == 1)
-	level.checkpoint_beacon.activated = true
-	level.journey_save_path = PATH
 	assert(level._save_journey() == OK)
 	var data := SAVE.read_save(PATH)
 	assert(data.snapshot.room.parallel_cleaner.health == 10 and data.snapshot.room.parallel_cleaner.clearance_pending)
@@ -268,7 +275,7 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 
 
 func defeat_player_after_resume(level: LEVEL) -> Dictionary:
-	assert(level.player.global_position.is_equal_approx(level.checkpoint_beacon.global_position))
+	assert(level.player.global_position.is_equal_approx(level.checkpoint_beacons[SAVE.ABDOMEN_BOSS_CHECKPOINT].global_position))
 	assert(not is_instance_valid(level.boss) and level.boss_resume.health == 10)
 	check_boss_door(level, true)
 	enter_exit_room(level)
@@ -280,7 +287,7 @@ func defeat_player_after_resume(level: LEVEL) -> Dictionary:
 	level.player.invulnerability_remaining = 0.0
 	assert(boss._apply_feedback_hit(level.player.health))
 	assert(await until(func(): return paused, 60))
-	assert(level.retry_at_boss_gate and level.game_menus.death_retry_hint == "重试将回到出口房门外")
+	assert(level.retry_at_boss_gate and level.game_menus.death_retry_hint == "重试将回到门外存档点")
 	assert(not boss.clearance.active and boss.leftover_silk.is_empty() and level.camera.offset == level.shake_base)
 	assert(level._save_journey() == OK)
 	var saved := SAVE.read_save(PATH)
@@ -299,7 +306,7 @@ func retry_boss_death(level: LEVEL) -> void:
 	assert(level.terminal_gate.collision_layer == 1)
 	await physics_frame
 	check_boss_door(level, true)
-	print("BOSS_JOURNEY_RETRY_PASS: death retry returns to the open Boss entrance with the pair already defeated")
+	print("BOSS_JOURNEY_RETRY_PASS: death retry returns to the Boss checkpoint with the pair already defeated")
 
 
 func finish_room(level: LEVEL) -> Dictionary:

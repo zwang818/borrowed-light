@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560">
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#172f39"/><stop offset="1" stop-color="#0b171e"/>
+    </linearGradient>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#c2c7b6"/><stop offset=".32" stop-color="#819299"/><stop offset="1" stop-color="#354b55"/>
+    </linearGradient>
+    <linearGradient id="armor" x2="0" y2="1">
+      <stop stop-color="#edc276"/><stop offset=".44" stop-color="#bd8248"/><stop offset="1" stop-color="#744735"/>
+    </linearGradient>
+    <linearGradient id="charge" x2="1" y2="0">
+      <stop stop-color="#2b666d"/><stop offset=".5" stop-color="#a3ece2"/><stop offset="1" stop-color="#489e9f"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M28 0H0v28" fill="none" stroke="#73acb1" stroke-opacity=".23"/>
+    </pattern>
+  </defs>
+  <rect x="4" y="4" width="892" height="552" rx="5" fill="url(#paper)" stroke="#d7a750" stroke-width="4"/>
+  <rect x="25" y="68" width="848" height="342" fill="url(#grid)"/>
+  <path d="M23 67h854M23 409h854M23 493h854" stroke="#4a929a" stroke-width="2"/>
+  <path d="M27 44V24h20m806 0h20v20M27 516v20h20m806 0h20v-20" fill="none" stroke="#e8b963" stroke-width="4"/>
+  <g fill="none" stroke="#52858d" stroke-width="2">
+    <path d="M650 28h132l15 15h57M650 38h124l18 17h62"/>
+    <path d="M50 522h137l13-10h156m342 12h153"/>
+    <path d="M120 123v257m207-257v257m206-257v257m217-257v257" stroke-dasharray="4 9"/>
+    <path d="M40 249h822" stroke="#78c4c4" stroke-dasharray="10 8"/>
+  </g>
+  <g fill="none" stroke="#d7ad67" stroke-width="3">
+    <path d="M120 177v-34h63m145 32v-32h62m143 34v-34h61m156 38v-38h60"/>
+    <path d="M120 320v38h69m331-44v43h-55m306-41v42h-78" stroke="#67b9bf"/>
+    <path d="M226 239l11 10-11 10m217-20 11 10-11 10m204-20 11 10-11 10"/>
+  </g>
+  <!-- The three-port cap and its short mounting collar. -->
+  <g stroke="#16282f" stroke-width="6" stroke-linejoin="round">
+    <path d="m65 202 30-24h56l35 25v91l-35 25H95l-30-25z" fill="url(#armor)"/>
+    <path d="m127 190 31 6 35 23v58l-35 26-31 6z" fill="url(#steel)"/>
+    <path d="m58 209 28-19h34l27 23v69l-27 24H86l-28-19z" fill="#445761" stroke="#dfb26c" stroke-width="4"/>
+    <path d="m68 219 21-17h28l20 17v56l-20 18H89l-21-16z" fill="#253742" stroke="#788f91" stroke-width="2"/>
+    <g fill="#161f27" stroke="#d69a56" stroke-width="4">
+      <ellipse cx="102" cy="224" rx="14" ry="13"/><ellipse cx="86" cy="259" rx="12" ry="15"/>
+      <ellipse cx="118" cy="259" rx="12" ry="15"/>
+    </g>
+    <path d="M151 216v58m12-49v41" stroke="#c89155" stroke-width="4"/>
+  </g>
+  <!-- The compact amber case, inset rails and release block. -->
+  <g stroke="#16282f" stroke-width="6" stroke-linejoin="round">
+    <path d="m257 207 22-21h111l24 23v77l-24 23H280l-23-21z" fill="url(#steel)"/>
+    <path d="m274 214 14-14h94l15 15v65l-16 16h-92l-15-15z" fill="url(#armor)" stroke="#dfb972" stroke-width="3"/>
+    <path d="m292 221 12-9h66l10 10v52l-12 10h-64l-12-10z" fill="#2c424b" stroke="#18282f" stroke-width="4"/>
+    <path d="M310 223v47m15-49v55m16-55v55m16-55v49" stroke="#839a9f" stroke-width="5"/>
+    <path d="M279 222h10m98 0h9M279 274h10m98 0h9" stroke="#f1cc86" stroke-width="3"/>
+    <path d="m305 304 12 8h32l12-8v-7h-56z" fill="#bc884e" stroke-width="3"/>
+  </g>
+  <!-- Fluid feed cartridge with visible teal channels. -->
+  <g stroke="#16282f" stroke-width="6" stroke-linejoin="round">
+    <path d="m476 208 22-30h78l31 29v81l-30 31h-78l-23-27z" fill="url(#armor)"/>
+    <path d="m491 214 14-17h65l20 18v68l-20 18h-64l-15-16z" fill="#314b57" stroke="#d5ac66" stroke-width="3"/>
+    <rect x="513" y="206" width="46" height="85" rx="10" fill="url(#charge)" stroke="#93d4cc" stroke-width="3"/>
+    <path d="M516 224h40m-40 13h40m-40 13h40m-40 13h40m-40 13h40" stroke="#193b47" stroke-width="4"/>
+    <path d="M498 219v59m77-59v59" stroke="#bfc5ae" stroke-width="4"/>
+    <path d="M527 177v-9h18v9m-18 142v10h18v-10" fill="#a9b7af" stroke-width="3"/>
+  </g>
+  <!-- Right-arm keyed coupler. -->
+  <g stroke="#16282f" stroke-width="6" stroke-linejoin="round">
+    <path d="m685 220 21-34h95l28 27v72l-28 28h-95l-21-34z" fill="url(#steel)"/>
+    <path d="m701 225 16-22h69l22 20v52l-22 20h-69l-16-22z" fill="#3e5963" stroke="#d7ac62" stroke-width="3"/>
+    <path d="M720 220h51l19 14v29l-19 16h-51l-7-11v-36z" fill="#273e49" stroke="#839e9b" stroke-width="3"/>
+    <path d="M738 225h28v49h-28z" fill="#468d91" stroke="#b0e8dc" stroke-width="3"/>
+    <path d="M749 230v40m9-40v40" stroke="#284955" stroke-width="3"/>
+    <path d="M692 235h-19v29h19m135-36h13v40h-13" fill="#c9894f" stroke-width="4"/>
+  </g>
+  <!-- Lower assembled profile alongside a feed-status diagram. -->
+  <g stroke="#16282f" stroke-width="5" stroke-linejoin="round">
+    <path d="M72 446l21-17h31l19 10h136l17-10h53l23 15v20l-23 15h-53l-17-9H143l-20 10H93l-21-17z" fill="url(#steel)"/>
+    <path d="m76 448 18-13h29l18 13v14l-19 12H94l-18-13zm169-3h33v21h-33z" fill="url(#armor)" stroke-width="3"/>
+    <path d="M149 449h87v13h-87z" fill="#495d65" stroke="#bcaa75" stroke-width="2"/>
+    <path d="M303 442h40l15 10v7l-15 10h-40z" fill="url(#charge)" stroke-width="3"/>
+    <path d="M478 454h77m142 0h46m-187 0 20-19h100l21 19-21 18H576z" fill="none" stroke="#5fa7aa" stroke-width="2"/>
+    <path d="m746 442 19-14h39l17 14v24l-17 12h-39l-19-12z" fill="#253c45" stroke="#cda561" stroke-width="3"/>
+    <g fill="#9edbd3" stroke="none">
+      <rect x="589" y="446" width="9" height="15"/><rect x="607" y="446" width="9" height="15"/>
+      <rect x="625" y="446" width="9" height="15"/><rect x="643" y="446" width="9" height="15"/>
+      <rect x="661" y="446" width="5" height="15"/>
+    </g>
+  </g>
+  <g fill="#e7bb70">
+    <circle cx="224" cy="249" r="4"/><circle cx="441" cy="249" r="4"/><circle cx="645" cy="249" r="4"/>
+  </g>
+  <!-- The sheet index is drawn as paths for the engine's SVG rasterizer. -->
+  <g fill="none" stroke="#edc780" stroke-width="3" stroke-linecap="square" stroke-linejoin="bevel">
+    <path d="M39 36h13v12H39zm23 0h13v6H62v6h13m14-12h15m-15 12h15"/>
+    <path d="M163 130h7v9h-7zm12 0h7v9h-7m3-9v9M370 130h7v9h-7zm12 0h7v4h-7v5h7M573 130h7v9h-7zm12 0h7v9h-7m2-5h5M787 130h7v9h-7zm12 0v5h7m-2-5v9"/>
+  </g>
+  <path d="M114 43h178m10 0h35m11 0h68M48 374h80m193 0h124m279 0h96M248 522h44m16 0h239" fill="none" stroke="#7cb8b7" stroke-width="2" stroke-dasharray="5 4"/>
+</svg>

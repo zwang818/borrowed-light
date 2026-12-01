@@ -35,7 +35,11 @@ func _ready() -> void:
 	size = Vector2(1280,720)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = preload("res://scenes/ui/title_screen/title_theme.tres").duplicate()
-	theme.default_font = FONT
+	var settings_font := FontVariation.new()
+	settings_font.base_font = FONT
+	settings_font.fallbacks = [preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf"),
+		preload("res://assets/fonts/noto_sans_sc_inventory.ttf")]
+	theme.default_font = settings_font
 	theme.default_font_size = 18
 	var dim := ColorRect.new()
 	dim.color = Color(0.02,0.04,0.06,0.72)

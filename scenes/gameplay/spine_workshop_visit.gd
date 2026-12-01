@@ -1,21 +1,18 @@
 extends "res://scenes/gameplay/abdomen_level.gd"
 ## Revisit the actual abdomen map/workbench. First-level combat is already finished.
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
+const AMMO_DISPLAY := preload("res://scenes/gameplay/scatter_ammo_display.gd")
+const SCATTER_REFILL_NOTICE := "散弹装置有弹量限制，补充弹量需要前往脊液补能处。"
+const RETURN_NOTICE := "请通过管道返回"
 var transfer_payload: Dictionary = {}
 var flow_state := FLOW.fresh()
 var flow_data: Dictionary = {}
 var flow_path := ""
 var visit_ready := false
 var visit_busy := false
-var calibration_active := false
-var calibration_targets: Array[Area2D] = []
-var calibration_hits: Dictionary = {}
-var calibration_direction := Vector2.RIGHT
-var calibration_stand := Vector2.ZERO
-var calibration_caption: Label
 var craft_token := 0
-var craft_action: Callable
 var pending_live_snapshot: Dictionary = {}
+var pressure_panel: AMMO_DISPLAY
 
 func _setup_hud() -> void:
 	super._setup_hud()
@@ -23,9 +20,12 @@ func _setup_hud() -> void:
 	# characters from the bundled second-level subset, without changing shared fonts.
 	var visit_theme: Theme = UI_THEME.duplicate()
 	var visit_font: Font = UI_THEME.default_font.duplicate()
-	visit_font.fallbacks = [preload("res://assets/fonts/noto_sans_sc_spine_flow.ttf")]
+	visit_font.fallbacks = [preload("res://assets/fonts/noto_sans_sc_spine_flow.ttf"),
+		preload("res://assets/fonts/noto_sans_sc_protocol_glyphs.ttf")]
 	visit_theme.default_font = visit_font
 	(hud_canvas.get_child(0) as Control).theme = visit_theme
+	pressure_panel = AMMO_DISPLAY.new()
+	pressure_panel.attach_above_health(health_display)
 
 func _ready() -> void:
 	if transfer_payload.is_empty() and get_tree().has_meta("journey_session"):
@@ -73,12 +73,11 @@ func _ready() -> void:
 	player.pulse_gun.muzzle_owner = player
 	player.equip_revised_weapons(self)
 	player.pressure_limited = true
-	player.scatter_unlocked = flow_state.calibrated
+	player.scatter_unlocked = flow_state.assembled
 	player.pressure = flow_state.ammo
 	player.pressure_changed.connect(func(value): flow_state.ammo = value)
 	var landing = _duct_landing(&"duct_arrival")
 	if landing != null and pending_live_snapshot.is_empty(): player.restore_player(landing,transfer_payload.get("health",player.max_health),[&"pulse_gun"])
-	player.scatter_unlocked = flow_state.calibrated
 	camera.global_position = player.global_position
 	camera.reset_smoothing()
 	flow_state.room = "workshop"
@@ -90,9 +89,12 @@ func _ready() -> void:
 		pending_live_snapshot = {}
 		camera.global_position = player.global_position
 		camera.reset_smoothing()
+	_update_pressure_display()
+	if flow_state.assembled:
+		idle_notification_text = RETURN_NOTICE
+		_display_notification(idle_notification_text)
 	visit_ready = true
 	entry_ready = true
-	if flow_state.assembled and not flow_state.calibrated: _start_calibration.call_deferred()
 
 func _configure_player() -> void:
 	await super._configure_player()
@@ -100,12 +102,14 @@ func _configure_player() -> void:
 func _process(delta: float) -> void:
 	if not visit_ready: return
 	super._process(delta)
-	if not get_tree().paused and calibration_active:
-		calibration_caption.text = "散射校准 · 站稳并瞄准两个触点之间，一次齐射点亮两点。"
+	_update_pressure_display()
+
+func _update_pressure_display() -> void:
+	pressure_panel.set_ammo(player.pressure, flow_state.capacity, flow_state.assembled and not player.is_dead)
 
 func _update_interaction() -> void:
 	nearest_interactable = null
-	if not visit_ready or visit_busy or player.is_dead or get_tree().paused:
+	if not visit_ready or visit_busy or player.is_dead or not player.controls_enabled or get_tree().paused:
 		return
 	var bench = interaction_points[&"pulse_workbench"]
 	var duct = ducts[&"duct_arrival"].point
@@ -117,79 +121,69 @@ func _update_interaction() -> void:
 func _point_prompt(id: StringName) -> String:
 	var key := INPUT_BINDINGS.action_label(&"interact")
 	if id == &"pulse_workbench":
-		var text := "散射机械臂已完成" if flow_state.calibrated else "接入散射制造台"
-		return "[%s] %s" % [key, text]
+		if flow_state.assembled:
+			return "散射机械臂已完成"
+		return "[%s] 接入散射制造台" % key if flow_state.scatter_blueprint else "[%s] 查看制造台" % key
 	return "[%s] 返回输能脊柱" % key
 
 func _try_interact() -> void:
 	_update_interaction()
 	if nearest_interactable == null: return
 	if nearest_interactable == interaction_points[&"pulse_workbench"]:
-		if not flow_state.calibrated: _assemble()
+		if not flow_state.assembled: _request_blueprint_submission(ITEMS.SCATTER_BLUEPRINT)
 	elif nearest_interactable == ducts[&"duct_arrival"].point:
-		if flow_state.calibrated: _return_spine()
-		else: _show_notification("先到原制造台完成右臂装配与双触点校准。",3)
+		if flow_state.assembled: _return_spine()
+		else: _show_notification("请先到制造台完成右臂装配。", 3.0)
 
-func _visit_line_clear(from: Vector2,to: Vector2) -> bool:
-	return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(from,to,1)).is_empty()
+func _inventory_items() -> Array[StringName]:
+	var items: Array[StringName] = []
+	if flow_state.scatter_blueprint and not flow_state.assembled:
+		items.append(ITEMS.SCATTER_BLUEPRINT)
+	return items
 
-func _assemble() -> void:
-	if calibration_active: return
+func _on_blueprint_submitted(item: StringName) -> void:
+	if item != ITEMS.SCATTER_BLUEPRINT or not _inventory_items().has(item) or visit_busy:
+		return
 	visit_busy = true
 	craft_token += 1
 	get_tree().paused = true
-	interaction_sheet.present(craft_token,{"title":"腹腔原制造台 · 右臂装配","category":"通讯","summary":"","confirm":"装配并开始试射","dialogue":[{"speaker":"神明","text":"图纸与右臂接口已经对上。装好后，试着让一束散射同时点亮两枚触点。"},{"speaker":"小一","text":"我来调整距离和角度。"}]})
+	_play_mechanical(MODULE_SEAT_AUDIO, player.global_position, -4.0, 320.0, true)
+	interaction_sheet.present(craft_token, {
+		"title": "腹腔原制造台 · 右臂装配", "category": "通讯", "summary": "", "confirm": "完成装配",
+		"dialogue": [
+			{"speaker": "小一", "text": "图纸和右臂接口对上了。"},
+			{"speaker": "神明", "text": "把散射模块接入右臂。"},
+		],
+	})
 
-func _finish_craft_dialogue(token: int,completed: bool) -> void:
-	if token!=craft_token: return
+func _toggle_pause() -> void:
+	if visit_busy and is_instance_valid(interaction_sheet.overlay):
+		interaction_sheet.dismiss()
+		_finish_craft_dialogue(craft_token, false)
+		return
+	super._toggle_pause()
+
+func _finish_craft_dialogue(token: int, completed: bool) -> void:
+	if token != craft_token or not visit_busy: return
 	visit_busy = false
 	get_tree().paused = false
-	if completed:
-		flow_state.assembled = true
-		_start_calibration()
+	if not completed or not _inventory_items().has(ITEMS.SCATTER_BLUEPRINT): return
+	flow_state.assembled = true
+	if _save_journey() != OK:
+		flow_state.assembled = false
+		return
+	player.learn_scatter()
+	_update_pressure_display()
+	_play_mechanical(MODULE_COMPLETE_AUDIO, player.global_position, -3.0, 320.0, true)
+	_show_assembly_notices()
 
-func _start_calibration() -> void:
-	if calibration_active or flow_state.calibrated: return
-	calibration_active = true
-	player.calibration_enabled = true
-	player.set_attack_mode(player.AttackMode.SCATTER)
-	var base = map.get_node("Walls/AssemblyBase")
-	# D moved the operator tread; anchor physical targets to the machine itself.
-	var bench: Vector2 = base.to_global(Vector2(base.size.x*0.5,base.size.y+4))
-	var found := false
-	for offset in [Vector2(60,80),Vector2(40,120),Vector2(60,140),Vector2(20,160),Vector2(80,100)]:
-		for direction in [Vector2.RIGHT,Vector2.DOWN,Vector2.UP,Vector2.LEFT]:
-			var stand: Vector2 = bench+offset
-			# Leave space for the shell to open before either contact. Use
-			# the two inner flanks so the middle pellet passes between them.
-			var flank_distance := 64.0
-			var center: Vector2 = stand + direction * (player.SPLIT_SCATTER.SPLIT_DISTANCE + flank_distance)
-			var separation := flank_distance * tan(deg_to_rad(player.SPLIT_SCATTER.ANGLES[3]))
-			var a: Vector2 = center + direction.orthogonal() * separation
-			var b: Vector2 = center - direction.orthogonal() * separation
-			if _on_floor(stand) and _on_floor(a) and _on_floor(b) and _visit_line_clear(stand,a) and _visit_line_clear(stand,b):
-				calibration_stand = stand
-				calibration_direction = direction
-				for i in range(2):
-					var target = preload("res://scenes/gameplay/spine_calibration_target.gd").new()
-					target.index = i
-					target.position = a if i==0 else b
-					target.scatter_hit.connect(_calibration_hit)
-					add_child(target)
-					calibration_targets.append(target)
-				found = true
-				break
-		if found: break
-	calibration_caption = Label.new()
-	calibration_caption.theme = preload("res://scenes/gameplay/spine_flow_theme.tres")
-	calibration_caption.position = Vector2(24,110)
-	hud_canvas.add_child(calibration_caption)
-	if not found:
-		calibration_active = false
-		player.calibration_enabled = false
-		_show_notification("校准区域被占用，请重新接入制造台。",4)
-	_save_journey()
-	queue_redraw()
+func _show_assembly_notices() -> void:
+	idle_notification_text = RETURN_NOTICE
+	var key := INPUT_BINDINGS.action_label(INPUT_BINDINGS.SWITCH_ARM)
+	var switch_revision := notification_revision + 1
+	await _show_notification("按 [%s] 切换攻击手臂。" % key, 4.0)
+	if is_inside_tree() and notification_revision == switch_revision:
+		_show_notification(SCATTER_REFILL_NOTICE, 5.0)
 
 func _on_floor(point: Vector2) -> bool:
 	for floor_node in map.get_node("Floors").get_children():
@@ -202,22 +196,6 @@ func _on_floor(point: Vector2) -> bool:
 			shape.collision_mask = 1
 			return get_world_2d().direct_space_state.intersect_shape(shape,1).is_empty()
 	return false
-
-func _calibration_hit(index: int,burst: int) -> void:
-	if not calibration_active: return
-	if not calibration_hits.has(burst): calibration_hits[burst] = {}
-	calibration_hits[burst][index] = true
-	if calibration_hits[burst].size()<2: return
-	calibration_active = false
-	player.calibration_enabled = false
-	player.scatter_unlocked = true
-	flow_state.calibrated = true
-	flow_state.ammo = 0
-	player.pressure = 0
-	for target in calibration_targets: target.set_deferred("monitorable",false)
-	calibration_caption.text = "校准完成 · 右臂已解锁。返回脊柱，在取液台补充压力。"
-	_save_journey()
-	queue_redraw()
 
 func _on_exit_entered(_body: Node,_id: String) -> void:
 	pass # Revisit leaves through the same arrival duct, never repeats level one.
@@ -235,8 +213,7 @@ func _retry_level() -> void:
 	var landing = _duct_landing(&"duct_arrival")
 	if landing != null:
 		player.restore_player(landing,player.max_health,[&"pulse_gun"])
-		player.scatter_unlocked = flow_state.calibrated
-		player.calibration_enabled = calibration_active
+		player.scatter_unlocked = flow_state.assembled
 
 func _retry_spawn() -> Vector2:
 	var landing = _duct_landing(&"duct_arrival")
@@ -276,7 +253,3 @@ func finish_flow_transfer(_payload: Dictionary) -> bool:
 	return _save_journey()==OK
 
 func flow_transfer_cancelled() -> void: visit_busy = false
-
-func _draw() -> void:
-	if not calibration_active: return
-	draw_arc(calibration_stand,14,0,TAU,24,Color("a6cec3"),2)

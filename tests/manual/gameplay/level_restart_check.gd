@@ -56,7 +56,8 @@ func _run() -> void:
 	abdomen.terminal_activated = true
 	abdomen.terminal.get_node("FacilityVisual").set_power(true)
 	abdomen.unlocked_ducts[&"duct_arrival"] = true
-	abdomen.checkpoint_beacon.activated = true
+	abdomen._activate_checkpoint(SAVE.ABDOMEN_CHECKPOINT)
+	abdomen._activate_checkpoint(SAVE.ABDOMEN_BOSS_CHECKPOINT)
 	abdomen.achievement_webs[0].restore_broken(0.2)
 	abdomen.enemies[0].apply_damage(100)
 	abdomen.explored_positions.append(Vector2(320, 2400))
@@ -72,7 +73,8 @@ func _run() -> void:
 	check(not abdomen.terminal_activated and not abdomen.terminal_gate.get_meta("is_open")
 		and abdomen.pulse_assembly_gate.collision_layer == 1
 		and not abdomen.achievement_webs[0].broken and abdomen._remaining_cleaners() == 4
-		and not abdomen.checkpoint_beacon.activated, "Terminal, gate, webs, enemies and beacon return to initial state")
+		and abdomen.checkpoint_beacons.values().all(func(beacon): return not beacon.activated),
+		"Terminal, gate, webs, enemies and both beacons return to initial state")
 	var saved := SAVE.read_save(PATH)
 	check(saved.get("version") == 2 and not saved.blueprint_known and not saved.first_level_cleared
 		and saved.snapshot.player.health == abdomen.player.max_health, "Continue uses the fresh first-level snapshot")
@@ -88,7 +90,6 @@ func _run() -> void:
 	spine.state.receipt_learned = true
 	spine.state.scatter_blueprint = true
 	spine.state.assembled = true
-	spine.state.calibrated = true
 	spine.state.fluid_tutorial = true
 	spine.state.completed = true
 	spine.state.checkpoint = FLOW.SERVICE_CHECKPOINT

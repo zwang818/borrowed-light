@@ -35,7 +35,13 @@ const HEALTH_SCRIPT := preload("res://scenes/gameplay/health_hearts.gd")
 const JOURNEY_SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const ENTRY_LOADING := preload("res://scenes/ui/intro_cutscene/entry_loading.gd")
 const CHECKPOINT_BEACON := preload("res://scenes/gameplay/checkpoint_beacon.gd")
-var checkpoint_beacon: CHECKPOINT_BEACON
+const CHECKPOINT_SKIN := preload("res://scenes/levels/abdomen/abdomen_checkpoint_skin.gd")
+const CHECKPOINT_MARKERS := {
+	JOURNEY_SAVE.ABDOMEN_CHECKPOINT: "FirstCombat",
+	JOURNEY_SAVE.ABDOMEN_BOSS_CHECKPOINT: "BossApproach",
+}
+var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
+var last_checkpoint_id := ""
 var journey_save_path := ""
 var first_level_cleared := false
 var entry_ready := false
@@ -71,6 +77,10 @@ const PAUSE_INPUT_SCRIPT := preload("res://scenes/gameplay/pause_input.gd")
 const GAME_MENUS_SCRIPT := preload("res://scenes/gameplay/game_menus.gd")
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
 const PULSE_BLUEPRINT_TEXTURE := preload("res://assets/sprites/ui/pulse_arm_blueprint.svg")
+const INVENTORY_PANEL := preload("res://scenes/gameplay/inventory_panel.gd")
+const BLUEPRINT_SUBMISSION := preload("res://scenes/gameplay/blueprint_submission_panel.gd")
+const ITEM_ACQUISITION := preload("res://scenes/gameplay/item_acquisition_panel.gd")
+const ITEMS := preload("res://scenes/gameplay/inventory_items.gd")
 
 ## ---------- 常量配置 ----------
 
@@ -138,6 +148,7 @@ var game_menus
 var enemy_baselines: Dictionary = {}
 var door_tweens: Array[Tween] = []
 var notification_revision := 0
+var idle_notification_text := ""
 var blueprint_known := false
 var pulse_learned := false:
 	set(value):
@@ -185,6 +196,9 @@ var interact_label: Label
 var interact_bg: Panel
 var notify_label: Label
 var notify_bg: Panel
+var inventory_panel: INVENTORY_PANEL
+var blueprint_submission: BLUEPRINT_SUBMISSION
+var item_acquisition: ITEM_ACQUISITION
 var blueprint_hint: TextureRect
 var blueprint_hint_tween: Tween
 var blueprint_transfer: Tween
@@ -227,6 +241,13 @@ func _ready() -> void:
 	interaction_sheet.finished.connect(finish_interaction)
 	interaction_sheet.destination_selected.connect(_travel_duct)
 	interaction_sheet.code_submitted.connect(_submit_terminal_code)
+	inventory_panel = INVENTORY_PANEL.new()
+	add_child(inventory_panel)
+	blueprint_submission = BLUEPRINT_SUBMISSION.new()
+	add_child(blueprint_submission)
+	blueprint_submission.confirmed.connect(_on_blueprint_submitted)
+	item_acquisition = ITEM_ACQUISITION.new()
+	add_child(item_acquisition)
 	abdomen_voice = ABDOMEN_VOICE.new()
 	abdomen_voice.name = "AbdomenVoice"
 	add_child(abdomen_voice)
@@ -276,8 +297,7 @@ func _restore_journey() -> void:
 		blueprint_known = data.blueprint_known
 		pulse_learned = data.pulse_learned
 		workshop_seen = data.workshop_seen
-		if checkpoint_beacon != null:
-			checkpoint_beacon.activated = pulse_learned and data.get("abdomen_checkpoint", "") == JOURNEY_SAVE.ABDOMEN_CHECKPOINT
+		_restore_checkpoints(data)
 		if blueprint_known:
 			terminal_clues[&"pulse_blueprint"] = TERMINAL_CLUES[&"pulse_blueprint"]
 		if workshop_seen:
@@ -311,19 +331,42 @@ func commit_level_restart() -> bool:
 	return journey_save_path.is_empty() or _save_journey() == OK
 
 func _setup_checkpoint() -> void:
-	checkpoint_beacon = CHECKPOINT_BEACON.new()
-	checkpoint_beacon.name = "CheckpointBeacon"
-	map.get_node("Checkpoints/FirstCombat").add_child(checkpoint_beacon)
-	checkpoint_beacon.touched.connect(_activate_checkpoint)
+	var feet: CircleShape2D = player.get_node("CollisionShape2D").shape
+	for id in CHECKPOINT_MARKERS:
+		var marker := map.get_node("Checkpoints/" + CHECKPOINT_MARKERS[id])
+		var beacon := CHECKPOINT_BEACON.new()
+		beacon.name = "CheckpointBeacon"
+		beacon.use_default_visual = false
+		var skin := CHECKPOINT_SKIN.new()
+		skin.name = "Housing"
+		beacon.contact_outlines = [skin.outline]
+		beacon.contact_radius = feet.radius
+		beacon.add_child(skin)
+		beacon.activation_changed.connect(skin.set_active)
+		beacon.touched.connect(_activate_checkpoint.bind(id))
+		marker.add_child(beacon)
+		checkpoint_beacons[id] = beacon
+
+func _restore_checkpoints(data: Dictionary) -> void:
+	if not pulse_learned:
+		return
+	var saved_id: String = data.get("abdomen_checkpoint", "")
+	if checkpoint_beacons.has(saved_id):
+		last_checkpoint_id = saved_id
+	var saved_beacons: Array = data.get("abdomen_saved_beacons", [])
+	for id in checkpoint_beacons:
+		checkpoint_beacons[id].activated = id == last_checkpoint_id or id in saved_beacons
 
 func _has_active_checkpoint() -> bool:
-	return checkpoint_beacon != null and checkpoint_beacon.activated
+	return checkpoint_beacons.has(last_checkpoint_id)
 
-func _activate_checkpoint() -> void:
-	checkpoint_beacon.activated = true
+func _activate_checkpoint(id: String) -> void:
+	var previous_checkpoint_id := last_checkpoint_id
+	last_checkpoint_id = id
 	if not journey_save_path.is_empty() and _save_journey() != OK:
-		checkpoint_beacon.activated = false
+		last_checkpoint_id = previous_checkpoint_id
 		return
+	checkpoint_beacons[id].activated = true
 	_show_notification("存档点已保存", 2.5)
 
 func _capture_room_snapshot() -> Dictionary:
@@ -396,11 +439,13 @@ func _save_journey() -> Error:
 	var explored: Array = []
 	for point in explored_positions:
 		explored.append([point.x, point.y])
+	var saved_beacons := checkpoint_beacons.keys().filter(
+		func(id: String) -> bool: return id == last_checkpoint_id or checkpoint_beacons[id].activated)
 	var error := JOURNEY_SAVE.write_save(journey_save_path, {
 		"first_level_cleared": first_level_cleared,
 		"blueprint_known": blueprint_known, "pulse_learned": pulse_learned,
 		"workshop_seen": workshop_seen, "ducts": unlocked_ducts.keys(), "explored": explored,
-		"abdomen_checkpoint": JOURNEY_SAVE.ABDOMEN_CHECKPOINT if _has_active_checkpoint() else "",
+		"abdomen_checkpoint": last_checkpoint_id, "abdomen_saved_beacons": saved_beacons,
 		"snapshot": _capture_room_snapshot()})
 	if error != OK:
 		_show_notification("存档失败，请检查磁盘空间或文件权限。", 4.0)
@@ -457,8 +502,9 @@ func _physics_process(delta: float) -> void:
 		if entry_ready and player.controls_enabled and not is_level_complete:
 			if not pulse_learned:
 				_update_pulse_gate_contact()
-			elif checkpoint_beacon != null:
-				checkpoint_beacon.check_contact(player.global_position)
+			else:
+				for id in checkpoint_beacons:
+					checkpoint_beacons[id].check_contact(player.global_position, id != last_checkpoint_id)
 		_update_exit_encounter()
 		camera.global_position = player.global_position
 		last_memory_record_time += delta
@@ -551,6 +597,7 @@ func _setup_hud() -> void:
 	notify_bg.add_theme_stylebox_override("panel", _make_hud_panel_style(Color("c59a55"), Color("100f0d", 0.94)))
 	root.add_child(notify_bg)
 	notify_label = Label.new()
+	notify_label.add_theme_font_override("font", preload("res://scenes/gameplay/inventory_theme.tres").default_font)
 	notify_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	notify_label.offset_left = 24
 	notify_label.offset_right = -24
@@ -566,8 +613,7 @@ func _setup_hud() -> void:
 	notify_bg.add_child(notify_label)
 	_add_hud_panel_reflection(notify_bg, Color("100f0d", 0.94))
 	blueprint_hint = TextureRect.new()
-	blueprint_hint.name = "PulseArmBlueprintHint"
-	blueprint_hint.texture = PULSE_BLUEPRINT_TEXTURE
+	blueprint_hint.name = "WorkbenchBlueprintHint"
 	blueprint_hint.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	blueprint_hint.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	blueprint_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -575,8 +621,6 @@ func _setup_hud() -> void:
 	blueprint_hint.offset_right = 500
 	blueprint_hint.offset_top = -150
 	blueprint_hint.offset_bottom = 100
-	blueprint_hint.modulate = Color(1, 1, 1, 0.78)
-	blueprint_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(blueprint_hint)
 	blueprint_hint.hide()
 	interact_bg.hide()
@@ -650,13 +694,12 @@ func _update_hp_bar() -> void:
 func _update_world_prompts(delta := 0.0) -> void:
 	var origin := player.global_position
 	var active: bool = player.controls_enabled and not player.is_dead and not is_level_complete and pending_interaction.is_empty()
-	var still := player.velocity.length_squared() < 1.0
 	var terminal_open: bool = terminal_gate.get_meta("is_open", false)
 	var terminal_access = terminal.get_node("InteractionMarker")
 	var terminal_available := terminal_open and not terminal_activated
 	terminal_access.visible = terminal_available
 	var terminal_selected: bool = active and terminal_available and nearest_interactable == terminal
-	terminal_access.update_approach(origin, terminal_selected, still, delta)
+	terminal_access.update_approach(origin, terminal_selected, delta)
 	var terminal_visual = terminal.get_node("FacilityVisual")
 	terminal_visual.z_index = 0 if origin.y > terminal_visual.global_position.y else 6
 	terminal_visual.set_status(terminal_open, active and terminal_access.nearby, terminal_activated)
@@ -670,7 +713,7 @@ func _update_world_prompts(delta := 0.0) -> void:
 		if obj.get_script() != POINT_SCRIPT:
 			continue
 		var selected: bool = active and obj == nearest_interactable
-		obj.update_approach(origin, selected, still, delta)
+		obj.update_approach(origin, selected, delta)
 		if obj.interaction_id == &"pulse_blueprint":
 			_update_blueprint_response(active and obj.nearby, delta)
 		if obj.prompt_ready:
@@ -678,7 +721,7 @@ func _update_world_prompts(delta := 0.0) -> void:
 
 	if terminal_access.prompt_ready:
 		selected_prompt = _terminal_prompt()
-	if active and still and selected_prompt.is_empty() and nearest_interactable == null and not terminal_open:
+	if active and selected_prompt.is_empty() and nearest_interactable == null and not terminal_open:
 		if origin.distance_to(terminal_gate.global_position) < 96:
 			selected_prompt = "终端区域入口锁定 · 剩余 %d 台清扫者" % _remaining_cleaners()
 	interact_label.text = selected_prompt
@@ -696,28 +739,35 @@ func _update_blueprint_response(nearby: bool, delta: float) -> void:
 func _show_notification(text: String, duration: float = C.notify_default) -> void:
 	notification_revision += 1
 	var revision := notification_revision
-	notify_label.text = text
-	notify_label.visible = true
-	notify_bg.visible = true
+	_display_notification(text)
 	await get_tree().create_timer(duration, false).timeout
-	if revision != notification_revision:
-		return
-	if is_instance_valid(notify_label):
-		notify_label.visible = false
-	if is_instance_valid(notify_bg):
-		notify_bg.visible = false
+	if revision == notification_revision:
+		_display_notification(idle_notification_text)
 
-func _show_blueprint_hint() -> void:
-	if not is_instance_valid(blueprint_hint):
+func _display_notification(text: String) -> void:
+	if not is_instance_valid(notify_label) or not is_instance_valid(notify_bg):
 		return
-	if blueprint_hint_tween and blueprint_hint_tween.is_running():
-		blueprint_hint_tween.kill()
+	var has_text := not text.is_empty()
+	if has_text:
+		notify_label.text = text
+	notify_label.visible = has_text
+	notify_bg.visible = has_text
+
+func _show_blueprint_hint(item: StringName) -> void:
+	_hide_blueprint_hint()
+	blueprint_hint.texture = ITEMS.ITEMS[item].image
 	blueprint_hint.modulate.a = 0.78
 	blueprint_hint.show()
 	blueprint_hint_tween = create_tween()
 	blueprint_hint_tween.tween_interval(1.5)
 	blueprint_hint_tween.tween_property(blueprint_hint, "modulate:a", 0.0, 0.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	blueprint_hint_tween.tween_callback(blueprint_hint.hide)
+
+func _hide_blueprint_hint() -> void:
+	if blueprint_hint_tween != null:
+		blueprint_hint_tween.kill()
+		blueprint_hint_tween = null
+	blueprint_hint.hide()
 
 ## ---------- 标记生成系统 ----------
 
@@ -1273,7 +1323,7 @@ func _retry_level() -> void:
 		game_menus.unlock_achievement("first_retry")
 
 func _retry_spawn() -> Vector2:
-	return checkpoint_beacon.global_position if _has_active_checkpoint() else _find_spawn_position()
+	return checkpoint_beacons[last_checkpoint_id].global_position if _has_active_checkpoint() else _find_spawn_position()
 
 func _retry_enemy_state(enemy: Node) -> Dictionary:
 	return enemy_baselines[enemy.entity_id].duplicate(true)
@@ -1287,7 +1337,49 @@ func _find_spawn_position() -> Vector2:
 			return marker.global_position
 	return Vector2.ZERO
 
+func _inventory_items() -> Array[StringName]:
+	# Journey flags retain blueprint knowledge for re-reading and the terminal clue.
+	var items: Array[StringName] = []
+	if blueprint_known and not pulse_learned:
+		items.append(ITEMS.LASER_BLUEPRINT)
+	return items
+
+func _toggle_inventory() -> bool:
+	if not entry_ready or is_level_complete or player.is_dead or not player.controls_enabled:
+		return false
+	if inventory_panel.visible:
+		inventory_panel.dismiss()
+		return true
+	if get_tree().paused:
+		return false
+	_prepare_item_modal()
+	inventory_panel.present(_inventory_items())
+	return true
+
+func _prepare_item_modal() -> void:
+	player.pulse_gun.cancel()
+	player.velocity = Vector2.ZERO
+	interact_bg.hide()
+	_hide_blueprint_hint()
+
+func _request_blueprint_submission(item: StringName) -> void:
+	if not _inventory_items().has(item):
+		_show_notification("这台设备似乎还在等待一份图纸。")
+		_show_blueprint_hint(item)
+		return
+	_prepare_item_modal()
+	blueprint_submission.present(item)
+
 func _toggle_pause() -> void:
+	if is_instance_valid(item_acquisition) and item_acquisition.visible:
+		item_acquisition.dismiss()
+		return
+	if is_instance_valid(blueprint_submission) and blueprint_submission.visible:
+		blueprint_submission.dismiss()
+		return
+	if is_instance_valid(inventory_panel) and inventory_panel.visible:
+		inventory_panel.dismiss()
+		return
 	if not pending_interaction.is_empty():
 		finish_interaction(interaction_token, false)
 		return
@@ -1342,11 +1434,19 @@ func _request_story(id: StringName) -> void:
 	if id == VOICE_POINT:
 		_start_abdomen_voice()
 		return
-	if id == &"pulse_workbench" and (not blueprint_known or pulse_learned):
-		_show_notification("脉冲模块已经装配完成。" if pulse_learned else "这台设备似乎还在等待一份图纸。")
-		if not blueprint_known and not pulse_learned:
-			_show_blueprint_hint()
+	if id == &"pulse_workbench":
+		if pulse_learned:
+			_show_notification("脉冲模块已经装配完成。")
+		else:
+			_request_blueprint_submission(ITEMS.LASER_BLUEPRINT)
 		return
+	_begin_story_dialogue(id)
+
+func _on_blueprint_submitted(item: StringName) -> void:
+	if item == ITEMS.LASER_BLUEPRINT and _inventory_items().has(item) and pending_interaction.is_empty():
+		_begin_story_dialogue(&"pulse_workbench")
+
+func _begin_story_dialogue(id: StringName) -> void:
 	var payloads := {
 		&"pulse_blueprint": {"title": "图纸台的通讯", "summary": "", "confirm": "接入图纸", "category": "通讯", "blueprint_preview": PULSE_BLUEPRINT_TEXTURE, "dialogue": [
 			{"speaker": "小一", "text": "这上面画的……是我的手臂？"},
@@ -1464,6 +1564,7 @@ func finish_interaction(token: int, completed: bool) -> void:
 	if token != interaction_token or pending_interaction.is_empty():
 		return
 	var id := pending_interaction
+	var received_item: StringName
 	if STORY_ART.has(id):
 		abdomen_voice.dismiss()
 	if id == &"pulse_blueprint":
@@ -1487,6 +1588,13 @@ func finish_interaction(token: int, completed: bool) -> void:
 	# A generic story-completed callback must never bypass the password check.
 	if id == TERMINAL_REQUEST:
 		completed = terminal_activated
+	if id == &"pulse_workbench" and completed:
+		completed = _inventory_items().has(ITEMS.LASER_BLUEPRINT)
+		if completed:
+			pulse_learned = true
+			if not journey_save_path.is_empty() and _save_journey() != OK:
+				pulse_learned = false
+				completed = false
 	pending_interaction = &""
 	interaction_sheet.dismiss()
 	if id == VOICE_POINT:
@@ -1507,11 +1615,12 @@ func finish_interaction(token: int, completed: bool) -> void:
 			terminal_clues[id] = TERMINAL_CLUES[id]
 		match id:
 			&"pulse_blueprint":
+				if not blueprint_known and not pulse_learned:
+					received_item = ITEMS.LASER_BLUEPRINT
 				blueprint_known = true
 				if not pulse_learned:
 					current_objective = Objective.CRAFT_ARM
 			&"pulse_workbench":
-				pulse_learned = true
 				player.learn_pulse()
 				_play_mechanical(MODULE_COMPLETE_AUDIO, player.global_position, -3.0, 320.0, true)
 				game_menus.unlock_achievement("first_weapon")
@@ -1521,14 +1630,20 @@ func finish_interaction(token: int, completed: bool) -> void:
 				workshop_seen = true
 				game_menus.unlock_achievement("workshop_reader")
 	# Finish this event before enabling the world again (prevents input leaking).
-	if completed and id != &"arrival_gripper" and id != VOICE_POINT and id != CLEANER_INTRO_ID:
+	if completed and id not in [&"pulse_workbench", &"arrival_gripper", VOICE_POINT, CLEANER_INTRO_ID]:
 		_save_journey()
 	interaction_finished.emit(token, completed)
-	_resume_story.call_deferred()
+	_resume_story.call_deferred(received_item)
 
-func _resume_story() -> void:
+func _resume_story(received_item: StringName) -> void:
 	if pending_interaction.is_empty() and game_menus.page == game_menus.Page.CLOSED:
 		get_tree().paused = false
+		if not received_item.is_empty():
+			if received_item == ITEMS.LASER_BLUEPRINT:
+				var key := INPUT_BINDINGS.action_label(INPUT_BINDINGS.INVENTORY)
+				var hint := "按 [%s] 打开背包，查看已获得的物品。" % key
+				item_acquisition.dismissed.connect(_show_notification.bind(hint, 4.0), CONNECT_ONE_SHOT)
+			item_acquisition.present(received_item)
 
 func _setup_pulse_assembly_gate() -> void:
 	var threshold = map.get_node("Floors/GunThreshold")
@@ -1539,7 +1654,7 @@ func _update_pulse_gate_contact() -> void:
 		if player.get_slide_collision(index).get_collider() == pulse_assembly_gate:
 			if not touching_pulse_gate:
 				touching_pulse_gate = true
-				_show_notification("请先到制造台装配脉冲机械臂。")
+				_show_notification("请先到制造台装配激光装置。")
 			return
 	touching_pulse_gate = false
 

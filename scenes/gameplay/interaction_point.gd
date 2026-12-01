@@ -23,13 +23,14 @@ func can_interact_from(origin: Vector2, reach: float) -> bool:
 		query.exclude = [target_body]
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
-func update_approach(origin: Vector2, can_prompt: bool, still: bool, delta: float) -> void:
+func update_approach(origin: Vector2, can_prompt: bool, delta: float, still := true) -> void:
 	nearby = can_interact_from(origin, REACTION_RANGE)
-	_dwell = minf(_dwell + delta, PROMPT_DELAY) if can_prompt and still else 0.0
-	prompt_ready = _dwell >= PROMPT_DELAY
 	if cue == Cue.RECTANGLE:
+		prompt_ready = can_prompt
 		set_focused(can_prompt)
 		return
+	_dwell = minf(_dwell + delta, PROMPT_DELAY) if can_prompt and still else 0.0
+	prompt_ready = _dwell >= PROMPT_DELAY
 	var strength := move_toward(_strength, 1.0 if nearby else 0.0, delta * 5.0)
 	if strength != _strength:
 		_strength = strength

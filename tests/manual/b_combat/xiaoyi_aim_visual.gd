@@ -128,10 +128,11 @@ func _refresh_arms() -> void:
 		var rest_angle := PI/2-outward*deg_to_rad(30.0)
 		pivot.rotation = aim_vector(player.attack_mode).angle() if active else rest_angle + sin(walk_distance/32*PI)*0.12*gait_strength
 		art.modulate = Color.WHITE
-		if side == 0 and _inspecting():
+		if _inspecting() and side == (0 if player.selected_mode == player.AttackMode.LASER else 1):
 			var progress: float = 1.0-player.inspection_remaining/player.INSPECTION_DURATION
 			var lift := sin(progress*PI)
-			pivot.rotation = lerpf(rest_angle, -0.43, lift)
+			var raised_angle := -0.43 if side == 0 else PI + 0.43
+			pivot.rotation = lerpf(rest_angle, raised_angle, lift)
 			art.modulate = Color(1.0,1.0+lift*0.35,1.0+lift*0.65)
 		pivot.z_index = 0 if pivot.position.y-gait_offset.y < -18.1 else 2
 

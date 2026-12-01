@@ -10,6 +10,7 @@ const COPPER := Color("a96142")
 const AMBER := Color("f2bd75")
 const TEAL := Color("9ad4c7")
 const GLASS := Color("25363b")
+const FLUID_GAUGE_CAPACITY := preload("res://scenes/gameplay/spine_flow_state.gd").SCATTER_CAPACITY
 const SOLID_CASINGS := {
 	&"record": [Rect2(-25, -18, 50, 38), 5.0, 6.0],
 	&"gate_reader": [Rect2(-12, -15, 24, 33), 4.0, 6.0],
@@ -43,8 +44,8 @@ func set_active(value: bool) -> void:
 	active = value
 	queue_redraw()
 
-func set_fluid_state(fraction: float, progress: float) -> void:
-	var segments := ceili(clampf(fraction, 0.0, 1.0) * 4.0)
+func set_fluid_state(ammo: int, progress: float) -> void:
+	var segments := clampi(ammo, 0, FLUID_GAUGE_CAPACITY)
 	var step := -1 if progress < 0.0 else roundi(clampf(progress, 0.0, 1.0) * 32.0)
 	if pressure == segments and fill_step == step:
 		return
@@ -505,15 +506,15 @@ func _draw_fluid() -> void:
 		_bolt(at - Vector2(4, 0))
 	_armor(Rect2(-4, -21, 31, 17), BRASS, 3, 2)
 	_bolt(Vector2(24, -6))
-	for index in range(4):
-		var x := -1 + index * 7
-		draw_rect(Rect2(x, -18, 5, 10), INK)
+	for index in FLUID_GAUGE_CAPACITY:
+		var x := -1 + index * 5
+		draw_rect(Rect2(x, -19, 4, 11), INK)
 		var lit := index < pressure
 		if fill_step >= 0:
-			lit = index * 8 < fill_step
+			lit = index * 32 < fill_step * FLUID_GAUGE_CAPACITY
 		var segments := index + 1
 		for segment in range(segments):
-			draw_rect(Rect2(x + 1, -10 - segment * 2, 3, 1), AMBER if lit else Color("674849"))
+			draw_rect(Rect2(x + 1, -10 - segment * 2, 2, 1), AMBER if lit else Color("674849"))
 	_coupling(Vector2(14, 12), 9)
 	if fill_step >= 0:
 		draw_line(Vector2(-26, 14), Vector2(-26, 14 - roundf(float(fill_step) * 26.0 / 32.0)), AMBER, 2)
