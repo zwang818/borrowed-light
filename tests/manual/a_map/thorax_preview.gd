@@ -1,18 +1,25 @@
 extends Node2D
 ## F6 inspection for the map art and local lighting.
 const LABEL_FONT = preload("res://assets/fonts/lxgw_wenkai.ttf")
-const FOLLOW_ZOOM := 1.5
+const XIAOYI_VISUAL = preload("res://tests/manual/b_combat/xiaoyi_scatter_pose_visual.gd")
+const FOLLOW_ZOOM := 1.25
 const CAMERA_MARGIN := 64
+const CORE_FRAMING_NEAR := 176.0
+const CORE_FRAMING_FAR := 480.0
+const CORE_LOOK_UP := 112.0
+const CORE_SCREEN_SHIFT := 0.16
 const ROUTE_LEFT := Color("8bbbd7")
 const ROUTE_RIGHT := Color("b5a9db")
 const ROUTE_CENTER := Color("e9c887")
 
 @onready var map: Node2D = $Map
-@onready var actor: CharacterBody2D = $Actor
+@onready var player: CharacterBody2D = $Player
+@onready var personal_light: PointLight2D = $Player/PersonalLight
 @onready var lighting: Node2D = $Map/Lighting
 @onready var camera: Camera2D = $Camera
 @onready var status: Label = %Status
 @onready var spawn: Marker2D = $Map/Markers/PlayerSpawn
+@onready var core_door: Marker2D = $Map/Markers/CoreDoor
 
 var _overview := false
 var _inspection := false
@@ -32,6 +39,25 @@ func _ready() -> void:
 	camera.limit_bottom = int(bounds.end.y) + CAMERA_MARGIN
 	get_viewport().size_changed.connect(_update_camera)
 	_reset()
+	_add_xiaoyi_visual()
+
+func _add_xiaoyi_visual() -> void:
+	var facing: Node2D = player.get_node("Facing")
+	facing.get_node("Body").hide()
+	facing.get_node("DirectionIndicator").hide()
+	var visual := XIAOYI_VISUAL.new()
+	visual.name = "XiaoyiCombatVisual"
+	visual.display_height = 60.0
+	visual.enhanced_gait = true
+	visual.relaxed_walk_arms = true
+	visual.dynamic_walk_preview = true
+	visual.dust_color = Color(0.48, 0.48, 0.48, 0.65)
+	visual.sparks_enabled = false
+	visual.hide()
+	facing.add_child(visual)
+	while not visual.preparation_complete:
+		await get_tree().process_frame
+	visual.show()
 
 func _build_guides() -> void:
 	for route in map.get_node("RouteWaypoints").get_children():
@@ -83,13 +109,15 @@ func _set_guides(value: bool) -> void:
 		marker.show_guide = value
 
 func _update_camera() -> void:
-	var focus := actor.global_position
+	var focus: Vector2
 	var target_zoom := FOLLOW_ZOOM
 	if _overview:
 		var bounds: Rect2 = map.get_meta("map_bounds")
 		var view := (get_viewport_rect().size - Vector2(24, 84)).max(Vector2.ONE)
 		target_zoom = minf(view.x / bounds.size.x, view.y / bounds.size.y)
 		focus = map.to_global(bounds.get_center()) + Vector2(0, 32.0 / target_zoom)
+	else:
+		focus = _follow_focus()
 	camera.limit_enabled = not _overview
 	camera.position_smoothing_enabled = not _overview
 	camera.zoom = Vector2.ONE * target_zoom
@@ -98,10 +126,16 @@ func _update_camera() -> void:
 	for label in _guide_labels:
 		label.scale = Vector2.ONE / camera.zoom.x
 
+func _follow_focus() -> Vector2:
+	var distance := player.global_position.distance_to(core_door.global_position)
+	var weight := 1.0 - smoothstep(CORE_FRAMING_NEAR, CORE_FRAMING_FAR, distance)
+	var rise := minf(CORE_LOOK_UP, get_viewport_rect().size.y * CORE_SCREEN_SHIFT / FOLLOW_ZOOM)
+	return player.global_position + Vector2.UP * rise * weight
+
 func _physics_process(_delta: float) -> void:
 	if not _overview:
-		camera.global_position = actor.global_position
-	var nearby: Marker2D = lighting.switch_near(actor.global_position)
+		camera.global_position = _follow_focus()
+	var nearby: Marker2D = lighting.switch_near(player.global_position)
 	if _nearby_switch != nearby:
 		_nearby_switch = nearby
 		_update_status()
@@ -115,9 +149,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_update_camera()
 		KEY_L:
 			_inspection = not _inspection
+			personal_light.enabled = not _inspection
 			lighting.set_inspection_mode(_inspection)
 		KEY_E:
-			lighting.pull_switch(actor.global_position)
+			lighting.pull_switch(player.global_position)
 		KEY_G:
 			_set_guides(not $Guides.visible)
 		KEY_R:
@@ -128,8 +163,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _reset() -> void:
-	actor.position = spawn.position
-	actor.velocity = Vector2.ZERO
+	player.global_position = spawn.global_position
+	player.velocity = Vector2.ZERO
 	_overview = false
 	_nearby_switch = null
 	lighting.reset_lighting()

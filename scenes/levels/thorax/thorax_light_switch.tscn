@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_light_switch.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/light_switch_housing.png" id="2_housing"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/light_switch_lever.png" id="3_lever"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_power_window"]
+light_mode = 1
+
+[node name="ThoraxLightSwitch" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_script")
+
+[node name="Housing" type="Sprite2D" parent="."]
+position = Vector2(-31, -18)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_housing")
+centered = false
+
+[node name="LeverPivot" type="Node2D" parent="."]
+position = Vector2(-3, -7.8)
+scale = Vector2(1, 0.75)
+
+[node name="Lever" type="Sprite2D" parent="LeverPivot"]
+position = Vector2(-8.5, -16)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("3_lever")
+centered = false
+
+[node name="PowerWindow" type="Polygon2D" parent="."]
+visible = false
+material = SubResource("CanvasItemMaterial_power_window")
+polygon = PackedVector2Array(8.4, -11.8, 13.7, -11.8, 14.6, -8.1, 9.3, -8.1)
+vertex_colors = PackedColorArray(1, 0.93, 0.72, 1, 1, 0.89, 0.58, 1, 0.85, 0.51, 0.19, 1, 0.94, 0.62, 0.24, 1)
