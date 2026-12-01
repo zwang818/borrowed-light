@@ -1,0 +1,146 @@
+{
+  "frames": [
+    {
+      "filename": "04_endpoint_blast 0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 1",
+      "frame": {
+        "x": 88,
+        "y": 0,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 2",
+      "frame": {
+        "x": 176,
+        "y": 0,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 3",
+      "frame": {
+        "x": 264,
+        "y": 0,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 4",
+      "frame": {
+        "x": 0,
+        "y": 80,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 5",
+      "frame": {
+        "x": 88,
+        "y": 80,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 6",
+      "frame": {
+        "x": 176,
+        "y": 80,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 7",
+      "frame": {
+        "x": 264,
+        "y": 80,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 8",
+      "frame": {
+        "x": 0,
+        "y": 160,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "04_endpoint_blast 9",
+      "frame": {
+        "x": 88,
+        "y": 160,
+        "w": 88,
+        "h": 80
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    }
+  ],
+  "meta": {
+    "image": "04_endpoint_blast.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 352,
+      "h": 240
+    },
+    "pixelfx": {
+      "fps": 24,
+      "loop": false,
+      "frames": 10,
+      "frameSize": [
+        88,
+        80
+      ],
+      "pivot": [
+        44,
+        40
+      ],
+      "columns": 4
+    }
+  }
+}

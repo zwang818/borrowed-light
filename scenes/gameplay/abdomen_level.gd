@@ -1458,7 +1458,7 @@ func _begin_story_dialogue(id: StringName) -> void:
 		&"pulse_workbench": {"title": "接入制造台", "summary": "", "confirm": "完成装配", "category": "通讯", "dialogue": [
 			{"speaker": "小一", "text": "图纸和接口对上了。"},
 			{"speaker": "神明", "text": "把模块接入左臂。它会先蓄力，再释放一道脉冲。"},
-			{"speaker": "神明", "text": "试着按下鼠标左键。前面有维护单元，小心些。"}]},
+			{"speaker": "神明", "text": "按住攻击键蓄力，松开就射。蓄满也会自动发射。前面有维护单元，小心些。"}]},
 		&"workshop_origin": {"title": "操作台的记录", "summary": "", "confirm": "结束通话", "category": "通讯", "dialogue": [
 			{"speaker": "小一", "text": "这里的接口，和我身上的一样。"},
 			{"speaker": "神明", "text": "这里……就是我制造你的地方。"},

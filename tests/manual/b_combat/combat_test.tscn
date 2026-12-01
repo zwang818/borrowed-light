@@ -3,7 +3,7 @@
 ; Independent full-bright test fixture: visibility adapter is test-only.
 ; World collision uses layer 1; coordinate with C if the shared layer changes.
 
-[ext_resource type="Script" path="res://tests/manual/b_combat/combat_test.gd" id="1_test"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/pulse_vfx/room.gd" id="1_test"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 
 [ext_resource type="PackedScene" path="res://scenes/enemies/sentry/sentry.tscn" id="3_sentry"]
@@ -43,7 +43,6 @@ size = Vector2(16, 128)
 
 [node name="CombatTest" type="Node2D"]
 script = ExtResource("1_test")
-scatter_a_preview = true
 metadata/test_only = true
 metadata/temporary_tile_size = 32
 

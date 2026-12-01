@@ -8,6 +8,7 @@ const PATH := "user://abdomen-boss-journey-check.json"
 const BATTLE_ENTRY := Vector2(855, 533)
 const INSIDE_BOSS_DOOR := Vector2(640, 626)
 const STEP := 1.0 / 60.0
+const TAP := preload("res://tests/manual/b_combat/directional_pulse/tap_probe.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -60,6 +61,50 @@ func check_boss_door(level: LEVEL, open: bool) -> void:
 		assert(hit.get("collider") == level.boss_gate, "The new door must physically block the threshold")
 
 
+func check_doorway_attacks(level: LEVEL, boss: BOSS) -> void:
+	var exit_door := level.interactables_parent.get_node("Door_p1_door_01") as StaticBody2D
+	var original := boss.global_position
+	for door in [level.boss_gate, exit_door]:
+		var inside := Vector2.UP if door == level.boss_gate else Vector2.DOWN
+		var collider := door.get_child(0) as CollisionShape2D
+		var half_width := (collider.shape as RectangleShape2D).size.x * 0.5
+		for side in [-1.0, 1.0]:
+			var entrance: Vector2 = door.global_position + Vector2.RIGHT * (half_width * 0.6 * side)
+			level.player.global_position = entrance + inside * 46.0
+			var contact := level.player.move_and_collide(-inside * 60.0)
+			assert(contact != null and contact.get_collider() == door)
+			var feet := level.player.global_position
+			assert(not Geometry2D.is_point_in_polygon(level.exit_combat_zone.to_local(feet), level.exit_combat_zone.polygon))
+			boss.global_position = feet + inside * 72.0
+			level.camera.global_position = feet
+			level.camera.reset_smoothing()
+			level.camera.force_update_scroll()
+			boss.sweep_cooldown = 0.0
+			boss.slam_cooldown = 8.0
+			boss.web_cooldown = 8.0
+			boss._recover(false, 0.1)
+			assert(boss._can_see_player(), "The player stopped by the inside face must be a valid target")
+			boss.set_physics_process(true)
+			assert(await until(func(): return boss.phase == BOSS.Phase.SWEEP, 30))
+			assert(boss.action_frame == 0)
+			if side > 0.0:
+				var before: int = level.player.health
+				assert(await until(func(): return level.player.health < before, 75), "The sweep must reach the inside of the closed door")
+				level.player.restore_player(feet, level.player.max_health, [&"pulse_gun"])
+			boss.set_physics_process(false)
+			boss.cancel_actions()
+		level.player.global_position = door.global_position - inside * 30.0
+		assert(not boss._in_arena(level.player.global_position))
+		assert(not boss._line_clear(boss.global_position, level.player.global_position))
+	boss.global_position = original
+	boss.sweep_cooldown = 0.0
+	boss.slam_cooldown = 0.0
+	boss.web_cooldown = 0.0
+	boss._switch(BOSS.Phase.STALK, 0.0)
+	enter_exit_room(level)
+	print("BOSS_JOURNEY_DOORWAY_PASS: all four inside positions trigger warnings, both gates allow inside hits, outside stays excluded")
+
+
 func check_exit_duct(level: LEVEL, boss: BOSS) -> void:
 	const ARRIVAL_DUCT := &"duct_arrival"
 	const EXIT_DUCT := &"duct_exit"
@@ -100,6 +145,53 @@ func check_exit_duct(level: LEVEL, boss: BOSS) -> void:
 	print("BOSS_JOURNEY_DUCT_PASS: solid chassis blocks pipe landing and a held player cannot interact")
 
 
+func check_close_taps(level: LEVEL, boss: BOSS) -> void:
+	var player := level.player
+	var gun = player.pulse_gun
+	var ticks: Array[int] = []
+	var hits: Array[int] = []
+	var origins: Array[Vector2] = []
+	var contacts: Array[Vector2] = []
+	var on_shot := func(at: Vector2):
+		ticks.append(Engine.get_physics_frames())
+		origins.append(at)
+	var on_hit := func(_kind: StringName, at: Vector2, actor: Node2D, damage: int):
+		if actor == boss:
+			hits.append(damage)
+			contacts.append(at)
+	gun.shot_fired.connect(on_shot)
+	gun.wave_resolved.connect(on_hit)
+	var before := boss.health
+	for i in 78:
+		var target := boss.armor.global_position
+		var direction := player.global_position.direction_to(target)
+		player.aim_at(target)
+		if ticks.size() < 3:
+			TAP.click(player, target)
+		gun.advance_directional_time(STEP, direction, target)
+		if hits.size() == 3 and gun.shot_cooldown_left() <= 0.0:
+			break
+		await physics_frame
+	assert(hits == [1, 1, 1] and boss.health == before - 3)
+	assert(ticks.size() == 3 and ticks[1] - ticks[0] == 24 and ticks[2] - ticks[1] == 24)
+	var near := player.global_position
+	var aim := boss.armor.global_position
+	assert(TAP.place_at_edge(player, aim, boss))
+	var previous := boss.health
+	TAP.click(player, aim)
+	assert(await until(func(): return hits.size() == 4, 20))
+	assert(hits[-1] == 1 and boss.health == previous - 1)
+	var edge_distance := (contacts[-1] - origins[-1]).dot(origins[-1].direction_to(aim))
+	assert(edge_distance >= 95.0 and edge_distance <= 101.0)
+	player.global_position = near
+	for i in 25:
+		gun.advance_directional_time(STEP, player.global_position.direction_to(aim), aim)
+		await physics_frame
+	gun.shot_fired.disconnect(on_shot)
+	gun.wave_resolved.disconnect(on_hit)
+	print("ABDOMEN_TAP_PASS interval=0.40 close damage=1,1,1 edge=%.2f damage=1" % edge_distance)
+
+
 func fight_and_save(level: LEVEL) -> Dictionary:
 	assert(not level.pulse_learned and not is_instance_valid(level.boss))
 	check_boss_door(level, true)
@@ -109,10 +201,20 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	shortcut.pressed = true
 	level._input(shortcut)
 	assert(level._remaining_cleaners() == 4 and not is_instance_valid(level.boss))
-	level.blueprint_known = true
-	level.pulse_learned = true
-	level.player.learn_pulse()
 	level.journey_save_path = PATH
+	var confirm := func(_id: StringName, _payload: Dictionary, token: int):
+		level.finish_interaction(token, true)
+	level.interaction_requested.connect(confirm)
+	level._request_story(&"pulse_blueprint")
+	assert(await until(func(): return level.item_acquisition.visible, 370))
+	assert(level.blueprint_known and paused)
+	level.item_acquisition.dismiss()
+	level._request_story(&"pulse_workbench")
+	assert(level.blueprint_submission.visible and paused)
+	level.blueprint_submission._confirm.pressed.emit()
+	assert(await until(func(): return level.pulse_learned and not paused, 20))
+	level.interaction_requested.disconnect(confirm)
+	assert(level.player.pulse_gun_equipped)
 	var beacon := level.checkpoint_beacons[SAVE.ABDOMEN_BOSS_CHECKPOINT]
 	level.player.global_position = beacon.global_position
 	assert(await until(func(): return beacon.activated))
@@ -134,8 +236,10 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	enter_exit_room(level)
 	assert(await until(func(): return not boss.chassis.disabled))
 	boss.set_physics_process(false)
+	await check_doorway_attacks(level, boss)
 	await check_exit_duct(level, boss)
-	boss.apply_damage(BOSS.MAX_HP - 11)
+	await check_close_taps(level, boss)
+	boss.apply_damage(boss.health - 12)
 	boss._switch(BOSS.Phase.STALK, 0.0)
 	for i in range(3):
 		await physics_frame
@@ -149,13 +253,15 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	var direction := player.global_position.direction_to(target)
 	player.aim_at(target)
 	var gun = player.pulse_gun
+	assert(gun.directional_enabled)
 	assert(gun.request_fire(direction))
 	for i in range(70):
 		await physics_frame
-		gun.advance_time(STEP, player.global_position, direction)
-		if boss.health == 10:
+		gun.advance_directional_time(STEP, direction, target)
+		if boss.health < 12:
 			break
-	assert(boss.health == 10 and gun.damaged_targets.has(boss.get_instance_id()))
+	assert(boss.health == 10 and gun.last_wave_damage == 2,
+		"Production pulse must deal two damage at the near fighting position")
 	assert(boss.clearance_pending)
 	boss.set_physics_process(true)
 	assert(await until(func(): return boss.clearance.active))

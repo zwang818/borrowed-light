@@ -112,6 +112,7 @@ var target: CharacterBody2D
 var visual_scale := 0.85
 var combat_debug := false
 var arena_zone: Polygon2D
+var doorway_pockets: Array[Rect2] = []
 var arena := Rect2()
 var machine_bounds := Rect2()
 var chassis: CollisionShape2D
@@ -464,16 +465,39 @@ func _can_see_player() -> bool:
 func _can_warn_at_target() -> bool:
 	return _on_screen() and is_instance_valid(target) and not target.is_dead and not target.has_protocol and _in_arena(target.global_position)
 
-func configure_arena(zone: Polygon2D) -> void:
+func configure_arena(zone: Polygon2D, doors: Array[CollisionShape2D] = []) -> void:
 	arena_zone = zone
-	# ExitCombat is a rectangle. Its world-space extent is used for the
-	# navigation inset; attack eligibility uses the map polygon itself.
-	arena = Rect2(zone.to_global(zone.polygon[0]), Vector2.ZERO)
+	var room := Rect2(zone.to_global(zone.polygon[0]), Vector2.ZERO)
 	for point in zone.polygon:
-		arena = arena.expand(zone.to_global(point))
+		room = room.expand(zone.to_global(point))
+	arena = room
+	doorway_pockets.clear()
+	# The closed doors sit beyond the room's floor polygon. Extend eligibility
+	# across each doorway up to the room-facing surface of the solid door.
+	for door in doors:
+		var rectangle := door.shape as RectangleShape2D
+		var center := door.global_position
+		var half := rectangle.size * door.global_scale.abs() * 0.5
+		var north := center.y < room.get_center().y
+		var edge := room.position.y if north else room.end.y
+		var face := center.y + half.y if north else center.y - half.y
+		if (face >= edge if north else face <= edge):
+			continue
+		var left_edge := maxf(room.position.x, center.x - half.x)
+		var right_edge := minf(room.end.x, center.x + half.x)
+		if right_edge <= left_edge:
+			continue
+		var pocket := Rect2(left_edge, minf(edge, face), right_edge - left_edge, absf(face - edge))
+		doorway_pockets.append(pocket)
+		arena = arena.merge(pocket)
 
 func _in_arena(point: Vector2) -> bool:
-	return Geometry2D.is_point_in_polygon(arena_zone.to_local(point), arena_zone.polygon)
+	if Geometry2D.is_point_in_polygon(arena_zone.to_local(point), arena_zone.polygon):
+		return true
+	for pocket in doorway_pockets:
+		if pocket.has_point(point):
+			return true
+	return false
 
 func _line_clear(a: Vector2, b: Vector2) -> bool:
 	if a.is_equal_approx(b):

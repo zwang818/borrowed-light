@@ -1,5 +1,5 @@
 extends "res://scenes/player/xiaoyi_journey_player.gd"
-## The production gun and swept pellets are unchanged; only the pressure budget is added.
+## Each accepted scatter shot spends one pressure unit when ammo is limited.
 signal pressure_changed(remaining: int)
 signal scatter_empty
 var pressure_limited := false
@@ -16,8 +16,11 @@ func update_combat_mode() -> void:
 	if has_protocol:
 		attack_mode = AttackMode.UNARMED
 
+func has_scatter_ammo() -> bool:
+	return not pressure_limited or pressure > 0
+
 func fire_scatter(direction: Vector2) -> bool:
-	if pressure_limited and pressure <= 0:
+	if not has_scatter_ammo():
 		if scatter_unlocked and attack_mode == AttackMode.SCATTER and controls_enabled and not is_dead and not has_protocol:
 			scatter_empty.emit()
 		return false

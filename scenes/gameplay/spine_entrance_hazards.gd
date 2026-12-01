@@ -38,4 +38,5 @@ func restore_journey_state(data: Dictionary) -> void:
 			var orb := Orb.new()
 			SNAPSHOT.restore_fields(orb, [&"position", &"direction", &"travel_left"], state)
 			orbs.append(orb)
-	queue_redraw()
+	visuals.clear()
+	visuals.sync()

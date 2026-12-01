@@ -633,6 +633,8 @@ func run() -> void:
 			print("STAGE: return loading")
 			check(await wait_scene("res://scenes/gameplay/spine_level.tscn"),"Actual loading returns to the second-level platform")
 			check(level.hero().scatter_unlocked and level.state.assembled,"Manufactured ability survives the round trip")
+			check(level.hero().pulse_gun.directional_enabled and level.hero().scatter_burst_script == level.hero().SPLIT_SCATTER,
+				"Production return platform equips both new weapon modules")
 			var arrival: Vector2 = level.anchor("ScatterReturnEntry")
 			check(level.hero().global_position.is_equal_approx(arrival)
 				and arrival.distance_to(level.anchor("ReturnDuct")) < 15.0

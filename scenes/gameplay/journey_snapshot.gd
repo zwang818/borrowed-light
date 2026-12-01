@@ -16,6 +16,9 @@ const BULLET_FIELDS := [&"global_position", &"global_rotation", &"direction", &"
 const SILK_FIELDS := [&"global_position", &"direction", &"speed", &"lifetime", &"persistent_flight"]
 const BULLET := preload("res://scenes/weapons/enemy_projectile.tscn")
 const SILK := preload("res://tests/manual/b_combat/web_projectile.gd")
+const DIRECTIONAL := preload("res://scenes/weapons/directional_pulse/gun.gd")
+const SPLIT := preload("res://scenes/weapons/scatter_split/shot.gd")
+const LEGACY_SCATTER := preload("res://tests/manual/b_combat/scatter_burst_a.gd")
 
 static func number(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and absf(float(value)) <= 1.0e9
@@ -67,7 +70,7 @@ static func capture(level: Node, player: Node2D, enemies: Array, bullets: Node, 
 	for enemy in enemies:
 		actors[String(enemy.entity_id)] = _capture_enemy(enemy)
 	return {"player": _capture_player(player, targets), "enemies": actors,
-		"projectiles": _capture_projectiles(level, bullets)}
+		"projectiles": _capture_projectiles(level, player, bullets)}
 
 static func restore(player: Node2D, enemies: Array, bullets: Node, data: Dictionary, webs: Array = []) -> void:
 	for enemy in enemies:
@@ -95,6 +98,14 @@ static func _capture_player(player: Node2D, targets: Dictionary) -> Dictionary:
 	var gun = player.pulse_gun
 	data["gun"] = capture_fields(gun, GUN_FIELDS)
 	data.gun["state"] = gun.state
+	if gun is DIRECTIONAL and gun.directional_enabled:
+		data.gun["directional"] = true
+		# The click or held button belongs to the scene that received it.
+		if gun.state == gun.State.CHARGING:
+			data.gun["state"] = gun.State.IDLE
+			data.gun["remaining"] = 0.0
+		data.gun["shot_cooldown"] = gun.shot_cooldown_left()
+		return data
 	data.gun["glow_position"] = pack_vector(gun.charge_glow.position)
 	data.gun["beam_points"] = []
 	for world_point in gun.beam_points:
@@ -133,8 +144,25 @@ static func _restore_player(player: Node2D, data: Dictionary, targets: Dictionar
 	player.health_changed.emit(player.health, player.max_health)
 
 static func _restore_gun(gun: Node2D, data: Dictionary, targets: Dictionary) -> void:
+	var directional: bool = gun is DIRECTIONAL and gun.directional_enabled
+	if directional:
+		gun.cancel()
 	gun.state = _bounded_int(data.get("state"), gun.State.IDLE, gun.State.FIRING)
 	restore_fields(gun, GUN_FIELDS, data)
+	if directional:
+		if gun.state == gun.State.FIRING and data.get("directional") == true:
+			gun.remaining = clampf(gun.remaining, 0.0, gun.ARM_RELEASE)
+		else:
+			gun.state = gun.State.IDLE
+			gun.remaining = 0.0
+		var cooldown = data.get("shot_cooldown")
+		if number(cooldown):
+			gun.restore_shot_cooldown(float(cooldown))
+		elif gun.state == gun.State.FIRING:
+			gun.restore_shot_cooldown(gun.minimum_shot_interval - (gun.ARM_RELEASE - gun.remaining))
+		else:
+			gun.restore_shot_cooldown(0.0)
+		return
 	if gun.state == gun.State.CHARGING:
 		gun.charge_glow.position = vector(data.get("glow_position"))
 		gun.charge_glow.scale = Vector2.ONE * lerpf(0.35, 1.0, clampf(1.0 - gun.remaining / gun.CHARGE_DURATION, 0.0, 1.0))
@@ -196,8 +224,14 @@ static func _restore_enemy(enemy: Node2D, data: Dictionary) -> void:
 		restore_fields(enemy.model, [&"aim_angle", &"phase", &"recoil"], pose)
 		enemy.model.update_pose()
 
-static func _capture_projectiles(level: Node, bullets: Node) -> Array:
+static func _capture_projectiles(level: Node, player: Node2D, bullets: Node) -> Array:
 	var projectiles := []
+	var gun = player.pulse_gun
+	if gun is DIRECTIONAL and gun.directional_enabled:
+		for wave in gun.ordnance.get_children():
+			if wave is DIRECTIONAL.WAVE and not wave.is_queued_for_deletion():
+				projectiles.append({"kind": "pulse_wave", "state": capture_fields(wave,
+					[&"global_position", &"axis", &"distance", &"shot_reach", &"charge_seconds"])})
 	for bullet in bullets.get_children():
 		if not bullet.spent and not bullet.is_queued_for_deletion():
 			projectiles.append({"kind": "bullet", "state": capture_fields(bullet, BULLET_FIELDS)})
@@ -206,12 +240,33 @@ static func _capture_projectiles(level: Node, bullets: Node) -> Array:
 			projectiles.append({"kind": "silk", "source": String(web.source.entity_id), "state": capture_fields(web, SILK_FIELDS)})
 	for burst in level.get_tree().get_nodes_in_group("b_scatter_flashes"):
 		if level.is_ancestor_of(burst) and not burst.is_queued_for_deletion():
+			if burst is SPLIT:
+				var split := _capture_split(burst)
+				if not split.is_empty():
+					projectiles.append(split)
+				continue
 			var state := capture_fields(burst, [&"global_position", &"global_rotation", &"age"])
 			var pellets := []
 			for i in range(burst.pellet_count):
 				pellets.append({"point": pack_vector(burst.points[i]), "distance": burst.distances[i], "spent": burst.spent[i]})
 			projectiles.append({"kind": "scatter", "state": state, "pellets": pellets})
 	return projectiles
+
+static func _capture_split(burst: Node2D) -> Dictionary:
+	var state := capture_fields(burst, [&"global_position", &"global_rotation", &"heavy_remaining"])
+	var pellets := []
+	if is_instance_valid(burst.heavy):
+		state["heavy_position"] = pack_vector(burst.heavy.global_position)
+	else:
+		for pellet in burst.pellets:
+			var source := ""
+			if is_instance_valid(pellet.excluded_actor) and "entity_id" in pellet.excluded_actor:
+				source = String(pellet.excluded_actor.entity_id)
+			pellets.append({"point": pack_vector(pellet.art.global_position),
+				"axis": pack_vector(pellet.direction), "remaining": pellet.remaining, "excluded": source})
+		if pellets.is_empty():
+			return {} # Only visual remnants remain.
+	return {"kind": "split_scatter", "state": state, "pellets": pellets}
 
 static func _restore_projectiles(player: Node2D, enemies: Array, bullets: Node, data: Array) -> void:
 	var sources := _targets(enemies, [])
@@ -232,7 +287,7 @@ static func _restore_projectiles(player: Node2D, enemies: Array, bullets: Node, 
 				source.get_parent().add_child(web)
 				restore_fields(web, SILK_FIELDS, state)
 			"scatter":
-				var burst = player.scatter_burst_script.new()
+				var burst = LEGACY_SCATTER.new()
 				burst.player = player
 				player.get_parent().add_child(burst)
 				restore_fields(burst, [&"global_position", &"global_rotation", &"age"], state)
@@ -241,6 +296,39 @@ static func _restore_projectiles(player: Node2D, enemies: Array, bullets: Node, 
 					burst.points[i] = vector(pellet.point)
 					burst.distances[i] = clampf(pellet.distance, 0.0, burst.RANGE)
 					burst.spent[i] = pellet.spent
+			"pulse_wave":
+				var gun = player.pulse_gun
+				var axis := vector(state.axis).normalized()
+				if gun is DIRECTIONAL and gun.directional_enabled and not axis.is_zero_approx() and not player.is_dead:
+					var reach := clampf(state.shot_reach, gun.TAP_RANGE, DIRECTIONAL.WAVE.REACH)
+					var held: Variant = state.get("charge_seconds")
+					# Early V2 saves encoded the charge only through the shot's range.
+					if not number(held):
+						held = inverse_lerp(gun.TAP_RANGE, DIRECTIONAL.WAVE.REACH, reach) * gun.CHARGE_DURATION
+					gun.restore_wave(vector(state.global_position), axis, clampf(state.distance, 0.0, reach), reach, float(held))
+			"split_scatter":
+				if not player.is_dead:
+					_restore_split(player, state, item.pellets, sources)
+
+static func _restore_split(player: Node2D, state: Dictionary, pellets: Array, sources: Dictionary) -> void:
+	var burst := SPLIT.new()
+	burst.player = player
+	var holder := player.get_parent() as Node2D
+	burst.position = holder.to_local(vector(state.global_position))
+	if number(state.get("global_rotation")):
+		burst.rotation = float(state.global_rotation) - holder.global_rotation
+	holder.add_child(burst)
+	if state.has("heavy_position"):
+		burst.heavy.global_position = vector(state.heavy_position)
+		burst.heavy_remaining = clampf(state.heavy_remaining, 0.0, SPLIT.SPLIT_DISTANCE)
+	else:
+		burst.retire(burst.heavy)
+		burst.heavy = null
+		for pellet in pellets:
+			var axis := vector(pellet.axis).normalized()
+			if not axis.is_zero_approx():
+				burst.add_pellet(vector(pellet.point), axis,
+					clampf(pellet.remaining, 0.0, SPLIT.FRAGMENT_RANGE), sources.get(pellet.excluded))
 
 static func _bounded_int(value: Variant, low: int, high: int) -> int:
 	return clampi(int(value), low, high) if number(value) else low

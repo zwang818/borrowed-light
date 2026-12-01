@@ -64,3 +64,19 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 ## 并联清扫者
 
 运行资源和测试房共用 `assets/sprites/enemies/parallel_cleaner/`。Boss 身体动作来自团队的项目素材包，PixelFX 图集、帧数据和原许可随素材保存。[来源与许可索引](../tests/manual/b_combat/parallel_cleaner/README.md#素材来源)
+
+## 定向脉冲、分裂散射与脊柱入口防线
+
+| 素材路径 | 来源与许可 |
+| --- | --- |
+| `addons/pixelfx_particles/` | [pixelfx-godot](https://github.com/winkidney/pixelfx-godot) 的运行依赖，原始修订和 MIT 许可随 [UPSTREAM.txt](../addons/pixelfx_particles/UPSTREAM.txt) 与 [LICENSE](../addons/pixelfx_particles/LICENSE) 保存。 |
+| `bracket_pulse_fx/`、`scenes/weapons/scatter_split/art/` | 项目使用 PixelFX 图集与改编特效。分别保留目录内 `LICENSE` 与 `NOTICE.md`，含 Patch、Hugo Duprez 与其上游署名。目录内不含 PixelFX 展示字体。 |
+| `assets/vfx/spine_entrance_bright/` | 项目提供的《输能脊柱》素材包与原 Blender 炮架。八个方向按地图炮位重新输出，电塔用原 36 帧。源图和 VFX 记录见 [素材声明](../assets/vfx/spine_entrance_bright/NOTICE.md)。PixelFX 部分沿用随素材包提供的 MIT 许可，项目装置源帧单独记载。 |
+| `assets/vfx/spine_entrance_inset/` | 项目电塔源帧和 PixelFX 特效。原许可及两者适用范围见 [素材声明](../assets/vfx/spine_entrance_inset/NOTICE.md)。 |
+| `tests/manual/b_combat/audio/sentry_fire.wav` | 入口炮台复用已有合成音；来源见 [战斗音效说明](../tests/manual/b_combat/audio/README.md)。 |
+
+## 回流清运机灰盒
+
+团队提供的机身、登台、爬行、小碎步、转身和技能序列以图集和逐帧挂点存放在 `tests/manual/b_combat/spine_hauler/art/`。运行场景与动作参考场景共用源文件。[二次遭遇来源](../tests/manual/b_combat/spine_hauler/art/second_encounter/NOTICE.md)、[技能来源](../tests/manual/b_combat/spine_hauler/art/second_encounter/skills/NOTICE.md)、[初遇来源](../tests/manual/b_combat/spine_hauler/art/first_fight/NOTICE.md)和目录内的许可随资源交付。课程项目以外单独分发动作用图时，需核对对应素材声明。
+
+新增的 PixelFX 依赖包括火球、落地尘环、气流箭头和速度尾迹，沿用仓库所附 [上游版本](../addons/pixelfx_particles/UPSTREAM.txt)与 [MIT 许可](../addons/pixelfx_particles/LICENSE)。

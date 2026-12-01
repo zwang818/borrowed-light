@@ -1,0 +1,98 @@
+{
+  "frames": [
+    {
+      "filename": "03_fragment 0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 26
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "03_fragment 1",
+      "frame": {
+        "x": 48,
+        "y": 0,
+        "w": 48,
+        "h": 26
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "03_fragment 2",
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 48,
+        "h": 26
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "03_fragment 3",
+      "frame": {
+        "x": 144,
+        "y": 0,
+        "w": 48,
+        "h": 26
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "03_fragment 4",
+      "frame": {
+        "x": 0,
+        "y": 26,
+        "w": 48,
+        "h": 26
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    },
+    {
+      "filename": "03_fragment 5",
+      "frame": {
+        "x": 48,
+        "y": 26,
+        "w": 48,
+        "h": 26
+      },
+      "rotated": false,
+      "trimmed": false,
+      "duration": 42
+    }
+  ],
+  "meta": {
+    "image": "03_fragment.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 192,
+      "h": 52
+    },
+    "pixelfx": {
+      "fps": 24,
+      "loop": true,
+      "frames": 6,
+      "frameSize": [
+        48,
+        26
+      ],
+      "pivot": [
+        35,
+        13
+      ],
+      "columns": 4
+    }
+  }
+}

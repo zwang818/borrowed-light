@@ -13,7 +13,7 @@ func _ready() -> void:
 	var previous := $Facing/PulseGun
 	$Facing.remove_child(previous)
 	previous.free()
-	pulse_gun = preload("res://tests/manual/b_combat/muzzle_pulse_gun.tscn").instantiate()
+	pulse_gun = preload("res://scenes/weapons/muzzle_pulse_gun.tscn").instantiate()
 	pulse_gun.name = "PulseGun"
 	pulse_gun.muzzle_owner = self
 	$Facing.add_child(pulse_gun)

@@ -1,0 +1,787 @@
+{
+  "frames": [
+    {
+      "filename": "borrowed-light-bracket-expansion 0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 1",
+      "frame": {
+        "x": 88,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 2",
+      "frame": {
+        "x": 176,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 3",
+      "frame": {
+        "x": 264,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 4",
+      "frame": {
+        "x": 352,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 5",
+      "frame": {
+        "x": 0,
+        "y": 60,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 6",
+      "frame": {
+        "x": 88,
+        "y": 60,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 7",
+      "frame": {
+        "x": 176,
+        "y": 60,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 8",
+      "frame": {
+        "x": 264,
+        "y": 60,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 9",
+      "frame": {
+        "x": 352,
+        "y": 60,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 10",
+      "frame": {
+        "x": 0,
+        "y": 120,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 11",
+      "frame": {
+        "x": 88,
+        "y": 120,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 12",
+      "frame": {
+        "x": 176,
+        "y": 120,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 13",
+      "frame": {
+        "x": 264,
+        "y": 120,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 14",
+      "frame": {
+        "x": 352,
+        "y": 120,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 15",
+      "frame": {
+        "x": 0,
+        "y": 180,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 16",
+      "frame": {
+        "x": 88,
+        "y": 180,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 17",
+      "frame": {
+        "x": 176,
+        "y": 180,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 18",
+      "frame": {
+        "x": 264,
+        "y": 180,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 19",
+      "frame": {
+        "x": 352,
+        "y": 180,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 20",
+      "frame": {
+        "x": 0,
+        "y": 240,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 21",
+      "frame": {
+        "x": 88,
+        "y": 240,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 22",
+      "frame": {
+        "x": 176,
+        "y": 240,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 23",
+      "frame": {
+        "x": 264,
+        "y": 240,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 24",
+      "frame": {
+        "x": 352,
+        "y": 240,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 25",
+      "frame": {
+        "x": 0,
+        "y": 300,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 26",
+      "frame": {
+        "x": 88,
+        "y": 300,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 27",
+      "frame": {
+        "x": 176,
+        "y": 300,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 28",
+      "frame": {
+        "x": 264,
+        "y": 300,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 29",
+      "frame": {
+        "x": 352,
+        "y": 300,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 30",
+      "frame": {
+        "x": 0,
+        "y": 360,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 31",
+      "frame": {
+        "x": 88,
+        "y": 360,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    },
+    {
+      "filename": "borrowed-light-bracket-expansion 32",
+      "frame": {
+        "x": 176,
+        "y": 360,
+        "w": 88,
+        "h": 60
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 88,
+        "h": 60
+      },
+      "sourceSize": {
+        "w": 88,
+        "h": 60
+      },
+      "duration": 17
+    }
+  ],
+  "meta": {
+    "app": "https://github.com/patch-gg/pixelfx",
+    "version": "1",
+    "image": "borrowed-light-bracket-expansion.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 440,
+      "h": 420
+    },
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "borrowed-light-bracket-expansion",
+        "from": 0,
+        "to": 32,
+        "direction": "forward"
+      }
+    ],
+    "pixelfx": {
+      "id": "scifi/borrowed-light-bracket-expansion",
+      "name": "Borrowed Light – Expanding bracket pulse",
+      "fps": 60,
+      "loop": false,
+      "frames": 33,
+      "frameSize": [
+        88,
+        60
+      ],
+      "pivot": [
+        62,
+        30
+      ],
+      "columns": 5
+    },
+    "borrowed_light": {
+      "charge": {
+        "maximum_charge_seconds": 0.8,
+        "range_at_tap": 100,
+        "range_at_full_charge": 220,
+        "range_interpolation": "linear",
+        "reference_wave_speed": 750,
+        "launch": "release_or_full_charge"
+      },
+      "playback": {
+        "sample": "normalized_distance",
+        "visible_frame_range": [
+          0,
+          31
+        ],
+        "width_quadratic": [
+          16,
+          10,
+          4
+        ]
+      }
+    }
+  }
+}

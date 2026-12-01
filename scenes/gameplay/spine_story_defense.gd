@@ -10,6 +10,9 @@ func _ready() -> void:
 	cycle_speed = 4.0 / 3.0
 	actor_hit.connect(_hit)
 
+func uses_bright_art() -> bool:
+	return true
+
 func _hit(_device: String) -> void:
 	if actor.is_dead or not actor.controls_enabled: return
 	actor.apply_damage(ceili(actor.max_health*damage_ratio))
@@ -24,16 +27,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		blockade_time = 0
 		pulse_warning = false
+	visuals.update_blockade(flow.anchor("DefenseElectrode03"), 35.0 + blockade_time * 28.0 if pulse_warning else 0.0)
 
 func reset_motion() -> void:
 	super.reset_motion()
 	blockade_time = 0
 	pulse_warning = false
-
-func _draw() -> void:
-	super._draw()
-	if pulse_warning:
-		draw_arc(flow.anchor("DefenseElectrode03"), 35+blockade_time*28, 0, TAU, 64, Color("e6ac67"), 3)
 
 func capture_journey_state() -> Dictionary:
 	var active_orbs := []
@@ -57,4 +56,6 @@ func restore_journey_state(data: Dictionary) -> void:
 			var orb := Orb.new()
 			SNAPSHOT.restore_fields(orb, [&"position", &"direction", &"travel_left"], state)
 			orbs.append(orb)
-	queue_redraw()
+	visuals.clear()
+	visuals.sync()
+	visuals.update_blockade(flow.anchor("DefenseElectrode03"), 35.0 + blockade_time * 28.0 if pulse_warning else 0.0)

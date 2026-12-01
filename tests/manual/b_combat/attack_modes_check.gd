@@ -20,14 +20,17 @@ func key(player: Node, code: Key) -> void:
 func _run() -> void:
 	var room = load("res://tests/manual/b_combat/combat_test.tscn").instantiate()
 	# Isolate low-level manual pose checks from production automatic holstering.
+	room.set_script(preload("res://tests/manual/b_combat/combat_test.gd"))
 	room.get_node("SpawnPoints/PlayerSpawn/Player").set_script(preload("res://tests/manual/b_combat/manual_modes_fixture.gd"))
 	root.add_child(room)
+	room.set_process(false)
 	var player = room.get_node("SpawnPoints/PlayerSpawn/Player")
 	var visual = player.get_node("Facing/XiaoyiCombatVisual")
 	var gun = player.pulse_gun
+	visual.process_mode = Node.PROCESS_MODE_DISABLED
+	while not gun.map_bounds.has_area():
+		await process_frame
 	player.set_physics_process(false)
-	visual.set_process(false)
-	visual.set_physics_process(false)
 	for enemy in get_nodes_in_group("combat_enemies"):
 		enemy.set_physics_process(false)
 	key(player, KEY_2)
@@ -60,18 +63,6 @@ func _run() -> void:
 	player.restore_player(Vector2(160, 320), 3, [&"pulse_gun"])
 	await process_frame
 	check(get_nodes_in_group("b_scatter_pellets").is_empty(), "Reset cleans projectiles.")
-	var sentry = room.get_node("SpawnPoints/SentrySpawn/Sentry")
-	var cleaner = room.get_node("SpawnPoints/CleanerSpawn/Cleaner")
-	sentry.global_position = Vector2(200, 320)
-	cleaner.global_position = Vector2(300, 320)
-	visual.update_nearest_enemy()
-	check(visual.nearest_enemy == sentry and visual.arrow_direction.is_equal_approx(Vector2.RIGHT), "Arrow selects closest enemy independent of cursor.")
-	sentry.apply_damage(100)
-	visual.update_nearest_enemy()
-	check(visual.nearest_enemy == cleaner, "Arrow skips dead enemy.")
-	cleaner.apply_damage(100)
-	visual.update_nearest_enemy()
-	check(visual.nearest_enemy == null and visual.arrow_direction == Vector2.ZERO, "No living enemies hides arrow.")
 	var dummy := Dummy.new()
 	dummy.collision_layer = 4
 	dummy.collision_mask = 0

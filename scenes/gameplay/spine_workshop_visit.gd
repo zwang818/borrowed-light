@@ -71,6 +71,7 @@ func _ready() -> void:
 	player.facing = player.get_node("Facing")
 	player.pulse_gun = player.get_node("Facing/PulseGun")
 	player.pulse_gun.muzzle_owner = player
+	player.equip_revised_weapons(self)
 	player.pressure_limited = true
 	player.scatter_unlocked = flow_state.assembled
 	player.pressure = flow_state.ammo
