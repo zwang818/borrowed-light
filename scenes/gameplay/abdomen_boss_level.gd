@@ -1,5 +1,6 @@
 extends "res://scenes/gameplay/abdomen_level.gd"
 
+const BOSS_INTRO := preload("res://scenes/gameplay/parallel_cleaner_intro.gd")
 const BOSS_ACTOR := preload("res://scenes/enemies/parallel_cleaner/boss.gd")
 const AUDIO_PREFERENCES := preload("res://scenes/ui/user_settings.gd")
 const BOSS_HEALTH_HUD := preload("res://scenes/gameplay/abdomen_boss_health_hud.gd")
@@ -53,6 +54,8 @@ var music_fade: Tween
 var boss_music_fade: Tween
 var boss_music_active := false
 var footsteps: FOOTSTEPS
+var boss_intro: BOSS_INTRO
+var boss_intro_seen := false
 var boss: BOSS_ACTOR
 var boss_health_hud: BOSS_HEALTH_HUD
 var boss_beat := false
@@ -322,6 +325,30 @@ func _begin_fusion() -> void:
 		recovery_lines.append(cable)
 		cleaner.hide()
 	_show_notification("清扫单元全部离线 · 机体列为高危 · 启动并联处置", 2.45)
+
+	if not boss_intro_seen and pending_interaction.is_empty():
+		boss_intro_seen = true
+		boss_intro = BOSS_INTRO.new()
+		boss_intro.finished.connect(_close_boss_intro)
+		add_child(boss_intro)
+		get_tree().paused = true
+
+
+func _toggle_pause() -> void:
+	if is_instance_valid(boss_intro):
+		_close_boss_intro()
+		return
+	super._toggle_pause()
+
+
+func _close_boss_intro() -> void:
+	if not is_instance_valid(boss_intro):
+		return
+	boss_intro.hide()
+	boss_intro.queue_free()
+	boss_intro = null
+	get_tree().paused = false
+
 
 func _resume_fusion() -> void:
 	var resume_at := JOURNEY_SAVE.SNAPSHOT.vector(boss_resume.get("position"), FUSION_POINT)
@@ -700,6 +727,7 @@ func _clear_wrecks() -> void:
 	wreck_starts.clear()
 
 func _retry_level() -> void:
+	_close_boss_intro()
 	_remove_boss_health()
 	_dismiss_victory_title()
 	_remove_unplug_point()
