@@ -108,10 +108,33 @@ func run_checks() -> void:
 	player.invulnerability_remaining = 0
 	player.apply_damage(player.max_health)
 	check(paused and menus.page == menus.Page.DEATH, "Death opens menu and freezes world")
-	await create_timer(0.1, true).timeout
-	check(player.is_dead, "Death waits for a player choice")
+	check(menus.recovery_phase == menus.RecoveryPhase.FALLING, "Death begins the power-down animation")
+	var death_position: Vector2 = enemy.global_position
+	var death_visual := player.get_node("Facing/XiaoyiCombatVisual") as Node2D
+	check(not death_visual.visible and menus._shutdown_sound.playing,
+		"The shutdown pose and sound start while the room is paused")
 	button(menus, "重试").pressed.emit()
+	await create_timer(0.1, true).timeout
+	check(player.is_dead and enemy.global_position == death_position,
+		"Early retry input cannot skip the death animation and combat stays frozen")
+	while menus.recovery_phase == menus.RecoveryPhase.FALLING:
+		await process_frame
+	check(menus._shutdown_pose.pose_time >= 0.90 and menus._overlay.modulate.a == 1.0,
+		"The robot slumps and darkens before the death menu is ready")
+	button(menus, "重试").pressed.emit()
+	button(menus, "重试").pressed.emit()
+	check(paused and player.is_dead and menus.recovery_phase == menus.RecoveryPhase.RESTORING,
+		"Retry covers the failed room before resetting it and ignores repeated clicks")
+	while menus.recovery_phase == menus.RecoveryPhase.RESTORING:
+		await process_frame
+	check(paused and not player.is_dead and not player.controls_enabled,
+		"The restored player waits beneath the waking transition")
+	while menus.recovery_phase != menus.RecoveryPhase.IDLE:
+		await process_frame
 	check(not paused and not player.is_dead and player.health == player.max_health, "Retry restores living player")
+	check(player.controls_enabled and death_visual.visible and menus._shutdown_pose == null
+		and not menus._recovery_shade.visible and not has_group(&"achievement_toast_cover"),
+		"Waking restores the pose, removes the cover and returns control")
 	check(player.pulse_gun_equipped, "REV-14: retry preserves learned pulse ability")
 	check(enemy.global_position == level.enemy_baselines[enemy.entity_id].position, "Retry restores enemy baseline position")
 	await process_frame

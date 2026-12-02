@@ -300,7 +300,10 @@ func defeat_player_after_resume(level: LEVEL) -> Dictionary:
 
 func retry_boss_death(level: LEVEL) -> void:
 	assert(paused and level.player.is_dead and level.retry_at_boss_gate)
-	level.game_menus.retry_requested.emit()
+	var menus = level.game_menus
+	assert(await until(func(): return menus.recovery_phase == menus.RecoveryPhase.WAITING))
+	menus._request_retry()
+	assert(await until(func(): return menus.recovery_phase == menus.RecoveryPhase.IDLE))
 	assert(not paused and not is_instance_valid(level.boss))
 	assert(level.player.global_position.is_equal_approx(level.boss_retry_point.global_position))
 	assert(level.player.health == level.player.max_health and level.player.pulse_gun_equipped)
@@ -423,7 +426,7 @@ func finish_room(level: LEVEL) -> Dictionary:
 	assert(SAVE.read_save(PATH).first_level_cleared)
 	var transition: Node
 	for child in root.get_children():
-		if "NEXT_SCENE" in child and child.NEXT_SCENE == "res://scenes/gameplay/spine_level.tscn":
+		if "destination_path" in child and child.destination_path == SAVE.SPINE:
 			transition = child
 			break
 	assert(is_instance_valid(transition))

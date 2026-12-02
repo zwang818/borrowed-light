@@ -62,9 +62,13 @@ func _open_space(player: CharacterBody2D, point: Vector2) -> bool:
 	return root.world_2d.direct_space_state.intersect_shape(query, 1).is_empty()
 
 func _retry_from_menu(menus: Node) -> void:
+	while menus.recovery_phase == menus.RecoveryPhase.FALLING:
+		await process_frame
 	for button in menus._content.get_children():
 		if button is Button and button.text == "重试":
 			button.pressed.emit()
+			while menus.recovery_phase != menus.RecoveryPhase.IDLE:
+				await process_frame
 			return
 	check(false, "Death menu offers retry")
 
@@ -130,7 +134,7 @@ func _run() -> void:
 	abdomen.player.invulnerability_remaining = 0.0
 	abdomen.player.apply_damage(999)
 	check(paused and abdomen.game_menus.death_at_checkpoint, "Death menu names the saved checkpoint")
-	_retry_from_menu(abdomen.game_menus)
+	await _retry_from_menu(abdomen.game_menus)
 	check(not paused and abdomen.player.global_position == foot and abdomen.player.health == abdomen.player.max_health,
 		"Death retry chooses the touched first beacon")
 	check(abdomen._remaining_cleaners() == 4, "Retry still restores the combat baseline")
@@ -159,6 +163,10 @@ func _run() -> void:
 		and abdomen.checkpoint_beacons.values().all(func(item): return item.activated),
 		"Continue uses the Boss checkpoint and relights both housings")
 	abdomen.player.global_position = foot
+	await _frames(3)
+	# Crossing into the room can start its existing introductory card first.
+	while abdomen.pending_interaction == abdomen.CLEANER_INTRO_ID:
+		await process_frame
 	await _frames(3)
 	check(abdomen.last_checkpoint_id == SAVE.ABDOMEN_CHECKPOINT,
 		"Returning to the earlier activated beacon makes it the latest checkpoint")
@@ -230,7 +238,7 @@ func _run() -> void:
 		"Continue resumes at the patrol approach checkpoint with saved health")
 	spine.hero().invulnerability_remaining = 0.0
 	spine.hero().apply_damage(999)
-	_retry_from_menu(spine.menus)
+	await _retry_from_menu(spine.menus)
 	check(not paused and spine.hero().global_position == patrol_foot and spine.hero().health == spine.hero().max_health,
 		"Death retry uses the patrol approach checkpoint with full health")
 
@@ -263,7 +271,7 @@ func _run() -> void:
 		and spine.hero().health == 2, "Continue picks the blueprint approach and restores all three lamps")
 	spine.hero().invulnerability_remaining = 0.0
 	spine.hero().apply_damage(999)
-	_retry_from_menu(spine.menus)
+	await _retry_from_menu(spine.menus)
 	check(not paused and spine.hero().global_position == blueprint_foot and spine.hero().health == spine.hero().max_health,
 		"Death retry chooses the most recently touched checkpoint")
 	spine.hero().global_position = foot

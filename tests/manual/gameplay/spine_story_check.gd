@@ -175,8 +175,12 @@ func check_patrol_reminder() -> void:
 	level.patrol_reminder_pending = false
 	level._apply_live_snapshot(defeated)
 	check(level.patrol_reminder_pending, "The pending reminder survives a snapshot restore")
+	while level.menus.recovery_phase == level.menus.RecoveryPhase.FALLING:
+		await process_frame
 	await process_frame
 	await press("ui_accept")
+	while level.menus.recovery_phase in [level.menus.RecoveryPhase.RESTORING, level.menus.RecoveryPhase.WAKING]:
+		await process_frame
 	check(not paused and not player.is_dead and not level.guard_alerted
 		and player.global_position.is_equal_approx(level._retry_spawn()), "Retry respawns at the checkpoint and clears the alert")
 	if paused: level._retry()
@@ -196,7 +200,12 @@ func check_patrol_reminder() -> void:
 	player.invulnerability_remaining = 0.0
 	player.apply_damage(player.health)
 	check(player.is_dead and not level.patrol_reminder_pending, "Other fatal damage does not schedule another patrol reminder")
-	level.menus.retry_requested.emit()
+	while level.menus.recovery_phase == level.menus.RecoveryPhase.FALLING:
+		await process_frame
+	await press("ui_accept")
+	while level.menus.recovery_phase in [level.menus.RecoveryPhase.RESTORING, level.menus.RecoveryPhase.WAKING]:
+		await process_frame
+	check(not paused and not player.is_dead, "A second death completes the retry transition again")
 func check_patrol_intro() -> void:
 	var player: CharacterBody2D = level.hero()
 	var previous := player.global_position

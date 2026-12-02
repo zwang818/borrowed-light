@@ -77,6 +77,7 @@ func _ready() -> void:
 
 func _setup_interface() -> void:
 	menus = MENUS.new()
+	menus.recovery_player = player
 	menus.bind_achievement_journey(save_path, save_data)
 	add_child(menus)
 	menus.retry_requested.connect(_retry)
