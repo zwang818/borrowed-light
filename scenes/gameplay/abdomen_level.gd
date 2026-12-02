@@ -249,6 +249,7 @@ func _ready() -> void:
 	_setup_hud()
 	game_menus = GAME_MENUS_SCRIPT.new()
 	game_menus.name = "GameMenus"
+	game_menus.recovery_player = player
 	add_child(game_menus)
 	game_menus.retry_requested.connect(_retry_level)
 	game_menus.restart_level_requested.connect(_restart_level)

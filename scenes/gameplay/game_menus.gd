@@ -6,8 +6,15 @@ signal restart_level_requested
 signal title_requested
 
 enum Page { CLOSED, PAUSE, ACHIEVEMENTS, DEATH }
+enum RecoveryPhase { IDLE, FALLING, WAITING, RESTORING, WAKING }
 const TOAST_SCRIPT := preload("res://scenes/gameplay/achievement_toasts.gd")
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
+const SHUTDOWN_VISUAL := preload("res://scenes/player/xiaoyi_shutdown_visual.gd")
+const SHUTDOWN_AUDIO := preload("res://assets/audio/mechanicals/xiaoyi_shutdown.wav")
+const FALL_SECONDS := 1.32
+const STOPPED_HOLD_SECONDS := 0.28
+const DEATH_MENU_FADE_SECONDS := 0.27
+const WAKE_SECONDS := 0.57
 static var _toasts: CanvasLayer
 static var _journey_achievements: Dictionary = {}
 
@@ -39,6 +46,14 @@ var achievement_progress: Dictionary = {}
 var page: Page = Page.CLOSED
 var death_at_checkpoint := false
 var death_retry_hint := ""
+var recovery_player: CharacterBody2D
+var recovery_phase := RecoveryPhase.IDLE
+var _recovery_revision := 0
+var _recovery_tween: Tween
+var _recovery_shade: ColorRect
+var _death_visual: Node2D
+var _shutdown_pose: SHUTDOWN_VISUAL
+var _shutdown_sound: AudioStreamPlayer
 var _content: VBoxContainer
 var _overlay: Control
 var _panel: PanelContainer
@@ -126,6 +141,22 @@ func _ready() -> void:
 	_content.add_theme_constant_override("separation", 14)
 	_panel.add_child(_content)
 	_overlay.hide()
+	_recovery_shade = ColorRect.new()
+	_recovery_shade.color = Color(0.008, 0.016, 0.024, 0.0)
+	_recovery_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_recovery_shade)
+	_recovery_shade.hide()
+	_shutdown_sound = AudioStreamPlayer.new()
+	_shutdown_sound.stream = SHUTDOWN_AUDIO
+	_shutdown_sound.volume_db = -5.0
+	if AudioServer.get_bus_index("SFX") >= 0:
+		_shutdown_sound.bus = &"SFX"
+	add_child(_shutdown_sound)
+
+
+func _input(_event: InputEvent) -> void:
+	if recovery_phase in [RecoveryPhase.FALLING, RecoveryPhase.RESTORING, RecoveryPhase.WAKING]:
+		get_viewport().set_input_as_handled()
 
 
 func toggle_pause() -> void:
@@ -141,15 +172,136 @@ func toggle_pause() -> void:
 
 
 func show_death(at_checkpoint: bool = false, retry_hint: String = "") -> void:
+	if recovery_phase != RecoveryPhase.IDLE:
+		return
 	death_at_checkpoint = at_checkpoint
 	death_retry_hint = retry_hint
 	_show_page(Page.DEATH)
+	if is_instance_valid(recovery_player) and recovery_player.is_dead:
+		_present_signal_loss()
 
 
 func close_and_resume() -> void:
 	page = Page.CLOSED
 	_overlay.hide()
+	# Room reset callbacks close their menus while the recovery owns the pause.
+	if recovery_phase in [RecoveryPhase.RESTORING, RecoveryPhase.WAKING]:
+		return
+	_cancel_recovery()
 	get_tree().paused = false
+
+
+func _present_signal_loss() -> void:
+	recovery_phase = RecoveryPhase.FALLING
+	_recovery_revision += 1
+	var revision := _recovery_revision
+	add_to_group(&"achievement_toast_cover")
+	_set_death_buttons_enabled(false)
+	_overlay.modulate.a = 0.0
+	_death_visual = recovery_player.get_node_or_null("Facing/XiaoyiCombatVisual")
+	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	if is_instance_valid(_death_visual):
+		_shutdown_pose = SHUTDOWN_VISUAL.new()
+		_shutdown_pose.has_laser = recovery_player.pulse_gun_equipped
+		_shutdown_pose.has_scatter = recovery_player.scatter_unlocked
+		var art_scale: float = _death_visual.display_height / 207.0
+		_shutdown_pose.scale = Vector2.ONE * art_scale
+		_shutdown_pose.position = -SHUTDOWN_VISUAL.STANDING_FOOT * art_scale
+		_shutdown_pose.z_index = _death_visual.z_index + 1
+		recovery_player.add_child(_shutdown_pose)
+		_death_visual.hide()
+		_recovery_tween.tween_method(_shutdown_pose.pose_at, 0.0, SHUTDOWN_VISUAL.STOPPED_TIME, FALL_SECONDS)
+	else:
+		_recovery_tween.tween_interval(FALL_SECONDS)
+	_shutdown_sound.play()
+	_recovery_tween.tween_interval(STOPPED_HOLD_SECONDS)
+	_recovery_tween.tween_property(_overlay, "modulate:a", 1.0, DEATH_MENU_FADE_SECONDS)
+	var death_seconds := FALL_SECONDS + STOPPED_HOLD_SECONDS + DEATH_MENU_FADE_SECONDS
+	await get_tree().create_timer(death_seconds, true).timeout
+	if revision != _recovery_revision:
+		return
+	_overlay.modulate.a = 1.0
+	recovery_phase = RecoveryPhase.WAITING
+	_set_death_buttons_enabled(true)
+
+
+func _request_retry() -> void:
+	if recovery_phase == RecoveryPhase.IDLE:
+		retry_requested.emit()
+		return
+	if recovery_phase != RecoveryPhase.WAITING:
+		return
+	recovery_phase = RecoveryPhase.RESTORING
+	_set_death_buttons_enabled(false)
+	var revision := _recovery_revision
+	_recovery_shade.show()
+	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_recovery_tween.tween_property(_recovery_shade, "color:a", 1.0, 0.22)
+	await get_tree().create_timer(0.22, true).timeout
+	if revision != _recovery_revision:
+		return
+	_recovery_shade.color.a = 1.0
+	_overlay.hide()
+	# Existing callbacks restore the room, its checkpoint and camera synchronously.
+	retry_requested.emit()
+	get_tree().paused = true
+	recovery_player.controls_enabled = false
+	recovery_player.reset_physics_interpolation()
+	var camera := get_viewport().get_camera_2d()
+	if camera != null:
+		camera.reset_smoothing()
+		camera.reset_physics_interpolation()
+		camera.force_update_scroll()
+	if is_instance_valid(_death_visual):
+		_death_visual.call("update_animation", 0.0, Vector2.ZERO, true)
+		_death_visual.hide()
+	# Show the restored camera for a rendered frame beneath the opaque cover.
+	await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	if revision != _recovery_revision:
+		return
+	recovery_phase = RecoveryPhase.WAKING
+	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_recovery_tween.set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_recovery_tween.tween_property(_recovery_shade, "color:a", 0.0, 0.47)
+	if is_instance_valid(_shutdown_pose):
+		_shutdown_pose.waking = true
+		_recovery_tween.tween_method(_shutdown_pose.pose_at, SHUTDOWN_VISUAL.STOPPED_TIME, 0.0, WAKE_SECONDS)
+	await get_tree().create_timer(WAKE_SECONDS, true).timeout
+	if revision != _recovery_revision:
+		return
+	_cancel_recovery()
+	recovery_player.controls_enabled = true
+	page = Page.CLOSED
+	get_tree().paused = false
+
+
+func _set_death_buttons_enabled(enabled: bool) -> void:
+	var buttons := _content.find_children("*", "Button", false, false)
+	for button in buttons:
+		button.disabled = not enabled
+	if enabled and not buttons.is_empty():
+		buttons[0].grab_focus()
+
+
+func _cancel_recovery() -> void:
+	_recovery_revision += 1
+	if _recovery_tween != null:
+		_recovery_tween.kill()
+	_shutdown_sound.stop()
+	if is_instance_valid(_shutdown_pose):
+		_shutdown_pose.hide()
+		_shutdown_pose.queue_free()
+	_shutdown_pose = null
+	if is_instance_valid(_death_visual):
+		_death_visual.show()
+	_death_visual = null
+	_overlay.modulate.a = 1.0
+	_recovery_shade.color.a = 0.0
+	_recovery_shade.hide()
+	remove_from_group(&"achievement_toast_cover")
+	recovery_phase = RecoveryPhase.IDLE
 
 
 func unlock_achievement(id: String, announce: bool = true) -> bool:
@@ -187,7 +339,7 @@ func _show_page(next_page: Page) -> void:
 			_label("信号中断", 34, Color(0.96, 0.9, 0.73))
 			var default_hint := "重试将回到存档点" if death_at_checkpoint else "重试将回到本房间入口"
 			_label(death_retry_hint if not death_retry_hint.is_empty() else default_hint, 16, Color(0.65, 0.75, 0.77))
-			_button("重试", func(): retry_requested.emit())
+			_button("重试", _request_retry)
 			_button("返回首页", func(): title_requested.emit())
 	var first_button := _content.find_children("*", "Button", false, false)
 	if not first_button.is_empty():
