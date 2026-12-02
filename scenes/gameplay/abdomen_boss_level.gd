@@ -1,12 +1,15 @@
 extends "res://scenes/gameplay/abdomen_level.gd"
 
 const BOSS_ACTOR := preload("res://scenes/enemies/parallel_cleaner/boss.gd")
+const BATTLE_AUDIO := preload("res://scenes/enemies/parallel_cleaner/battle_audio.gd")
 const AUDIO_PREFERENCES := preload("res://scenes/ui/user_settings.gd")
 const BOSS_HEALTH_HUD := preload("res://scenes/gameplay/abdomen_boss_health_hud.gd")
 const DISCONNECT := preload("res://scenes/enemies/parallel_cleaner/disconnect.gd")
 const VICTORY_TITLE := preload("res://scenes/gameplay/abdomen_victory_title.gd")
 const APPROACH_ROUTE := preload("res://scenes/enemies/cleaner/cleaner_pathfinder.gd")
 const UNPLUG_POINT := &"boss_unplug"
+const UNPLUG_REACH := 112.0
+const UNPLUG_STEP_LIMIT := 68.0
 const UNPLUG_STANDS := [
 	Vector2(-65, 4), Vector2(65, -20), Vector2(-63, -15), Vector2(63, -32),
 	Vector2(-60, 24), Vector2(61, -12), Vector2(-42, 32), Vector2(52, 11),
@@ -19,6 +22,7 @@ const FOOTSTEPS := preload("res://scenes/gameplay/abdomen_footsteps.gd")
 const MUSIC_VOLUME_DB := -7.0
 const DIALOGUE_MUSIC_VOLUME_DB := -15.0
 const BOSS_MUSIC_VOLUME_DB := -8.5
+const BOSS_DUCK_RELEASE := 0.265
 const SILENT_MUSIC_VOLUME_DB := -80.0
 const BOSS_STATE_KEY := "parallel_cleaner"
 const FUSION_POINT := Vector2(774, 476)
@@ -41,16 +45,19 @@ const FATAL_HIT_FEEDBACK_TIME := 0.23
 var disconnect_fx: DISCONNECT
 var victory_title: VICTORY_TITLE
 var unplug_point: POINT_SCRIPT
+var unplug_stands := PackedVector2Array()
 var execution_camera: Tween
 var execution_zoom := Vector2.ZERO
 var execution_offset := Vector2.ZERO
 var executing_unplug := false
 var prior_rig_processing := true
 var prior_rig_depth := 0
+var prior_execution_scale := Vector2.ONE
 var freed_arm: Node2D
 var freed_arm_visible := true
 var music_fade: Tween
 var boss_music_fade: Tween
+var boss_music_duck: Tween
 var boss_music_active := false
 var footsteps: FOOTSTEPS
 var boss: BOSS_ACTOR
@@ -123,10 +130,27 @@ func _set_boss_music(active: bool, fade_seconds := 0.22) -> void:
 		boss_music.volume_db = BOSS_MUSIC_VOLUME_DB
 		boss_music.play()
 	elif boss_music.playing:
+		_clear_boss_music_duck()
 		boss_music_fade = boss_music.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		boss_music_fade.tween_property(boss_music, "volume_db", SILENT_MUSIC_VOLUME_DB, 0.65)
 		boss_music_fade.tween_callback(boss_music.stop)
 	_update_music_mix(fade_seconds)
+
+
+func _duck_boss_music(depth_db: float) -> void:
+	if not boss_music_active or not boss_music.playing:
+		return
+	if is_instance_valid(boss_music_duck):
+		boss_music_duck.kill()
+	boss_music.volume_db = minf(boss_music.volume_db, BOSS_MUSIC_VOLUME_DB - depth_db)
+	boss_music_duck = boss_music.create_tween().set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
+	boss_music_duck.tween_property(boss_music, "volume_db", BOSS_MUSIC_VOLUME_DB, BOSS_DUCK_RELEASE)
+
+
+func _clear_boss_music_duck() -> void:
+	if is_instance_valid(boss_music_duck):
+		boss_music_duck.kill()
+		boss_music_duck = null
 
 
 func _show_level_complete() -> void:
@@ -289,6 +313,15 @@ func _begin_fusion() -> void:
 	boss.machine_bounds = Rect2(machine.to_global(Vector2.ZERO), machine.to_global(machine.size) - machine.to_global(Vector2.ZERO))
 	boss.position = to_local(FUSION_POINT)
 	add_child(boss)
+	if _uses_encounter_audio():
+		var battle_audio := BATTLE_AUDIO.new()
+		battle_audio.name = "BattleAudio"
+		boss.add_child(battle_audio)
+		boss.action_sound.connect(battle_audio.play_cue)
+		boss.reel_motion_changed.connect(battle_audio.set_reeling)
+		boss.action_audio_reset.connect(battle_audio.clear)
+		boss.clearance.event_reached.connect(battle_audio.on_clearance_event)
+		battle_audio.music_duck_requested.connect(_duck_boss_music)
 	_set_boss_music(true)
 	boss.combat_started.connect(_show_boss_health)
 	boss.disabled_for_execution.connect(_on_boss_disabled)
@@ -376,6 +409,7 @@ func _on_boss_disabled() -> void:
 
 
 func _silence_encounter() -> void:
+	_clear_boss_music_duck()
 	if is_instance_valid(boss_music_fade):
 		boss_music_fade.kill()
 	boss_music.stop()
@@ -390,7 +424,7 @@ func _offer_unplug() -> void:
 	query.shape = feet.shape
 	query.collision_mask = player.collision_mask
 	var space := get_world_2d().direct_space_state
-	var candidates := PackedVector2Array()
+	unplug_stands.clear()
 	var center := boss.global_position
 	for offset: Vector2 in UNPLUG_STANDS:
 		var at := center + offset
@@ -401,36 +435,36 @@ func _offer_unplug() -> void:
 			continue
 		if not boss._line_clear(center, at):
 			continue
-		candidates.append(at)
-	if candidates.is_empty():
+		unplug_stands.append(at)
+	if unplug_stands.is_empty():
 		return
 
-	# Prefer a route from the player's side of the room. If a live enemy
-	# momentarily blocks the route, the marker still identifies the open floor.
-	var stand := candidates[0]
-	var best_access := INF
-	for at in candidates:
-		# Side approaches keep Xiaoyi beside the shell. Front and rear are fallbacks.
-		var reaches_from_side := absf(at.x - center.x) >= 57.0
-		var access := player.global_position.distance_to(at) + (0.0 if reaches_from_side else 120.0)
-		if access < best_access and APPROACH_ROUTE.can_travel(player, player.global_position, at):
-			stand = at
-			best_access = access
-	if is_inf(best_access):
-		for at in candidates:
-			if not APPROACH_ROUTE.find_route(player, at, 0.0).is_empty():
-				stand = at
-				break
-
-	disconnect_fx.set_stand(stand)
 	unplug_point = POINT_SCRIPT.new()
 	unplug_point.name = "BossUnplug"
 	unplug_point.interaction_id = UNPLUG_POINT
-	unplug_point.cue = POINT_SCRIPT.Cue.SEAM
 	interactables_parent.add_child(unplug_point)
-	unplug_point.global_position = stand
 	unplug_point.hide()
 	interactables.append(unplug_point)
+	var stand := _unplug_stand_for(player.global_position)
+	_position_unplug(stand if stand.is_finite() else unplug_stands[0])
+
+
+func _unplug_stand_for(origin: Vector2) -> Vector2:
+	if origin.distance_squared_to(boss.global_position) > UNPLUG_REACH * UNPLUG_REACH:
+		return Vector2.INF
+	var closest := Vector2.INF
+	var best_distance := UNPLUG_STEP_LIMIT * UNPLUG_STEP_LIMIT
+	for at in unplug_stands:
+		var distance := origin.distance_squared_to(at)
+		if distance < best_distance and APPROACH_ROUTE.can_travel(player, origin, at):
+			closest = at
+			best_distance = distance
+	return closest
+
+
+func _position_unplug(stand: Vector2) -> void:
+	unplug_point.global_position = stand
+	disconnect_fx.set_stand(stand)
 
 
 func _is_unplug_floor(at: Vector2) -> bool:
@@ -442,9 +476,18 @@ func _is_unplug_floor(at: Vector2) -> bool:
 
 func _update_interaction() -> void:
 	super._update_interaction()
-	if is_instance_valid(unplug_point) and nearest_interactable == unplug_point:
-		if not APPROACH_ROUTE.can_travel(player, player.global_position, unplug_point.global_position):
-			nearest_interactable = null
+	if not is_instance_valid(unplug_point):
+		return
+	if nearest_interactable == unplug_point:
+		nearest_interactable = null
+	if player == null or not player.controls_enabled or player.is_dead \
+			or player.has_protocol or get_tree().paused or not pending_interaction.is_empty():
+		return
+	var stand := _unplug_stand_for(player.global_position)
+	if stand.is_finite():
+		if unplug_point.global_position != stand:
+			_position_unplug(stand)
+		nearest_interactable = unplug_point
 
 
 func _point_prompt(id: StringName) -> String:
@@ -461,13 +504,13 @@ func _request_story(id: StringName) -> void:
 		return
 	if not is_instance_valid(unplug_point) or not disconnect_fx.ready_to_unplug:
 		return
-	if not unplug_point.can_interact_from(player.global_position, C.interaction_range):
-		return
-	if not APPROACH_ROUTE.can_travel(player, player.global_position, unplug_point.global_position):
+	var stand := _unplug_stand_for(player.global_position)
+	if not stand.is_finite():
 		return
 
-	var step_in := player.global_position - unplug_point.global_position
-	player.global_position = unplug_point.global_position
+	_position_unplug(stand)
+	var step_in := player.global_position - stand
+	player.global_position = stand
 	_remove_unplug_point()
 	executing_unplug = true
 	player.controls_enabled = false
@@ -489,6 +532,7 @@ func _face_socket() -> void:
 	robot_visual.global_position = player.global_position
 	prior_rig_processing = robot_visual.is_physics_processing()
 	prior_rig_depth = robot_visual.z_index
+	prior_execution_scale = robot_visual.scale
 	if player.global_position.y >= boss.global_position.y - 8.0:
 		robot_visual.z_index += 2
 	robot_visual.set_physics_process(false)
@@ -521,6 +565,7 @@ func _end_unplug(snap := false) -> void:
 	player.controls_enabled = not player.is_dead
 	robot_visual.set_physics_process(prior_rig_processing)
 	robot_visual.z_index = prior_rig_depth
+	robot_visual.scale = prior_execution_scale
 	robot_visual.previous_position = player.global_position
 	freed_arm.visible = freed_arm_visible
 	freed_arm = null
@@ -535,6 +580,7 @@ func _end_unplug(snap := false) -> void:
 
 
 func _remove_unplug_point() -> void:
+	unplug_stands.clear()
 	if not is_instance_valid(unplug_point):
 		return
 	interactables.erase(unplug_point)
@@ -633,6 +679,7 @@ func _process(delta: float) -> void:
 	robot_visual.visible = not boss.grab_visual.override_player()
 	if executing_unplug:
 		robot_visual.global_position += disconnect_fx.body_shift
+		robot_visual.scale = prior_execution_scale * Vector2(1.0, disconnect_fx.body_compression)
 	if wrecks.is_empty():
 		return
 	var closing := clampf((1.38 - boss.left) / 0.91, 0.0, 1.0) if boss.phase == BOSS_ACTOR.Phase.ASSEMBLE else 1.0

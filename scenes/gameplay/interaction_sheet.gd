@@ -181,7 +181,7 @@ func present(request_token: int, payload: Dictionary) -> void:
 		body.add_theme_font_override("normal_font", console_font)
 		body.add_theme_color_override("default_color", Color("a5e8ae"))
 		body.custom_minimum_size.y = 84
-		_build_console_input(content, console_font)
+		_build_console_input(content, console_font, payload.get("code_hint", ""))
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	content.add_child(actions)
@@ -224,7 +224,7 @@ func present(request_token: int, payload: Dictionary) -> void:
 	if is_instance_valid(_code_input):
 		_code_input.grab_focus()
 
-func _build_console_input(content: VBoxContainer, console_font: Font) -> void:
+func _build_console_input(content: VBoxContainer, console_font: Font, code_hint: String) -> void:
 	var command := HBoxContainer.new()
 	content.add_child(command)
 	var prompt := _label("ACCESS >", 18, Color("a5e8ae"))
@@ -243,6 +243,12 @@ func _build_console_input(content: VBoxContainer, console_font: Font) -> void:
 	_code_input.text_changed.connect(_filter_code.bind(_code_input))
 	_code_input.text_submitted.connect(func(_text: String): _advance_or_finish())
 	command.add_child(_code_input)
+	if not code_hint.is_empty():
+		var hint := _label(code_hint, 17, Color("d2e1b9"))
+		hint.name = "TerminalCodeHint"
+		hint.add_theme_font_override("font", console_font)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(hint)
 	_code_status = _label("ENTER: SUBMIT   ESC: DISCONNECT", 17, Color("a5e8ae"))
 	_code_status.add_theme_font_override("font", console_font)
 	content.add_child(_code_status)

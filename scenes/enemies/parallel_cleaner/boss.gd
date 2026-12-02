@@ -6,6 +6,9 @@ signal disabled_for_execution
 signal defeated
 signal slammed(at: Vector2)
 signal throw_landed(direction: Vector2)
+signal action_sound(cue: StringName)
+signal reel_motion_changed(moving: bool)
+signal action_audio_reset
 
 class ArmorHitbox extends Area2D:
 	func get_damage_receiver() -> Node:
@@ -144,6 +147,7 @@ var web_active := false
 var web_close_peek := false
 var bound := false
 var reel_socket := Vector2.ZERO
+var reel_moving := false
 var reel_slack_left := 0.0
 var drawn_pull := 0.0
 var reel_grab_warning := false
@@ -554,6 +558,8 @@ func _physics_process(delta: float) -> void:
 				_sweep(delta)
 			elif phase == Phase.CLEARANCE:
 				_advance_clearance(delta)
+			elif phase == Phase.PINCH:
+				_pinch(delta)
 		elif phase not in [Phase.ASSEMBLE, Phase.STALK, Phase.RECOVER, Phase.OFFLINE]:
 			_recover(false, 0.5)
 	else:
@@ -1186,9 +1192,12 @@ func _pinch(delta: float) -> void:
 		_recover(false, 0.36)
 		return
 	action_left += PINCH_TIME[action_frame]
-	if action_frame == 2:
+	if action_frame == 1:
+		action_sound.emit(&"pinch-preload")
+	elif action_frame == 2:
+		action_sound.emit(&"pinch-contact")
 		if _can_see_player() and _pinch_contains(target.global_position, locked):
-			target.apply_damage(1)
+			_apply_feedback_hit(1)
 			_impact(target.global_position)
 		elif _in_arena(target.global_position) and _line_clear(global_position, target.global_position):
 			sweep_after_dodge = 1.55
@@ -1215,6 +1224,7 @@ func _begin_sweep() -> void:
 	sweep_hitstop = 0.0
 	_begin_action(Phase.SWEEP, sweep_total)
 	_refresh_sweep_limits()
+	action_sound.emit(&"sweep-servo")
 
 func _sweep(delta: float) -> void:
 	if sweep_hitstop > 0.0:
@@ -1238,15 +1248,19 @@ func _sweep(delta: float) -> void:
 			pressure_left = PRESSURE_TIME
 		_recover(false, 0.18)
 		return
+	var prior_frame := action_frame
 	while action_frame + 1 < sweep_offsets.size() and sweep_clock + 0.00001 >= sweep_offsets[action_frame + 1]:
 		action_frame += 1
 	action_left = (sweep_offsets[action_frame + 1] if action_frame + 1 < sweep_offsets.size() else sweep_total) - sweep_clock
 	_refresh_sweep_limits()
 	if action_frame >= sweep_start_index:
+		if prior_frame < sweep_start_index:
+			action_sound.emit(&"sweep-air")
 		_present_sweep()
 	if contact:
 		sweep_struck = true
 		if _can_see_player() and _sweep_contains_point(target.global_position) and _apply_feedback_hit(SWEEP_DAMAGE):
+			action_sound.emit(&"sweep-contact")
 			_impact(target.global_position)
 			sweep_hitstop = sweep_visual.hitstop_seconds
 			target.facing.modulate = SWEEP_HIT_TINT
@@ -1332,6 +1346,8 @@ func _slam(delta: float) -> void:
 			_recover(false, 0.93)
 			return
 		_refresh_slam_warning()
+		if prior_frame == 0 and action_frame >= 1:
+			action_sound.emit(&"slam-warning")
 		if action_frame == slam_contact_frame:
 			_land_slam()
 
@@ -1344,6 +1360,7 @@ func _land_slam() -> void:
 	if combat_debug:
 		print("[Boss slam] pose=%02d fx=01 point=%s radius=%.0f hurt=%s" % [action_frame + 1, slam_point, SLAM_RADIUS, hurt])
 	slammed.emit(slam_point)
+	action_sound.emit(&"slam-impact")
 	if hurt:
 		_apply_feedback_hit(SLAM_DAMAGE)
 
@@ -1372,6 +1389,7 @@ func _fire_web(close_peek := false) -> void:
 	reel_end = "无"
 	drawn_pull = 0.0
 	_switch(Phase.WEB_SHOT, WEB_RANGE / WEB_SPEED)
+	action_sound.emit(&"web-launch")
 
 func _fly_web(delta: float) -> void:
 	var amount := minf(WEB_SPEED * delta, WEB_RANGE - flown)
@@ -1391,6 +1409,7 @@ func _fly_web(delta: float) -> void:
 		reel_grab_warning = false
 		reel_grab_elapsed = 0.0
 		_switch(Phase.REEL, REEL_DURATION)
+		action_sound.emit(&"web-bind")
 		return
 	var previous_tip := web_tip
 	flown += amount
@@ -1400,6 +1419,8 @@ func _fly_web(delta: float) -> void:
 		if not web_close_peek or (_is_peek_wall(wall) and _has_clean_peek_escape(landing)):
 			_drop_silk(landing)
 		_impact(end)
+		if not wall.is_empty():
+			action_sound.emit(&"web-bind")
 		web_result = "打空撞墙" if not wall.is_empty() else "打空到达射程"
 		web_cooldown = minf(web_cooldown, WEB_MISS_COOLDOWN)
 		_finish_web("无", WEB_MISS_RECOVERY)
@@ -1470,17 +1491,21 @@ func _reel(delta: float) -> void:
 		_decide("继续收线：丝路恢复")
 	if _progress() < 0.13:
 		return
+	var pulled := 0.0
 	if pull > 0.0:
 		var collision := target.move_and_collide(step)
-		drawn_pull = minf(REEL_MAX_PULL, drawn_pull + maxf(0.0, (target.global_position - before).dot(direction)))
+		pulled = maxf(0.0, (target.global_position - before).dot(direction))
+		drawn_pull = minf(REEL_MAX_PULL, drawn_pull + pulled)
 		if collision != null:
 			_slacken_reel(delta)
 			return
+	_set_reel_moving(pulled > 0.0)
 	if reel_grab_warning:
 		reel_grab_elapsed += delta
 	elif distance <= REEL_GRAB_START:
 		reel_grab_warning = true
 		_lock_at_player()
+		action_sound.emit(&"throw-windup")
 	var reached := target.global_position.distance_to(global_position)
 	if drawn_pull >= REEL_MAX_PULL - 0.05:
 		_finish_reel(reached, "达到拉距上限")
@@ -1491,6 +1516,7 @@ func _reel_binding_point() -> Vector2:
 	return target.global_position + REEL_BIND_OFFSET
 
 func _slacken_reel(delta: float) -> void:
+	_set_reel_moving(false)
 	if reel_slack_left <= 0.0:
 		reel_slack_left = REEL_SLACK_TIME
 		reel_end = "短暂遮挡"
@@ -1508,11 +1534,14 @@ func _finish_reel(distance: float, reason: String) -> void:
 		# starting a second warning after the silk detaches.
 		reel_end = reason + "，抓投预警完成且有效"
 		_release_tether()
+		action_sound.emit(&"web-release")
 		_resolve_grab(REEL_GRAB_REACH)
 	else:
 		_finish_web(reason)
 
 func _finish_web(reason: String, recovery := WEB_RECOVERY) -> void:
+	if bound:
+		action_sound.emit(&"web-release")
 	reel_end = reason
 	web_followup = true
 	route.clear()
@@ -1520,6 +1549,7 @@ func _finish_web(reason: String, recovery := WEB_RECOVERY) -> void:
 	_recover(false, recovery)
 
 func _release_tether() -> void:
+	_set_reel_moving(false)
 	web_active = false
 	web_close_peek = false
 	if bound and is_instance_valid(target):
@@ -1529,9 +1559,15 @@ func _release_tether() -> void:
 	reel_grab_warning = false
 	reel_grab_elapsed = 0.0
 
+func _set_reel_moving(moving: bool) -> void:
+	if reel_moving != moving:
+		reel_moving = moving
+		reel_motion_changed.emit(moving)
+
 func _begin_grab_warning() -> void:
 	_lock_at_player()
 	_switch(Phase.GRAB_WARN, 0.86)
+	action_sound.emit(&"throw-windup")
 
 func _in_cone(radius: float, half: float) -> bool:
 	if not _can_see_player():
@@ -1554,15 +1590,19 @@ func _resolve_grab(reach := GRAB_REACH) -> void:
 	var socket := grab_visual.grip_point(0, face_right, visual_scale)
 	grab_visual.begin_grip(socket, grab_origin, face_right, global_position.y - socket.y)
 	_update_frame()
+	action_sound.emit(&"throw-lock")
 
 func _move_grab(delta: float) -> void:
 	if phase == Phase.LIFT:
-		var rise := clampf((span - left - GRAB_LOCK_TIME) / GRAB_HIGH_HOLD, 0.0, 1.0)
+		var lift_elapsed := span - left
+		var rise := clampf((lift_elapsed - GRAB_LOCK_TIME) / GRAB_HIGH_HOLD, 0.0, 1.0)
 		var lift_position := grab_origin.lerp(grab_hold_position, rise)
 		var motion := (lift_position - target.global_position).limit_length(175.0 * delta)
 		if not _line_clear(global_position, target.global_position) or target.move_and_collide(motion):
 			_recover(true, 0.83)
 			return
+		if lift_elapsed >= GRAB_LOCK_TIME and lift_elapsed - delta < GRAB_LOCK_TIME:
+			action_sound.emit(&"throw-lift")
 		if left <= 0.0:
 			_begin_throw()
 		return
@@ -1595,6 +1635,7 @@ func _begin_throw() -> void:
 	grab_visual.begin_flight(release_at, ground, locked)
 	_switch(Phase.THROW, THROW_DURATION)
 	_update_frame()
+	action_sound.emit(&"throw-release")
 
 func _land_throw(blocked: bool) -> void:
 	var landing := target.global_position
@@ -1603,6 +1644,9 @@ func _land_throw(blocked: bool) -> void:
 	# The last valid flight direction therefore stays active on early contact.
 	grab_visual.land(landing, blocked)
 	throw_landed.emit(grab_visual.last_motion)
+	action_sound.emit(&"throw-land")
+	if not blocked:
+		action_sound.emit(&"throw-skid")
 	if combat_debug:
 		print("[Boss throw] landed=%s dir=%s row=%d stop=%s" % [landing, grab_visual.last_motion, grab_visual.direction_row, blocked])
 	_apply_feedback_hit(1)
@@ -1627,6 +1671,7 @@ func cancel_actions() -> void:
 	holding_fatal_feedback = false
 	_release_tether()
 	_release_grab()
+	action_audio_reset.emit()
 	if is_instance_valid(grab_visual):
 		grab_visual.clear()
 	impact_left = 0.0
