@@ -376,23 +376,33 @@ func finish_room(level: LEVEL) -> Dictionary:
 	assert(fx.ready_to_unplug and level.boss.phase == BOSS.Phase.AWAITING_UNPLUG and fx.fixture.visible)
 	assert(level.boss_health_hud == null)
 	assert(not level.boss_beat and not level.boss_music.playing)
-	level.player.global_position = level.unplug_point.global_position
-	await process_frame
+	level.player.global_position = level.boss.global_position + Vector2(-94, 25)
+	level._update_interaction()
+	level._update_world_prompts()
+	assert(level.nearest_interactable == level.unplug_point and level.interact_label.visible)
+	assert(level.player.global_position.distance_to(level.unplug_point.global_position) > level.C.interaction_range)
 	var enemies_down := level.dead_enemies
+	var rig_scale := level.robot_visual.scale
 	var use := InputEventAction.new()
 	use.action = &"interact"
 	use.pressed = true
 	level._input(use)
 	level._input(use)
 	assert(fx.executing and not level.player.controls_enabled)
-	assert(await until(func(): return fx.execution_time >= 0.26))
-	assert(fx.fold.get_shader_parameter("right_drop") < 0.0)
-	assert(not level.boss_beat)
+	assert(fx.approach_offset.length() > level.C.interaction_range)
+	assert(is_zero_approx(float(fx.fold.get_shader_parameter("standby_glow"))))
+	assert(await until(func(): return fx.execution_time >= 1.42))
+	assert(fx.fold.get_shader_parameter("right_drop") < 0.0 and fx.body_compression < 1.0)
+	assert(not level.boss_beat and not level.player.controls_enabled)
+	assert(is_instance_valid(fx.tension_audio) and fx.tension_audio.playing)
 	assert(fx.socket().distance_to(level.player.global_position) > 20.0)
 	var during_pull := level._capture_room_snapshot()
 	assert(during_pull.room.parallel_cleaner.awaiting_unplug)
+	assert(await until(func(): return fx.execution_time >= fx.UNPLUG))
+	assert(not is_instance_valid(fx.tension_audio) and not level.boss_beat)
 	assert(await until(func(): return level.boss_beat))
 	assert(level.player.controls_enabled and Engine.time_scale == 1.0 and level.shake_left > 0)
+	assert(level.robot_visual.scale.is_equal_approx(rig_scale))
 	assert(level.dead_enemies == enemies_down + 1)
 	assert(level.victory_title == null)
 	check_boss_door(level, true)
@@ -416,6 +426,14 @@ func finish_room(level: LEVEL) -> Dictionary:
 	level.player.global_position = level._terminal_access_position()
 	level._try_interact()
 	assert(paused and level.pending_interaction == level.TERMINAL_REQUEST)
+	assert(level.abdomen_voice.visible)
+	for page in level.abdomen_voice._page_count():
+		level.abdomen_voice._advance()
+	assert(await until(func(): return is_instance_valid(level.interaction_sheet._code_input)))
+	var code_hint := level.interaction_sheet.panel.find_child("TerminalCodeHint", true, false) as Label
+	assert(is_instance_valid(code_hint) and code_hint.is_visible_in_tree())
+	assert(code_hint.text.contains("图纸台") and code_hint.text.contains("小制造室"))
+	assert(code_hint.text.contains("Esc") and not code_hint.text.contains(level.TERMINAL_CODE))
 	level.interaction_sheet._code_input.text = level.TERMINAL_CODE
 	level.interaction_sheet._advance_or_finish()
 	assert(await until(func(): return not paused and level.terminal_activated, 240))
