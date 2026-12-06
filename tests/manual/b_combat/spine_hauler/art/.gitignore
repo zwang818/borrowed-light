@@ -1,0 +1,9 @@
+# Legacy hauler playtest PNG atlases are stored locally.
+/hauler_parts.png
+/armored_charge/**/*.png
+/cargo/**/*.png
+/encounter/**/*.png
+/first_fight/**/*.png
+/large/**/*.png
+/second_encounter/**/*.png
+/v03/**/*.png
