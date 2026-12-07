@@ -1,0 +1,125 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/first_encounter.gd" id="6_encounter"]
+
+[ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/first_combat.gd" id="7_fight"]
+
+[sub_resource type="Curve2D" id="Curve2D_entry"]
+bake_interval = 3.0
+_data = {
+"points": PackedVector2Array(0, 0, 21.6, 4.08, -222, -257, -21.205, -5.794, 22.846, 6.242, -132, -240, -22.181, -8.301, 16.946, 6.342, -39, -207, -17.693, -3.791, 9.901, 2.122, 31, -179, -9.724, 2.823, 12.895, -3.744, 73, -183, -13.39, -0.992, 15.53, 1.15, 124, -206, -13.603, -7.579, 19.998, 11.142, 181, -175, -18.612, -13.327, 20.468, 14.656, 264, -128, -15.907, -19.511, 15.275, 18.736, 343, -59, -5.636, -23.507, 4.666, 19.461, 392, 29, 9.583, -17.569, -6.734, 12.345, 384, 112, 14.012, -1.187, -16.299, 1.381, 332, 139, 14.133, 8.234, -14.518, -8.458, 266, 122, 10.166, 13.377, -8.252, -10.858, 217, 72, 8.465, 10.693, -5.542, -7, 190, 22, 8.839, 1.25, 0, 0, 160, 0)
+}
+point_count = 16
+
+[sub_resource type="Curve2D" id="Curve2D_exit"]
+bake_interval = 3.0
+_data = {
+"points": PackedVector2Array(0, 0, 17.04, 7.44, 111, 82, -18.329, -3.127, 23.426, 3.996, 182, 113, -23.692, -1.853, 19.521, 1.527, 281, 111, -18.457, -6.537, 16.502, 5.845, 361, 127, -11.908, -12.833, 13.945, 15.028, 425, 162, -8.957, -18.441, 7.368, 15.169, 464, 238, -5.665, -15.883, 7.808, 21.891, 493, 302, -7.208, -22.096, 7.44, 22.808, 520, 395, -12.928, -20.209, 8.746, 13.672, 554, 489, -15.316, -5.369, 27.741, 9.725, 607, 531, -29.067, -4.384, 37.575, 5.667, 728, 550, -31.794, -3.627, 37.755, 4.308, 912, 577, -31.939, -1.982, 37.927, 2.353, 1175, 601, -31.98, -1.122, 0, 0, 1460, 611)
+}
+point_count = 14
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_encounter"]
+size = Vector2(151, 264)
+
+[node name="First" type="Node2D"]
+position = Vector2(2842.607, 1468.761)
+rotation = -0.436332
+
+[node name="Spawn" type="Marker2D" parent="."]
+position = Vector2(-248, 50)
+
+[node name="Bait" type="Marker2D" parent="."]
+position = Vector2(-78, 0)
+
+[node name="Continue" type="Marker2D" parent="."]
+position = Vector2(275, 57)
+
+[node name="HeadRoute" type="Line2D" parent="."]
+visible = false
+points = PackedVector2Array(400, -148, 296, -148, 244, -105, 203, -36, 160, 0)
+
+[node name="Combat" type="Node2D" parent="."]
+script = ExtResource("7_fight")
+tail_scrape_atlas = true
+
+[node name="NearLine" type="Marker2D" parent="Combat"]
+position = Vector2(-330, 43)
+
+[node name="FarLine" type="Marker2D" parent="Combat"]
+position = Vector2(1600, 43)
+
+[node name="PursuitNear" type="Marker2D" parent="Combat"]
+position = Vector2(1240, -96)
+
+[node name="PursuitFar" type="Marker2D" parent="Combat"]
+position = Vector2(1600, 224)
+
+[node name="LaneAStart" type="Marker2D" parent="Combat"]
+position = Vector2(300, 66)
+
+[node name="LaneAStop" type="Marker2D" parent="Combat"]
+position = Vector2(1290, 66)
+
+[node name="TurnNose" type="Marker2D" parent="Combat"]
+position = Vector2(1341.5, 117.5)
+
+[node name="LaneBEntry" type="Marker2D" parent="Combat"]
+position = Vector2(1290, 169)
+
+[node name="LaneBStop" type="Marker2D" parent="Combat"]
+position = Vector2(265, 169)
+
+[node name="OuterLaneStart" type="Marker2D" parent="Combat"]
+position = Vector2(300, -38)
+
+[node name="OuterLaneStop" type="Marker2D" parent="Combat"]
+position = Vector2(1450, -38)
+
+[node name="OuterTurnNose" type="Marker2D" parent="Combat"]
+position = Vector2(1547, 65.5)
+
+[node name="OuterLaneBEntry" type="Marker2D" parent="Combat"]
+position = Vector2(1450, 169)
+
+[node name="Encounter" type="Node2D" parent="."]
+script = ExtResource("6_encounter")
+
+[node name="Trigger" type="Area2D" parent="Encounter"]
+position = Vector2(-127, 60)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+
+[node name="Shape" type="CollisionShape2D" parent="Encounter/Trigger"]
+shape = SubResource("RectangleShape2D_encounter")
+
+[node name="GripPoint" type="Marker2D" parent="Encounter"]
+position = Vector2(110, -205)
+
+[node name="GripBody" type="Marker2D" parent="Encounter"]
+position = Vector2(73, -183)
+
+[node name="EntryLip" type="Marker2D" parent="Encounter"]
+position = Vector2(316, -87)
+
+[node name="Landing" type="Marker2D" parent="Encounter"]
+position = Vector2(384, 112)
+
+[node name="ExitLip" type="Marker2D" parent="Encounter"]
+position = Vector2(464, 238)
+
+[node name="ExitPipe" type="Marker2D" parent="Encounter"]
+position = Vector2(607, 531)
+
+[node name="EntryCamera" type="Marker2D" parent="Encounter"]
+position = Vector2(110, 57)
+
+[node name="ExitCamera" type="Marker2D" parent="Encounter"]
+position = Vector2(252, 221)
+
+[node name="EntryPath" type="Path2D" parent="Encounter"]
+curve = SubResource("Curve2D_entry")
+
+[node name="ExitPath" type="Path2D" parent="Encounter"]
+curve = SubResource("Curve2D_exit")
