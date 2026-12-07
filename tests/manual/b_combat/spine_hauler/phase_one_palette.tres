@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://tests/manual/b_combat/spine_hauler/claw_reseat.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/split_deform = false
+shader_parameter/phase_one_palette = true

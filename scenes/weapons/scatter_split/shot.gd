@@ -161,20 +161,35 @@ func collect_colliders(node: Node, shapes: Array[RID]) -> void:
 
 
 func advance_pellet(pellet: Pellet, delta: float) -> bool:
-	var travelled := minf(delta * FRAGMENT_SPEED, pellet.remaining)
-	var end := pellet.art.global_position + pellet.direction * travelled
-	var contact := cast(pellet.art.global_position, end, pellet.excluded)
+	var step := delta * FRAGMENT_SPEED
+	var travelled := minf(step, pellet.remaining)
+	var from := pellet.art.global_position
+	var end := from + pellet.direction * travelled
+	var contact := cast(from, end, pellet.excluded)
+	if travelled > 0.0 and get_tree().has_group(&"scatter_fragment_interceptors"):
+		var interception := _first_fragment_interceptor(from, end, travelled / step, contact)
+		if not interception.is_empty() and interception.target.receive_scatter_contact(
+				1, get_instance_id(), interception.position, -pellet.direction):
+			fragment_resolved.emit(&"intercept", interception.position, interception.target)
+			retire(pellet.art)
+			return true
 	if not contact.is_empty():
 		var actor := damageable_actor(contact)
+		var normal: Vector2 = contact.normal
+		if normal.is_zero_approx():
+			normal = -pellet.direction
+		var surface_impact := is_instance_valid(actor) and actor.has_method("receive_scatter_contact")
 		if is_instance_valid(actor):
-			if actor.has_method("receive_scatter_hit"):
+			if surface_impact:
+				actor.receive_scatter_contact(1, get_instance_id(), contact.position, normal)
+			elif actor.has_method("receive_scatter_hit"):
 				actor.receive_scatter_hit(1, get_instance_id())
 			elif actor.has_method("take_weapon_contact"):
 				actor.take_weapon_contact(1, contact.position)
 			elif actor.has_method("apply_damage"):
 				actor.apply_damage(1)
-		var normal: Vector2 = contact.normal if actor == null else Vector2.ZERO
-		blast(contact.position, normal if not normal.is_zero_approx() or actor != null else -pellet.direction)
+		if not surface_impact:
+			blast(contact.position, normal if actor == null else Vector2.ZERO)
 		fragment_resolved.emit(&"enemy" if actor != null else &"wall", contact.position, actor)
 	else:
 		pellet.remaining -= travelled
@@ -185,6 +200,20 @@ func advance_pellet(pellet: Pellet, delta: float) -> bool:
 		fragment_resolved.emit(&"end", end, null)
 	retire(pellet.art)
 	return true
+
+
+func _first_fragment_interceptor(from: Vector2, to: Vector2, step: float, contact: Dictionary) -> Dictionary:
+	var nearest: Node2D
+	var first := 1.000001 if contact.is_empty() else from.distance_to(contact.position) / from.distance_to(to)
+	var world := get_world_2d()
+	for target: Node2D in get_tree().get_nodes_in_group(&"scatter_fragment_interceptors"):
+		if target.get_world_2d() != world:
+			continue
+		var fraction: float = target.scatter_intercept_fraction(from, to, step)
+		if fraction >= 0.0 and fraction < first:
+			nearest = target
+			first = fraction
+	return {"target": nearest, "position": from.lerp(to, first)} if nearest != null else {}
 
 
 func blast(at: Vector2, wall_normal := Vector2.ZERO, size_factor := 1.0) -> void:

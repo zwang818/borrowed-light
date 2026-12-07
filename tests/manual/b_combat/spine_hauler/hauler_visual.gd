@@ -41,7 +41,7 @@ var outside_z := 0
 var brush_sparks: GPUParticles2D
 var brush_trail := PackedVector2Array()
 var latch_sparks: Array[GPUParticles2D] = []
-var sound := AudioStreamPlayer2D.new()
+var sound: AudioStreamPlayer2D
 var fixed_facing := -1
 var dim_dock_lamps := false
 var clipped_tail := false
@@ -110,6 +110,7 @@ func build(owner_boss) -> void:
 	damage_plate.z_index = DECK_Z + 2
 	damage_plate.draw.connect(_draw_broken_plate)
 	add_child(damage_plate)
+	sound = AudioStreamPlayer2D.new()
 	sound.position = Vector2.ZERO
 	sound.max_distance = 850.0
 	sound.attenuation = 0.65

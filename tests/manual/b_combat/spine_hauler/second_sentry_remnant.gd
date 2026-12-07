@@ -97,7 +97,7 @@ func durability_changed(before: int, after: int, maximum: int) -> void:
 	if after <= 0:
 		pending = false
 		cancel_shot()
-	elif state == State.OFF and before * 2 > maximum and after * 2 <= maximum:
+	elif room.preview_remnant_laser and state == State.OFF and before * 2 > maximum and after * 2 <= maximum:
 		pending = true
 
 

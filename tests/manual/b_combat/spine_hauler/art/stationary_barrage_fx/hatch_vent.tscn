@@ -1,0 +1,162 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/pixelfx_particles/core/pfx_effect.gd" id="1_1upvr"]
+[ext_resource type="Shader" path="res://addons/pixelfx_particles/shaders/dither.gdshader" id="2_lig7y"]
+[ext_resource type="Texture2D" path="res://addons/pixelfx_particles/textures/disc4.png" id="3_gn1eq"]
+[ext_resource type="Texture2D" path="res://addons/pixelfx_particles/textures/disc6.png" id="4_dd2xi"]
+
+[sub_resource type="Animation" id="Animation_rukht"]
+length = 0.9
+tracks/0/type = "value"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("RisingSteam:emitting")
+tracks/0/interp = 0
+tracks/0/loop_wrap = false
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.064),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [false, true]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_hb1jp"]
+_data = {
+&"fx": SubResource("Animation_rukht")
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ilmqw"]
+resource_name = "Soft"
+shader = ExtResource("2_lig7y")
+shader_parameter/palette_size = null
+shader_parameter/alpha_scale = null
+shader_parameter/translucent = true
+
+[sub_resource type="Curve" id="Curve_sb7h4"]
+_data = [Vector2(0, 0.6), 0.0, 0.31034476, 1, 1, Vector2(0.29, 0.69), 0.31034476, -1.0243902, 1, 1, Vector2(0.7, 0.27), -1.0243902, -0.90000004, 1, 1, Vector2(1, 0), -0.90000004, 0.0, 1, 1]
+point_count = 4
+
+[sub_resource type="CurveTexture" id="CurveTexture_ls4g3"]
+curve = SubResource("Curve_sb7h4")
+
+[sub_resource type="Gradient" id="Gradient_nmfgx"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.25, 0.5, 0.75)
+colors = PackedColorArray(0.8862745, 0.827451, 0.7176471, 1, 0.7019608, 0.63529414, 0.5686275, 1, 0.54509807, 0.49019608, 0.4745098, 1, 0.45490196, 0.39607844, 0.4117647, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_gukvn"]
+gradient = SubResource("Gradient_nmfgx")
+
+[sub_resource type="Curve" id="Curve_xqowk"]
+_limits = [0.0, 8.0, 0.0, 1.0]
+_data = [Vector2(0, 0.7), 0.0, 1.4651164, 1, 1, Vector2(0.43, 1.33), 1.4651164, 1.8771931, 1, 1, Vector2(1, 2.4), 1.8771931, 0.0, 1, 1]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_t6gu0"]
+curve = SubResource("Curve_xqowk")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fi8cl"]
+lifetime_randomness = 0.32
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(1, 2.4, 0)
+direction = Vector3(0.9961947, -0.087155744, 0)
+spread = 19.0
+initial_velocity_min = 44.0
+initial_velocity_max = 103.0
+gravity = Vector3(0, -40, 0)
+damping_min = 59.0
+damping_max = 105.0
+scale_min = 0.68
+scale_max = 1.22
+scale_curve = SubResource("CurveTexture_t6gu0")
+color_ramp = SubResource("GradientTexture1D_gukvn")
+alpha_curve = SubResource("CurveTexture_ls4g3")
+
+[sub_resource type="Curve" id="Curve_hwi0g"]
+_data = [Vector2(0, 0.24), 0.0, 1.1, 1, 1, Vector2(0.2, 0.46), 1.1, -0.43939397, 1, 1, Vector2(0.86, 0.17), -0.43939397, -1.2142859, 1, 1, Vector2(1, 0), -1.2142859, 0.0, 1, 1]
+point_count = 4
+
+[sub_resource type="CurveTexture" id="CurveTexture_bjvcd"]
+curve = SubResource("Curve_hwi0g")
+
+[sub_resource type="Gradient" id="Gradient_gmtjr"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.25, 0.5, 0.75)
+colors = PackedColorArray(0.8862745, 0.827451, 0.7176471, 1, 0.7019608, 0.63529414, 0.5686275, 1, 0.54509807, 0.49019608, 0.4745098, 1, 0.45490196, 0.39607844, 0.4117647, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_2sfid"]
+gradient = SubResource("Gradient_gmtjr")
+
+[sub_resource type="Curve" id="Curve_bvwry"]
+_limits = [0.0, 8.0, 0.0, 1.0]
+_data = [Vector2(0, 0.65), 0.0, 1.1492537, 1, 1, Vector2(0.67, 1.42), 1.1492537, 2.4848487, 1, 1, Vector2(1, 2.24), 2.4848487, 0.0, 1, 1]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_8677x"]
+curve = SubResource("Curve_bvwry")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_1oc55"]
+lifetime_randomness = 0.32
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(3, 3, 0)
+direction = Vector3(0.7431448, -0.6691306, 0)
+spread = 42.0
+initial_velocity_min = 19.0
+initial_velocity_max = 46.0
+gravity = Vector3(0, -23, 0)
+damping_min = 17.0
+damping_max = 48.0
+scale_min = 0.6
+scale_max = 1.22
+scale_curve = SubResource("CurveTexture_8677x")
+color_ramp = SubResource("GradientTexture1D_2sfid")
+alpha_curve = SubResource("CurveTexture_bjvcd")
+
+[node name="HatchVent" type="Node2D" unique_id=953454939]
+texture_filter = 1
+script = ExtResource("1_1upvr")
+effect_id = "hauler/hatch_vent"
+source = "src/fx/explosions/small-explosion.js@64b98a2976bf623829fe4bc9bdfc2b4ae894672a"
+duration = 0.9
+fps = 60
+canvas_size = Vector2i(126, 96)
+origin = Vector2i(63, 48)
+bg = "ground"
+palette_extra = PackedColorArray(0.8862745, 0.827451, 0.7176471, 1, 0.7019608, 0.63529414, 0.5686275, 1, 0.54509807, 0.49019608, 0.4745098, 1, 0.45490196, 0.39607844, 0.4117647, 1)
+palette_override = PackedColorArray()
+show_actor = false
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1852905064]
+libraries/ = SubResource("AnimationLibrary_hb1jp")
+
+[node name="WarmSteamJet" type="GPUParticles2D" parent="." unique_id=808364506]
+z_index = 1
+material = SubResource("ShaderMaterial_ilmqw")
+amount = 17
+texture = ExtResource("3_gn1eq")
+lifetime = 0.52
+one_shot = true
+explosiveness = 1.0
+use_fixed_seed = true
+seed = 156230
+fixed_fps = 60
+visibility_rect = Rect2(-120, -120, 240, 240)
+process_material = SubResource("ParticleProcessMaterial_fi8cl")
+
+[node name="RisingSteam" type="GPUParticles2D" parent="." unique_id=1316350471]
+z_index = 1
+material = SubResource("ShaderMaterial_ilmqw")
+position = Vector2(4, -2)
+emitting = false
+amount = 12
+texture = ExtResource("4_dd2xi")
+lifetime = 0.72
+one_shot = true
+explosiveness = 1.0
+use_fixed_seed = true
+seed = 793475
+fixed_fps = 60
+visibility_rect = Rect2(-120, -120, 240, 240)
+process_material = SubResource("ParticleProcessMaterial_1oc55")

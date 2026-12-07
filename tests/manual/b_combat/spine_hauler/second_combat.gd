@@ -1,11 +1,13 @@
 extends "first_combat.gd"
 
 signal durability_changed(before: int, after: int, maximum: int)
+signal scatter_contact(at: Vector2, normal: Vector2, damage: int)
 
 const CLAW_ATTACK := preload("heavy_claw_attack.gd")
 const RECOVERY_TURN_RADII := [128.0, 108.0, 80.0, 64.0]
 const RECOVERY_SAMPLE := 8.0
 const PULSE_IMPACT := preload("second_pulse_impact.gd")
+const CORE_HEALTH_FLASH_SECONDS := 0.40
 
 @export_range(1, 3, 1) var claw_damage := 2
 @export var opening_claw_script: Script = CLAW_ATTACK
@@ -16,12 +18,16 @@ var recovery_translation := Vector2.ZERO
 var recovery_pivot := Vector2.ZERO
 var recovery_rotation := 0.0
 var deck_rails: Array[RID] = []
+var core_health_flash := 0.0
+var core_health_before := 0
+var core_health_after := 0
 
 
 func _ready() -> void:
 	super._ready()
 	opening_claw = opening_claw_script.new()
 	add_child(opening_claw)
+	set_process(false)
 
 
 func hit_shell(part: Node2D, damage: int, burst: int) -> void:
@@ -30,19 +36,65 @@ func hit_shell(part: Node2D, damage: int, burst: int) -> void:
 	if health != before:
 		durability_changed.emit(before, health, combat_health)
 
-func hit_pulse_contact(part: Node2D, damage: int, at: Vector2, normal: Vector2, core: bool) -> int:
+func hit_scatter_contact(part: Node2D, damage: int, burst: int, at: Vector2, normal: Vector2) -> void:
+	if not vulnerable or not part.solid or health <= 0:
+		return
 	var before := health
-	hit_shell(part, damage, 0)
+	hit_shell(part, damage, burst)
+	# Each pellet strikes metal. Only the first contact of a burst takes a pip and rings.
+	var impact := PULSE_IMPACT.new()
+	fx.add_child(impact)
+	impact.play(at, normal, false, false, before > health)
+	if before > health:
+		scatter_contact.emit(at, normal, before - health)
+
+func hit_pulse_contact(part: Node2D, damage: int, at: Vector2, normal: Vector2, core: bool) -> int:
+	if damage <= 0:
+		return 0
+	var before := health
+	hit_shell(part, damage + 1 if core else 1, 0)
 	var dealt := before - health
 	if dealt > 0:
+		var heavy := core and damage > 1
 		var impact := PULSE_IMPACT.new()
 		fx.add_child(impact)
-		impact.play(at, normal, core)
+		impact.play(at, normal, core, heavy)
+		if core:
+			part.impact_visual(normal, heavy)
+			if heavy:
+				part.get_parent().room.play_core_hitstop(normal)
+			core_health_before = before
+			core_health_after = health
+			core_health_flash = CORE_HEALTH_FLASH_SECONDS
+			set_process(true)
 	return dealt
+
+
+func _process(dt: float) -> void:
+	core_health_flash = maxf(0.0, core_health_flash - dt)
+	health_bar.queue_redraw()
+	if core_health_flash <= 0.0:
+		set_process(false)
+
+
+func _draw_health_bar() -> void:
+	super._draw_health_bar()
+	if core_health_flash <= 0.0 or not vulnerable:
+		return
+	# The same four-pixel pips and five-pixel spacing used by the shell health bar.
+	var corner := Vector2(-((combat_health - 1) * 5.0 + 4.0) * 0.5, 0.0)
+	var flash := Color(1.0, 0.78, 0.42, core_health_flash / CORE_HEALTH_FLASH_SECONDS)
+	for i in range(core_health_after, core_health_before):
+		var elapsed := 1.0 - core_health_flash / CORE_HEALTH_FLASH_SECONDS
+		var trail := Color(1.0, 0.56, 0.20, flash.a * 0.6)
+		health_bar.draw_rect(Rect2(corner + Vector2(i * 5.0, 2.0 + roundf(4.0 * elapsed)), Vector2(4, 3)), trail)
+		health_bar.draw_rect(Rect2(corner + Vector2(i * 5.0, 0.0), Vector2(4, 4)), flash)
 
 
 func reset() -> void:
 	super.reset()
+	core_health_flash = 0.0
+	set_process(false)
 	opening_claw.reset()
 	recovery_target = -1.0
 	recovery_origin.clear()

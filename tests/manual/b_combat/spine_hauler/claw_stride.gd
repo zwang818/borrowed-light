@@ -408,7 +408,7 @@ func _take_opening_turn() -> bool:
 	return false
 
 
-func _plan_opening_segment(budget: Callable, footing: Dictionary, root: Vector2, from: int, goal: int,
+func _plan_adjacent_turn(budget: Callable, footing: Dictionary, root: Vector2, from: int, goal: int,
 		remember: bool) -> Dictionary:
 	var remaining := _heading_distance(from, goal)
 	var preferred := 1 if posmod(goal - from, 8) <= 4 else -1
@@ -426,7 +426,7 @@ func _plan_opening_segment(budget: Callable, footing: Dictionary, root: Vector2,
 func _plan_turn_from_support(budget: Callable, footing: Dictionary, root: Vector2, from: int, goal: int,
 		remember := true) -> Dictionary:
 	if opening_active:
-		return await _plan_opening_segment(budget, footing, root, from, goal, remember)
+		return await _plan_adjacent_turn(budget, footing, root, from, goal, remember)
 	return await _plan_footed_turn(budget, footing, root, from, goal, remember)
 
 
@@ -795,7 +795,7 @@ func _tick_idle(dt: float) -> void:
 				return
 			retry_left = 0.25
 			return
-		if _offer_melee():
+		if _offer_landed_attack():
 			return
 		if _try_footed_turn():
 			return
@@ -936,7 +936,7 @@ func _replant_visible() -> void:
 
 
 func _resume_footing() -> bool:
-	if _offer_melee() or _try_footed_turn() or _start_flank_step():
+	if _offer_landed_attack() or _try_footed_turn() or _start_flank_step():
 		return true
 	# A held pose can be a valid skill handoff even when it cannot join idle.
 	var target: Vector2 = room.runner.feet.global_position
@@ -1067,6 +1067,13 @@ func _offer_melee() -> bool:
 		and attack_window.call(0, false, true))
 
 
+func _offer_landed_attack() -> bool:
+	# A stable stance can already support a sweep or a straight dash.
+	if not room.preview_movement_only and attack_window == room.skills.try_start:
+		return _offer_attack()
+	return _offer_melee()
+
+
 func _both_planted() -> bool:
 	return pins[0].size() == 3 and pins[1].size() == 3
 
@@ -1112,6 +1119,11 @@ func resume_skill(at: Vector2, heading: int, _yaw: float, resting: Array[PackedV
 	if footing.is_empty() and not skill_entry_footing.is_empty() and (
 			Vector2(skill_entry_footing.world.origin).distance_squared_to(at) < 0.01):
 		footing = skill_entry_footing
+	var target := _combat_target()
+	if target.is_finite() and _heading_distance(direction, _sector(target - _head())) >= 2:
+		# A prior attack's cooldown still applies in the skill controller. It
+		# must not hold the feet stationary when the player finished on a flank.
+		settle = 0.0
 	_enter_idle(settle, footing)
 
 
@@ -1289,6 +1301,8 @@ func _extend_flank_step(id: int, footing: Dictionary, route: Dictionary) -> void
 		var previous: Dictionary = route.cells[-1]
 		route.awaiting_step = true
 		await get_tree().physics_frame
+		if not live.call():
+			return
 		var budget := {"until": Time.get_ticks_usec() + FLANK_STEP.SEARCH_BUDGET_USEC, "valid": live}
 		var cells := await flank_step.step_half(footing.pose, footing.world.origin, route.landings[0],
 			route.leading, 1, previous, budget)
@@ -1406,7 +1420,7 @@ func _tick_flank_step(dt: float) -> void:
 			if flank_step_plan.get("replan_at_support", false):
 				_finish_flank_step()
 				return
-			if not flank_step_plan.has("turn_setup") and _offer_melee():
+			if not flank_step_plan.has("turn_setup") and _offer_landed_attack():
 				return
 			var cover_route: bool = not flank_step_plan.get("chase", false)
 			var limit := 44.0 if cover_route else RETRY_TARGET_DRIFT
@@ -2064,7 +2078,8 @@ func _try_footed_turn() -> bool:
 	var pose_at: Dictionary = footing.pose
 	var first_reply := response_motion_tick < 0 if response_started_tick >= 0 else turns == 0 and half_count == 0
 	var needs_clearance := first_reply or (state == State.IDLE and held_footing)
-	var fast_setup: bool = needs_clearance and footing.material == null and not _opening_lane_tried()
+	var fast_setup: bool = (needs_clearance and footing.material == null and not _opening_lane_tried()
+		and (opening_active or room.skills.recoveries == 0 or _player_distance() > room.skills.CLOSE_COVER_DISTANCE))
 	var direct := fast_setup and _has_joined_turn(footing, origin, direction, wanted)
 	var pick: Variant = _route_query(
 		["footed_turn", origin, direction, wanted, pose_at.left.tips, pose_at.right.tips,
@@ -2259,12 +2274,46 @@ func _start_turn_setup(plan: Dictionary) -> bool:
 
 
 func _plan_turn_setup(budget: Callable, footing: Dictionary, at: Vector2, from: int, to: int) -> Dictionary:
+	var target: Vector2 = room.runner.feet.global_position
+	if (not opening_active and footing.material == null and room.skills.recoveries > 0
+			and _head().distance_to(target) <= room.skills.CLOSE_COVER_DISTANCE):
+		if _heading_distance(from, to) >= 2:
+			# Try one checked 45-degree plant before searching for another
+			# attack position. Reacquire a circling player when this plant ends.
+			var adjacent := await _plan_adjacent_turn(budget, footing, at, from, to, true)
+			if not adjacent.is_empty() or not await budget.call():
+				return adjacent
+		# The dodge may have placed the player alongside the same arm. Look
+		# for a reachable strike with both planted hands before a long turn search.
+		var job := route_job
+		var current := func() -> bool:
+			return (route_job == job and pursue_player
+				and origin == at and room.stage == room.Stage.COMBAT
+				and target.distance_to(room.runner.feet.global_position) <= RETRY_TARGET_DRIFT)
+		var samples := {"until": Time.get_ticks_usec() + ROUTE_BUDGET_USEC, "valid": current}
+		var away := _sector(_head() - target)
+		for radius: float in [18.0, 36.0]:
+			for offset: int in [0, 1, -1, 2, -2, 3, -3, 4]:
+				if not await flank_step._budget_ready(samples):
+					break
+				var end := at + Vector2.from_angle((away + offset) * STEP) * radius
+				var world := _world(end, 0.0)
+				if not stance_fits(footing.pose, world) or not room.skills.melee_after_step(world, from, footing.pose, 0.6):
+					continue
+				var strike := await _turn_step_path(footing.pose, at, [end], samples, false, 2, 0.55)
+				if not strike.is_empty() and current.call():
+					return {"reposition": strike}
+		# No reachable swing here. Yield the landing to normal retreat/chase
+		# if a checked turn also fails; don't hold it for the large detour scan.
+		var turn_deadline := Engine.get_physics_frames() + 12
+		var turn_budget := func() -> bool:
+			return Engine.get_physics_frames() < turn_deadline and await budget.call()
+		return await _plan_turn_from_support(turn_budget, footing, at, from, to)
 	var normal := await _plan_turn_from_support(budget, footing, at, from, to)
 	if opening_active or not normal.is_empty() or footing.material != null or not await budget.call():
 		return normal
 	var local: Vector2 = room.second.to_local(at)
 	var inward: Vector2 = room.second.global_transform.y.normalized() * (-1.0 if local.y >= 0.0 else 1.0)
-	var target: Vector2 = room.runner.feet.global_position
 	var body := ART.sections_from_pose(footing.pose)
 	var from_body: PackedVector2Array = footing.world * body
 	var job := route_job
@@ -2735,7 +2784,7 @@ func _combat_boundary(phase: int) -> void:
 
 
 func _choose_combat_move(phase: int) -> void:
-	if _offer_melee():
+	if _offer_landed_attack():
 		return
 	# Keep the existing short replacement step beside the rim when its
 	# support just touched down and only one direction sector is missing.
@@ -3145,7 +3194,10 @@ func _finish_shuffle() -> void:
 	if target.is_finite() and _safe_support():
 		_update_wanted()
 		var plan: Dictionary = transfer.get("turn_setup", {})
-		if wanted == plan.get("wanted", -1) and next_turn_segment_clear(plan, target):
+		# A combat shuffle and its checked turn are one committed step. A
+		# change of bearing queues the next move, while new obstructions still
+		# invalidate this step. Opening restoration has its own facing contract.
+		if (not opening_active or wanted == plan.get("wanted", -1)) and next_turn_segment_clear(plan, target):
 			_begin_selected_turn(plan)
 			return
 	# Hold the real F12 stance. A stale endpoint must not snap into F1.
@@ -3212,7 +3264,7 @@ func _finish_compact_turn(heading: int) -> void:
 		return
 	if pursue_player and _both_planted():
 		_update_wanted()
-	if pursue_player and (_offer_melee() or (not _player_needs_turn() and _take_direct_chase(0))):
+	if pursue_player and (_offer_landed_attack() or (not _player_needs_turn() and _take_direct_chase(0))):
 		return
 	_walk_boundary(0)
 
@@ -3228,6 +3280,12 @@ func _unwind() -> void:
 		if _edge_clear(clip, frame, prior.frame, origin, prior.origin):
 			trail.pop_back()
 			_commit(prior.frame, prior.origin)
+			return
+		if not room.preview_movement_only and state in [State.TURN, State.SHUFFLE]:
+			# A player can walk into the return path after the original block.
+			# Retain this visible pose and find a legal way out from it instead
+			# of retrying the same blocked reverse cell indefinitely.
+			_enter_idle(0.0, art.footing_snapshot())
 			return
 		_hold()
 		return

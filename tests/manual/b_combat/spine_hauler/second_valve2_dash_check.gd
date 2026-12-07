@@ -45,7 +45,12 @@ func run() -> void:
 	var point: Vector2 = skills.dash_stop.wall_hit.point
 	assert(room.valve2_impact == point)
 	print("VALVE2_DASH_HIT_PASS active_frame=", skills.dash_stop.frame, " point=", point, " HP=", hero.health)
-	assert(await until(func(): return skills.active == skills.Skill.NONE, 180))
+	assert(await until(func(): return skills.counter_kind == &"valve2", 120))
+	var opened := Engine.get_physics_frames()
+	assert(is_equal_approx(skills.counter_remaining, 2.20) and skills.copper_core.solid)
+	assert(await until(func(): return skills.counter_remaining <= 0.0, 134))
+	assert(absi(Engine.get_physics_frames() - opened - 132) <= 1 and not skills.copper_core.solid)
+	assert(await until(func(): return skills.active == skills.Skill.NONE, 120))
 	assert(stride._both_planted() and stride._hull_fits(stride._section_positions(), false))
 	assert(valve.disabled and room.combat.cast_wall(entry, exit).is_empty())
 	assert(room.combat.body_fits(center, room.combat.player_radius))

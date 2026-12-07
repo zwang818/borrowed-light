@@ -123,9 +123,6 @@ func cover_flank(budget: Callable, at: Vector2, heading: int, phase: int, target
 	var frontier := [first]
 	var seen := {_node_key(first): 0.0}
 	var checked := {}
-	var nearest := INF
-	var result: Array[Dictionary] = []
-	var destination := Vector4i.ZERO
 	var inset := {}
 	var clear_lane := {}
 	var start_y: float = absf(stride.room.second.to_local(at).y)
@@ -149,14 +146,12 @@ func cover_flank(budget: Callable, at: Vector2, heading: int, phase: int, target
 						return {}
 					var cost: float = node.distance + Vector2(node.at).distance_to(contact.at)
 					var contact_key := _node_key({"at": contact.at, "dir": node.dir, "phase": node.phase})
-					if cost < nearest and contact_key not in visited and _cover_strike(contact.at,
+					if contact_key not in visited and _cover_strike(contact.at,
 							node.dir, contact.pose, target, cover, pressure):
-						nearest = cost
-						result.assign(next.moves)
-						destination = contact_key
+						return {"moves": next.moves, "distance": cost, "attack": true, "end": contact_key}
 				var distance: float = node.distance + Vector2(node.at).distance_to(next.at)
 				var key := _node_key(next)
-				if distance >= nearest or distance >= seen.get(key, INF):
+				if distance >= seen.get(key, INF):
 					continue
 				seen[key] = distance
 				var world: Transform2D = stride._world(next.at, 0.0)
@@ -168,18 +163,15 @@ func cover_flank(budget: Callable, at: Vector2, heading: int, phase: int, target
 					if stride._stop_fits(next.dir, next.phase, next.at):
 						inset = {"moves": next.moves, "distance": distance, "attack": false, "end": key}
 				if key not in visited and _cover_strike(next.at, next.dir, pose_at, target, cover, pressure):
-					nearest = distance
-					result.assign(next.moves)
-					destination = key
-					continue
+					return {"moves": next.moves, "distance": distance, "attack": true, "end": key}
 				if not await budget.call():
 					return {}
 				var stop := covered_stop(next, target, cover, pressure) if key not in visited else {}
-				if not stop.is_empty() and distance + float(stop.distance) < nearest:
-					nearest = distance + float(stop.distance)
-					result.assign(next.moves)
-					result.append({"move": "brace", "dir": next.dir, "phase": next.phase})
-					destination = key
+				if not stop.is_empty():
+					var moves: Array[Dictionary] = []
+					moves.assign(next.moves)
+					moves.append({"move": "brace", "dir": next.dir, "phase": next.phase})
+					return {"moves": moves, "distance": distance + float(stop.distance), "attack": true, "end": key}
 				next["distance"] = distance
 				var progress := _progress(next, target)
 				var head := world * ART.socket(pose_at.head_ground)
@@ -187,10 +179,7 @@ func cover_flank(budget: Callable, at: Vector2, heading: int, phase: int, target
 				if try_clear_lane and distance >= 12.0:
 					var clear: bool = stride.room.combat.cast_wall(head, target).is_empty() and head.distance_to(target) < 245.0
 					if clear and stride.room.skills.melee_after_step(world, next.dir, pose_at, (i + 1) * 0.65):
-						nearest = distance
-						result.assign(next.moves)
-						destination = key
-						continue
+						return {"moves": next.moves, "distance": distance, "attack": true, "end": key}
 					var advancing: bool = not pressure and lateral - start_flank >= 22.0 and progress.distance < start_range + 32.0
 					var route_cost: float = distance + 25.0 * progress.angle + (0.0 if clear else 100.0)
 					if (clear or advancing) and key not in visited and route_cost < clear_lane.get("cost", INF):
@@ -207,8 +196,6 @@ func cover_flank(budget: Callable, at: Vector2, heading: int, phase: int, target
 			frontier.append_array(flank.slice(0, COVER_WIDTH))
 		if frontier.is_empty():
 			break
-	if not result.is_empty():
-		return {"moves": result, "distance": nearest, "attack": true, "end": destination}
 	return clear_lane if inset.is_empty() else inset
 
 

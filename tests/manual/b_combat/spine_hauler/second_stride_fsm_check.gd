@@ -10,6 +10,7 @@ func run() -> void:
 	await _stale_requests_cannot_commit()
 	assert(_clearance_step_survives_heading_boundary())
 	assert(_empty_retreat_rechecks_cancelled_turn())
+	assert(_rear_target_releases_attack_settle())
 	room.queue_free()
 	await process_frame
 	print("SECOND_STRIDE_FSM_PASS")
@@ -144,3 +145,25 @@ func _empty_retreat_rechecks_cancelled_turn() -> bool:
 		"A cancelled query must release the exhausted retreat state")
 	print("STRIDE_RETREAT_CANCEL_PASS")
 	return true
+
+
+func _rear_target_releases_attack_settle() -> bool:
+	var stride = room.stride
+	var saved: Dictionary = stride.art.footing_snapshot()
+	var head: Vector2 = stride._head()
+	for sector in 8:
+		if stride._heading_distance(stride.direction, sector) < 2:
+			continue
+		var point := head + Vector2.from_angle(sector * TAU / 8.0) * 100.0
+		if not room.combat._inside(point) or not room.combat.body_fits(point, room.combat.player_radius):
+			continue
+		hero.global_position = point
+		if stride._opening_player_clearance(point, stride._section_positions()) <= 0.0:
+			continue
+		var cooldown: float = room.skills.available_at
+		stride.resume_skill(stride.origin, stride.direction, 0.0, stride.pins.duplicate(), 2.0, saved)
+		assert(stride.state == stride.State.IDLE and stride.retry_left == 0.0)
+		assert(room.skills.available_at == cooldown)
+		print("STRIDE_FLANK_RELEASE_PASS")
+		return true
+	return false

@@ -164,8 +164,10 @@ res://
 
 加载界面（2026-11-17）：共用加载层随机显示三张用户提供的中文世界观成图，右下小一14fps原地向右跑，百分比由实际读取／预热／初始化推进。窄窗口完整显示文字；保留main已有首关视频→第二关。文件、接口、实测及性能／素材许可待确认项见 [加载说明](docs/entry_loading.md)。
 
-### 第二关正式接入与独立试玩（2026-11-17）
+### 第二关正式接入与独立试玩
 
-回流清运机提供独立的[战斗灰盒与动作帧参考](tests/manual/b_combat/spine_hauler/README.md)。用 Godot 按 F6 打开二次遭遇，F9 跳到 Boss 检查点。命令行克隆后可用 `git lfs pull` 取齐 Boss 图集。该入口供队友复现移动、机首遮挡和阀体碰撞。
+2026-12-07 正式脊柱接入回流清运机。初遇在检修暗道出口，二次遭遇在散射臂装配返程后的上段甲板。打碎最后一颗铜芯后，胸腔闸门开启。炮阵接战后死亡，在菜单选择「重试」可直接面对已装配的炮阵。 [正式遭遇与复测说明](docs/spine_playable_flow.md#胸腔闸前的回流清运机二次遭遇)
+
+在 Godot 打开 `tests/manual/b_combat/spine_hauler/spine_hauler_second_playtest.tscn` 再按 **F6** 可独立试玩 Valve2。该灰盒支持 **F9** 跳到登台检查点、**P** 重置当前检查点。命令行克隆后可用 `git lfs pull` 取齐 Boss 图集。 [战斗灰盒与动作帧](tests/manual/b_combat/spine_hauler/README.md)
 
 打开 `scenes/gameplay/spine_story_playtest.tscn` 按 F6，从仅有左臂的入口独立体验输能脊柱。正常 F5 旅程经过第二关出口时，会播放过场并进入第三关胸腔。具体路线见 [第二关试玩说明](docs/spine_playable_flow.md)，胸腔入口和照明见 [第三关地图说明](docs/thorax_map.md)。
