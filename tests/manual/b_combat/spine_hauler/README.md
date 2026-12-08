@@ -1,6 +1,6 @@
 # 回流清运机灰盒交接
 
-用 Godot 4.7.2 Compatibility 打开仓库项目。Boss 图集由 Git LFS 下载。GitHub Desktop 克隆时会处理 LFS，命令行克隆后可运行 `git lfs pull` 补齐图集，再等 Godot 完成导入。
+用 Godot 4.7.2 Compatibility 打开仓库项目。旧回流清运机灰盒的 PNG 图集保留在本地素材副本。要运行下列灰盒场景，请将图集放回本目录的 `art/` 下，沿用原来的子目录。正式旅程可直接从仓库运行。
 
 | 场景 | 操作 |
 | --- | --- |
