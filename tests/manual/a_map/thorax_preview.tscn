@@ -68,7 +68,7 @@ mouse_filter = 2
 [node name="Controls" type="Label" parent="Overlay/Panel/Margin/Rows"]
 layout_mode = 2
 autowrap_mode = 3
-text = "WASD 移动    E 拉电闸    L 明亮／暗场    Tab 全图／跟随    G 点位    R 重置"
+text = "WASD 移动    E 拉电闸    L 明亮／暗场    Tab 全图／跟随    1／2 桥片预览    3 隔离舱读数    4 左桥片柜    5 右吊臂移板    6 右桥片柜    G 点位    R 重置"
 
 [node name="Status" type="Label" parent="Overlay/Panel/Margin/Rows"]
 unique_name_in_owner = true

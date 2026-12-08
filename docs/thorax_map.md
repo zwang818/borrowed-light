@@ -18,6 +18,11 @@
 | L | 在当前机位切换明亮检查和玩家暗场 |
 | E | 靠近照明电闸拉闸。每只电闸合上对应区域的灯路 |
 | Tab | 切换全图和跟随镜头 |
+| 1／2 | 分别切换左／右桥片的空槽和归位外观 |
+| 3 | 循环切换左胸隔离舱状态（待机 → 入舱就绪 → 封舱锁定） |
+| 4 | 循环切换左桥片柜状态（上锁闭门 → 解锁发光 → 取走空槽） |
+| 5 | 切换右胸检修吊臂移开／复位重型挡板动画 |
+| 6 | 循环切换右桥片柜状态（上锁闭门 → 解锁发光 → 取走空槽） |
 | G | 查看碰撞、点位、候选范围和试走线 |
 | R | 回到入口，恢复跟随镜头和区域断电 |
 
@@ -38,12 +43,22 @@
 
 ## 地图与素材
 
+核心门检修台位于左槽外侧，面板使用斜嵌玻璃、双条状态灯和分段黄铜拨轮。两个门脚插槽用一／两道刻纹区分。桥片、状态灯和线缆各侧独立显示。正式场景默认显示双空槽，流程可通过 `Art/CoreService.set_bridge_state(left_seated, right_seated)` 设置视觉状态。交互站位为 `Markers/CoreMaintenanceConsole`，可从中央通路靠近。F6 的 1／2 键用于单独验看两侧外观。
+
+左胸隔离舱主体位于 `LeftDrumBank` 东南侧凹口，正朝南敞开，分地面捕获层（`z=0`）、U 形舱壁底座（`z=1`，碰撞与遮光在 `Facilities/LeftIsolationChamberBase`）和前景顶框格栅梁（`z=11`）三层；`Markers/LeftFarSwitch` 侧移至 `LeftInnerIsland` 西北外侧以留出直线入舱跑道。南侧门洞配左右双扇对开重型装甲门（碰撞与遮光联动 `LeftIsolationDoorBlocker`），东门柱外侧紧贴立式重型封舱拉闸桩（`Facilities/LeftSealingConsoleBase` 与交互站位 `Markers/LeftSealingConsole`），经地面控制线直连舱壁。流程可通过 `Art/LeftIsolationChamber.set_chamber_state(target_inside, sealed, immediate = false)` 切换待机、入舱就绪（地框、门槛与拉闸桩顶灯亮琥珀光）和封舱锁定（约 `0.3` 秒同步完成双扇门合拢咬合、拉杆扳下、门缝与线缆亮灯及启用门体碰撞／遮光）三态；入舱捕获多边形为 `Reservations/LeftIsolationCaptureZone`，中心锚点为 `Markers/LeftIsolationChamber`。F6 的 3 键用于预览整套三态与合拢动画。
+
+左桥片柜（`Art/LeftBridgeCabinet` + `Markers/LeftBridgeCabinet` + `Facilities/LeftBridgeCabinetBase`）落在 `LeftDrumBank` 南缘 `Rect2(456, 732, 92, 78)`，支持上锁闭门（半透明玻璃挡板遮闭、内槽微亮）、解锁发光（挡板升入顶沿、蜜琥珀顶灯与桥片核心发亮）、取走空槽（六条黄铜导轨空槽）三态，对外接口为 `Art/LeftBridgeCabinet.set_cabinet_state(unlocked, taken)` 与 `set_interlock_powered(powered)`，F6 按 `4` 循环预览；原左胸核心电缆收口到隔离舱东墙外接点，由隔离舱西墙引出一条新的联锁电缆（经 `LeftFarSwitch` 西北侧绕行）连至左桥片柜右下线耳，封舱锁定完成时自动点亮联锁电缆。
+
+右胸检修吊臂（`Art/RightGantry`）拆分为固定塔座（`TowerLayer`）、前景水平悬臂与滑轨（`BoomLayer` `z=11`）、可动滑车双爪（`TrolleyLayer` `z=10`）、重型装甲挡板（`BaffleLayer`）及地面落位垫（`PadLayer`），并在底座南侧凹位配设吊臂操作台（`ConsoleLayer`＋`Facilities/RightGantryConsoleBase`＋站位 `Markers/RightGantryConsole`）与沿右主电缆北侧接入塔座的地面控制线（`ConsoleCableLayer`）；流程可通过 `Art/RightGantry.set_gantry_state(baffle_moved, immediate = false)` 与 `is_baffle_moved()` / `is_animating()` 同步驱动操作台横推拨杆、控制线与状态灯并触发抓取→微升→沿横梁东移→落位→松爪动画；挡板原位与东侧落位区（`Reservations/RightBaffleDropZone` / `Markers/RightBaffleDropZone`，位于 `RightGantryBase` 与底灯 `C02` 以西）分别对应动态阻塞与遮光体 `RightBaffleOriginBlocker` 和 `RightBaffleDropBlocker`，F6 按 `5` 可实时预览整套往返移板效果。
+
+右桥片柜（`Art/RightBridgeCabinet` + `Markers/RightBridgeCabinet` + `Facilities/RightBridgeCabinetBase`）置于吊臂西侧格栅凹位正中 `Rect2(2070, 442, 92, 78)`（`CabinetLayer` `z=1`，位于挡板 `BaffleLayer` `z=2` 下方），水平镜像使线耳朝左接驳西来线路，底座采用与核心门右槽一致的**两道黄铜刻纹**；对外接口为 `Art/RightBridgeCabinet.set_cabinet_state(unlocked, taken)`、`set_interlock_powered(powered)`、`is_unlocked()` 与 `is_taken()`，F6 按 `6` 循环预览三态；[thorax_structure.gd](file:///Users/mac/GodotProjects/borrowed-light/scenes/levels/thorax/thorax_structure.gd) 已将原右胸核心主电缆从 `RightBridgeSocket` 收口接入该柜左下黄铜线耳（取消原中南侧冗余断尾）。
+
 本版按概念图摆放南侧接收套筒、左侧配电筒组与设备岛、右侧检修吊架与设备列，以及北侧的封闭核心门和休眠总机。碰撞与遮光多边形按美术底座调整。吊架悬臂单独分层，角色从下方经过时会被臂端遮挡。中央开阔甲板及左右两侧均保留试走路线。1 格 = 32 世界单位，扣除实体占位的净地板约 **2393 格²**。
 
 - `assets/sprites/environment/thorax/floor_tiles.png` 是独立生成的四格图集，含三种装甲钢板和一块通风格栅。用贴地材质绘制可编辑的甲板多边形，世界空间颗粒固定在一单位。各板磨损与色调按固定位置变化。
 - `assets/sprites/environment/thorax/parts/` 包含独立生成并从图集中分出的六类透明精灵。配电筒组、配电站、设备岛、检修机架、吊架和核心门各自落位，材质与绘制顺序可单独调整。井壁、肋骨、平台包边和线缆由 `thorax_structure.gd` 分层绘制。
 - 图集和设备精灵使用内置 imagegen 生成。钢板图集提示要求正俯视、四个等大方格、三种兼容磨损程度和一个深色格栅。设备图集提示以第一关素材的硬像素边缘为质感参考，按胸腔概念图的设备类型与靛蓝配色生成分开的透明部件。
 - 核心门框与门扇使用独立精灵，门环、随时间闪动的地板倒影和 `Lighting/CoreSpill` 实时光源分别绘制。四处照明点使用低矮电闸盒 `thorax_light_switch.tscn`，壳体和黄铜 T 形拨杆为独立精灵。拉闸后拨杆翻下，灯窗亮起蜜金色。
-- `Floors/Deck` 同时负责甲板纹理裁切、地板碰撞边界和周界遮光。 `Facilities` 的十个实体各自有独立碰撞和遮光。
+- `Floors/Deck` 同时负责甲板纹理裁切、地板碰撞边界和周界遮光。 `Facilities` 的实体各自有独立碰撞和遮光。
 - `Lighting` 提供 `pull_switch(world_position)` 和 `switch_pulled(switch_id)`，供正式玩家接入自己的交互输入。 `set_inspection_mode` 用于查看美术，`reset_lighting` 恢复区域断电。
 - `Markers` 保留原有稳定 ID，包含四组电闸和灯位、双插槽、总机、候选重试点以及核心转场点。核心门现阶段为封闭实体，正式门禁、桥片与总机行为由队友接入。参见 [Bible 第 6 节](bible/09_level_flow.md#6-第三关胸腔)。

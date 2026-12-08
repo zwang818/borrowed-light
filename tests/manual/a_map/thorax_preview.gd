@@ -20,9 +20,20 @@ const ROUTE_CENTER := Color("e9c887")
 @onready var status: Label = %Status
 @onready var spawn: Marker2D = $Map/Markers/PlayerSpawn
 @onready var core_door: Marker2D = $Map/Markers/CoreDoor
+@onready var core_service: Node2D = $Map/Art/CoreService
+@onready var left_chamber: Node2D = $Map/Art/LeftIsolationChamber
+@onready var left_cabinet: Node2D = $Map/Art/LeftBridgeCabinet
+@onready var right_gantry: Node2D = $Map/Art/RightGantry
+@onready var right_cabinet: Node2D = $Map/Art/RightBridgeCabinet
 
 var _overview := false
 var _inspection := false
+var _left_bridge_seated := false
+var _right_bridge_seated := false
+var _chamber_state := 0
+var _cabinet_state := 0
+var _right_baffle_moved := false
+var _right_cabinet_state := 0
 var _nearby_switch: Marker2D
 var _guide_labels: Array[Label] = []
 
@@ -76,8 +87,25 @@ func _build_guides() -> void:
 	for body in map.get_node("Facilities").get_children():
 		_add_collision_guide(body)
 	for marker in map.get_node("Markers").get_children():
-		if marker.get_meta("role", "") == "light_switch":
-			_add_guide_label("电闸", marker.position + Vector2(14, 16))
+		match marker.get_meta("role", ""):
+			"light_switch":
+				_add_guide_label("电闸", marker.position + Vector2(14, 16))
+			"core_maintenance_console":
+				_add_guide_label("核心门检修台", marker.position + Vector2(14, 16))
+			"bridge_socket":
+				_add_guide_label("桥片槽", marker.position + Vector2(14, 16))
+			"isolation_chamber":
+				_add_guide_label("隔离舱", marker.position + Vector2(14, 16))
+			"sealing_console":
+				_add_guide_label("封舱台", marker.position + Vector2(14, 16))
+			"left_bridge_cabinet":
+				_add_guide_label("左桥片柜", marker.position + Vector2(14, 16))
+			"baffle_drop_zone":
+				_add_guide_label("挡板落位区", marker.position + Vector2(14, 16))
+			"right_gantry_console":
+				_add_guide_label("吊臂操作台", marker.position + Vector2(14, 16))
+			"right_bridge_cabinet":
+				_add_guide_label("右桥片柜", marker.position + Vector2(14, 16))
 	_set_guides(false)
 
 func _add_collision_guide(body: Polygon2D) -> void:
@@ -153,6 +181,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			lighting.set_inspection_mode(_inspection)
 		KEY_E:
 			lighting.pull_switch(player.global_position)
+		KEY_1:
+			_left_bridge_seated = not _left_bridge_seated
+			core_service.set_bridge_state(_left_bridge_seated, _right_bridge_seated)
+		KEY_2:
+			_right_bridge_seated = not _right_bridge_seated
+			core_service.set_bridge_state(_left_bridge_seated, _right_bridge_seated)
+		KEY_3:
+			_chamber_state = (_chamber_state + 1) % 3
+			left_chamber.set_chamber_state(_chamber_state >= 1, _chamber_state == 2)
+		KEY_4:
+			_cabinet_state = (_cabinet_state + 1) % 3
+			left_cabinet.set_cabinet_state(_cabinet_state >= 1, _cabinet_state == 2)
+		KEY_5:
+			_right_baffle_moved = not _right_baffle_moved
+			right_gantry.set_gantry_state(_right_baffle_moved)
+		KEY_6:
+			_right_cabinet_state = (_right_cabinet_state + 1) % 3
+			right_cabinet.set_cabinet_state(_right_cabinet_state >= 1, _right_cabinet_state == 2)
 		KEY_G:
 			_set_guides(not $Guides.visible)
 		KEY_R:
@@ -168,6 +214,19 @@ func _reset() -> void:
 	_overview = false
 	_nearby_switch = null
 	lighting.reset_lighting()
+	_left_bridge_seated = false
+	_right_bridge_seated = false
+	core_service.set_bridge_state(false, false)
+	_chamber_state = 0
+	left_chamber.set_chamber_state(false, false, true)
+	_cabinet_state = 0
+	left_cabinet.set_cabinet_state(false, false)
+	left_cabinet.set_interlock_powered(false)
+	_right_baffle_moved = false
+	right_gantry.set_gantry_state(false, true)
+	_right_cabinet_state = 0
+	right_cabinet.set_cabinet_state(false, false)
+	right_cabinet.set_interlock_powered(false)
 	_update_camera()
 	_update_status()
 
@@ -175,6 +234,23 @@ func _update_status() -> void:
 	var view := "全图" if _overview else "跟随"
 	var mode := "明亮检查" if _inspection else "玩家暗场"
 	var message := mode + " · " + view
+	if _left_bridge_seated or _right_bridge_seated:
+		var installed := int(_left_bridge_seated) + int(_right_bridge_seated)
+		message += "    桥片预览 %d/2" % installed
+	if _chamber_state == 1:
+		message += "    隔离舱: 入舱就绪"
+	elif _chamber_state == 2:
+		message += "    隔离舱: 封舱锁定"
+	if _cabinet_state == 1:
+		message += "    左片柜: 已解锁可取"
+	elif _cabinet_state == 2:
+		message += "    左片柜: 空槽已取出"
+	if _right_baffle_moved:
+		message += "    右吊臂: 挡板已移开"
+	if _right_cabinet_state == 1:
+		message += "    右片柜: 已解锁可取"
+	elif _right_cabinet_state == 2:
+		message += "    右片柜: 空槽已取出"
 	if is_instance_valid(_nearby_switch):
 		message += "    区域灯已亮" if lighting.is_switch_on(_nearby_switch.object_id) else "    E 拉下照明电闸"
 	status.text = message
