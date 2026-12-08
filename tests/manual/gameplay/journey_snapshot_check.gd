@@ -134,7 +134,7 @@ func _write() -> void:
 func _read() -> void:
 	var abdomen = await _continue_from_title(ABDOMEN_PATH)
 	assert(abdomen.player.global_position.is_equal_approx(abdomen._find_spawn_position()))
-	assert(abdomen.player.health == 2 and is_equal_approx(abdomen.player.web_speed_factor, 0.6))
+	assert(abdomen.player.health == abdomen.player.max_health - 1 and is_equal_approx(abdomen.player.web_speed_factor, 0.6))
 	assert(abdomen.player.pulse_gun.state == abdomen.player.pulse_gun.State.IDLE)
 	assert(is_equal_approx(abdomen.player.pulse_gun.minimum_shot_interval, 0.40))
 	assert(not abdomen.player.pulse_gun.release_requested)
@@ -159,7 +159,7 @@ func _read() -> void:
 	var spawn = spine.get_node("SpawnPoints/PlayerSpawn")
 	var player = spawn.get_node("Player")
 	assert(player.global_position.is_equal_approx(spine.first_fall_spawn.global_position))
-	assert(player.health == 2 and player.scatter_unlocked and player.selected_mode == player.AttackMode.SCATTER)
+	assert(player.health == player.max_health - 1 and player.scatter_unlocked and player.selected_mode == player.AttackMode.SCATTER)
 	assert(is_equal_approx(player.scatter_remaining, 0.47))
 	var sentry = spine.enemies[0]
 	assert(sentry.state == sentry.State.BURST and sentry.shots_left == 2 and sentry.shot_index == 4)

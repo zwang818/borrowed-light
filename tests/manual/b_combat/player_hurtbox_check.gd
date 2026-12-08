@@ -7,6 +7,7 @@ func run() -> void:
 	current_scene = room
 	room.process_mode = Node.PROCESS_MODE_DISABLED
 	var player = room.get_node("SpawnPoints/PlayerSpawn/Player")
+	var full_health: int = player.max_health
 	var enemy = room.get_node("SpawnPoints/CleanerSpawn/Cleaner")
 	player.process_mode = Node.PROCESS_MODE_ALWAYS
 	player.set_physics_process(false)
@@ -34,7 +35,7 @@ func run() -> void:
 	bullet.global_position = Vector2(150,165)
 	bullet.direction = Vector2.RIGHT
 	bullet._physics_process(0.5)
-	assert(player.health == 2 and bullet.spent)
+	assert(player.health == full_health - 1 and bullet.spent)
 	# Silk uses that same silhouette and still never damages.
 	var web = preload("res://tests/manual/b_combat/web_projectile.gd").new()
 	web.source = enemy
@@ -42,7 +43,7 @@ func run() -> void:
 	web.global_position = Vector2(150,165)
 	web.direction = Vector2.RIGHT
 	web._physics_process(0.5)
-	assert(player.health == 2 and player.web_slow_remaining == 2.0)
+	assert(player.health == full_health - 1 and player.web_slow_remaining == 2.0)
 	player.invulnerability_remaining = 0.0
 	enemy.global_position = Vector2(165,165)
 	enemy.configure(player,func(_e): return true,func(): return false)
@@ -50,9 +51,9 @@ func run() -> void:
 	enemy.locked_direction = Vector2.RIGHT
 	enemy.attack_hit = false
 	enemy.try_melee_hit()
-	assert(player.health == 1)
+	assert(player.health == full_health - 2)
 	enemy.try_melee_hit()
-	assert(player.health == 1)
+	assert(player.health == full_health - 2)
 	# Exercise every animated/mirrored pose and raised weapon arm.
 	for direction in range(8):
 		for frame in range(8):
@@ -62,10 +63,10 @@ func run() -> void:
 			hurtbox.sync_pose()
 			assert(hurtbox.shapes.size()>0)
 	player.invulnerability_remaining = 0.0
-	player.apply_damage(1)
+	player.apply_damage(player.health)
 	await process_frame
 	assert(hurtbox.collision_layer == 0)
-	player.restore_player(Vector2(200,200),3,[&"pulse_gun"])
+	player.restore_player(Vector2(200, 200), full_health, [&"pulse_gun"])
 	await process_frame
 	assert(hurtbox.collision_layer == 2 and player.collision_layer == 0)
 	room.queue_free()

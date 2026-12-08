@@ -92,11 +92,13 @@ func run_checks() -> void:
 		check(not label.text.contains("当前目标") and not label.text.contains("前往上方"), "No persistent objective guidance")
 	check(not level.player.pulse_gun_equipped, "No attack before learning")
 	var hearts = level.health_display
-	check(hearts.heart_count() == 3 and is_equal_approx(hearts.heart_fill(2), 1), "Three full hearts reflect starting health")
+	check(hearts.heart_count() == 5 and is_equal_approx(hearts.heart_fill(4), 1)
+		and hearts.value_label.text == "HP 5 / 5" and hearts._status.visible,
+		"Five full hearts, the HP counter, and the status reflect starting health")
 	# Fractional view snapshots exercise half-heart rendering without changing B damage.
-	hearts.set_health(2.5, 3)
-	check(is_equal_approx(hearts.heart_fill(2), 0.5), "Half-heart fill is represented exactly")
-	hearts.set_health(0, 3)
+	hearts.set_health(4.5, 5)
+	check(is_equal_approx(hearts.heart_fill(4), 0.5), "Half-heart fill is represented exactly")
+	hearts.set_health(0, 5)
 	check(is_zero_approx(hearts.heart_fill(0)) and hearts._status.text == "离线", "Zero health leaves empty casings and offline state")
 	level._update_hp_bar()
 	await interact_at(level, level.VOICE_POINT)
