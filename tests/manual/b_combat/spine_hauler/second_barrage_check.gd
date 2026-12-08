@@ -50,11 +50,20 @@ var chase_interceptions: Array[Dictionary] = []
 
 func run() -> void:
 	chase_active = OS.get_cmdline_user_args().has("--chase")
-	create_timer(540.0 if chase_active else 165.0, true, false, true).timeout.connect(func(): quit(1))
+	var edge_fixtures := chase_active and OS.get_cmdline_user_args().has("--chase-edge-fixtures-only")
+	var timeout := 150.0 if edge_fixtures else (540.0 if chase_active else 165.0)
+	create_timer(timeout, true, false, true).timeout.connect(func(): quit(1))
 	skip_chase_damage = (OS.get_cmdline_user_args().has("--chase-no-early-damage")
 		or OS.get_cmdline_user_args().has("--chase-no-early-cores"))
 	assert(await open_barrage_room())
 	if chase_active:
+		if edge_fixtures:
+			key(KEY_F9)
+			assert(await until(func(): return room.stage == room.Stage.COMBAT, 60))
+			assert(await check_chase_edge_fixtures())
+			await finish_room()
+			quit()
+			return
 		if OS.get_cmdline_user_args().has("--chase-fixtures-only"):
 			key(KEY_F9)
 			assert(await until(func(): return room.stage == room.Stage.COMBAT, 60))
@@ -822,6 +831,227 @@ func check_chase_sweep_death() -> bool:
 	assert(paused and not room.exit_door.is_open)
 	await capture("chase-sweep-death")
 	print("BARRAGE_CHASE_SWEEP_DEATH_PASS")
+	return true
+
+
+func check_chase_edge_fixtures() -> bool:
+	assert(await reset_chase_edge())
+	var row: Vector2 = chase_expected_stops[0]
+	for y: float in [-200.0, 0.0, 208.0]:
+		var from: Vector2 = room.second.to_global(Vector2(row.x - 124.0, y))
+		assert(room.combat.body_fits(from, room.combat.player_radius))
+		stand_at(from)
+		var contact: KinematicCollision2D = hero.move_and_collide(room.second.global_transform.x * 185.0)
+		assert(contact != null and contact.get_collider().name == &"BarrageHull",
+			"The mounted hull must block the player at the head, middle and tail.")
+		var stopped_x: float = room.second.to_local(room.runner.feet.global_position).x
+		if y < -150.0:
+			assert(stopped_x < row.x - 90.0, "The player must stop in front of the head art.")
+		else:
+			assert(stopped_x > row.x - 75.0 and stopped_x < row.x - 43.0,
+				"The middle and tail must retain the normal attack approach.")
+	print("BARRAGE_CHASE_EDGE_HULL_PASS")
+	assert(check_chase_floor_contact())
+	for dodge: bool in [false, true]:
+		for foot: Vector2 in [Vector2(370.0, -220.0), Vector2(420.0, 210.0)]:
+			assert(await reset_chase_edge())
+			assert(await check_chase_edge_head_attack(foot, &"fireball", dodge))
+		for y: float in [-220.0, 210.0]:
+			assert(await check_chase_edge_advance(y, dodge))
+	assert(await reach_chase_edge_terminal())
+	for dodge: bool in [false, true]:
+		for side: float in [-1.0, 1.0]:
+			var foot := find_chase_terminal_edge(side)
+			assert(foot.is_finite(), "The final arena needs a walkable blind spot on both edges.")
+			assert(await check_chase_edge_head_attack(foot, &"breath", dodge))
+	assert(await reset_chase_edge())
+	print("BARRAGE_CHASE_EDGE_FIXTURES_PASS")
+	return true
+
+
+func reset_chase_edge() -> bool:
+	key(KEY_P)
+	await frames(3)
+	return check_chase_reset()
+
+
+func check_chase_edge_head_attack(local_foot: Vector2, kind: StringName, dodge: bool) -> bool:
+	var initial_segment: int = barrage.chase_segment
+	var foot: Vector2 = room.second.to_global(local_foot)
+	assert(room.combat.body_fits(foot, room.combat.player_radius))
+	assert(barrage._has_close_blind_spot(foot), "The fixture must be outside all legal primary firing angles.")
+	stand_at(foot)
+	hero.health = hero.max_health
+	hero.invulnerability_remaining = 10.0
+	await frames(2)
+	assert(room.runner.feet.global_position.distance_to(foot) < 1.0, "The edge footing must be outside the physical hull.")
+	var completed := chase_primary_completions
+	var warned := func() -> bool:
+		return (barrage.state == &"head_warning" and barrage.head_attack_kind == kind
+			and not barrage.demolishing)
+	assert(await until(warned, 720), "The held edge %s must draw a warned %s from normal AI." % [local_foot, kind])
+	assert(barrage.chase_segment == initial_segment and room.runner.feet.global_position.distance_to(foot) < 1.0)
+	if kind == &"fireball":
+		assert(chase_primary_completions > completed)
+	var fire = barrage._head_fire
+	var footprint: Array[PackedVector2Array] = fire.warning_polygons()
+	assert(inside_footprint(foot, footprint), "The warning must cover the player's actual footing.")
+	var was_fired := _attack_count(kind)
+	var impacts := chase_fireball_impacts.size()
+	var health: int = hero.health
+	hero.invulnerability_remaining = 0.0
+	if dodge:
+		await frames(6)
+		var escape := find_chase_edge_dodge(foot, footprint)
+		assert(escape.is_finite() and await place_feet(escape, 4.0), "The %s warning needs a reachable dodge at %s." % [kind, local_foot])
+	assert(await until(func(): return _attack_count(kind) > was_fired, 145))
+	if kind == &"fireball":
+		assert(await until(func(): return chase_fireball_impacts.size() > impacts, 155))
+	else:
+		assert(fire._breath_floor == footprint, "The breath must reuse the warning polygon for physical damage.")
+		if dodge:
+			assert(await until(func(): return fire._breath_floor.is_empty(), 235))
+		else:
+			assert(await until(func(): return hero.health < health, 145))
+	if dodge:
+		assert(hero.health == health and not hero.is_dead, "A real sidestep must avoid the head attack.")
+	else:
+		var damage: int = room.combat.blast_damage if kind == &"fireball" else room.combat.burn_damage
+		assert(hero.health == health - damage, "Holding the position must take the warned head hit.")
+	completed = chase_primary_completions
+	var sweep_before := _attack_count(&"sweep")
+	hero.invulnerability_remaining = 12.0
+	assert(await until(func(): return _attack_count(&"sweep") > sweep_before and chase_primary_completions > completed, 750),
+		"Corner pressure must return to a real turret discharge and completed salvo.")
+	print("BARRAGE_CHASE_EDGE_HEAD_ATTACK_PASS kind=", kind, " segment=", initial_segment,
+		" foot=", local_foot, " dodged=", dodge)
+	return true
+
+
+func find_chase_edge_dodge(foot: Vector2, footprint: Array[PackedVector2Array]) -> Vector2:
+	for distance: float in [26.0, 40.0, 56.0, 76.0, 96.0, 116.0, 142.0, 168.0]:
+		for i in 24:
+			var offset := Vector2.from_angle(i * TAU / 24.0) * distance
+			var at := foot + offset
+			if (clear_from_chase_warning(at, footprint) and chase_walk_clear_of_fire(foot, at)
+					and hero.move_and_collide(offset, true) == null):
+				return at
+	return Vector2.INF
+
+
+func reach_chase_edge_terminal() -> bool:
+	assert(await reset_chase_edge())
+	var last: int = room.chase_valves.size() - 1
+	# Arrange the earlier three defeats, then use the full real fourth advance into FinalArena.
+	for index in last:
+		barrage.chase_segment = index
+		assert(break_chase_edge_valve(index))
+	room.barrage_salvage.reset()
+	barrage.chase_segment = last
+	var dock := chase_expected_stops[last]
+	var travel := chase_expected_stops[last - 1].x - dock.x
+	room.present_barrage_advance(dock, room.barrage_art.advance_end_time(travel), travel)
+	room.barrage_art.end_advance()
+	var safe := chase_footing(chase_expected_stops[-1].x - 168.0, 0.0)
+	assert(safe.is_finite())
+	stand_at(safe)
+	assert(break_chase_edge_valve(last))
+	barrage._begin_chase_advance()
+	assert(await until(func(): return barrage.state == &"rest" and barrage.chase_segment == last + 1, 550))
+	assert(check_chase_stop(last + 1) and not hero.is_dead)
+	for index in room.chase_valves.size():
+		assert(room.chase_valve_health(index) == 0 and not room.cover_is_live(room.chase_valves[index]))
+	return true
+
+
+func find_chase_terminal_edge(side: float) -> Vector2:
+	var row: float = room.barrage_position.position.x
+	for clearance: float in [116.0, 112.0, 110.0, 108.0, 106.0, 130.0, 143.0, 154.0, 95.0, 82.0, 72.0, 65.0, 58.0]:
+		var x := row - clearance
+		var span: Vector2 = room.barrage_deck_edges(x)
+		for inset: float in [24.0, 16.0, 13.0, 11.0, 19.0, 32.0, 40.0, 48.0, 56.0]:
+			var local := Vector2(x, span.x + inset if side < 0.0 else span.y - inset)
+			var foot: Vector2 = room.second.to_global(local)
+			var body := hero.global_transform
+			body.origin += foot - room.runner.feet.global_position
+			if (room.combat.body_fits(foot, room.combat.player_radius + 1.0)
+					and not hero.test_move(body, Vector2.ZERO, null, hero.safe_margin, true)
+					and barrage._has_close_blind_spot(foot)):
+				return local
+	return Vector2.INF
+
+
+func check_chase_edge_advance(y: float, retreat: bool) -> bool:
+	assert(await reset_chase_edge())
+	var local := Vector2(370.0, y)
+	var foot: Vector2 = room.second.to_global(local)
+	assert(room.combat.body_fits(foot, room.combat.player_radius))
+	stand_at(foot)
+	assert(break_chase_edge_valve(0))
+	barrage._begin_chase_advance()
+	assert(barrage.state == &"advance_warning")
+	var health: int = hero.health
+	var signals := death_count
+	var row: float = chase_expected_stops[0].x
+	assert(await until(func(): return barrage.elapsed >= 0.20, 35))
+	assert(barrage.state == &"advance_warning" and is_equal_approx(room.barrage_position.position.x, row))
+	assert(hero.health == health and death_count == signals and chase_edge_hull_ahead(),
+		"The warning must be safe with the physical hull still blocking this edge.")
+	var safe_x: float = chase_expected_stops[1].x - barrage.ADVANCE_FRONT - 38.0
+	if retreat:
+		var safe := chase_footing(safe_x, y)
+		if not safe.is_finite() or absf(room.second.to_local(safe).y) < 155.0:
+			safe = chase_footing(safe_x, signf(y) * 175.0)
+		assert(await place_feet(safe, 6.0), "The edge must offer a real retreat route past the red line.")
+	assert(await until(func(): return barrage.state == &"advance", 90))
+	assert(hero.health == health and death_count == signals and not room._barrage_barrier.disabled,
+		"Entering the active state at zero displacement must preserve health.")
+	if retreat:
+		assert(await until(func(): return room.barrage_position.position.x < row - 0.2, 35))
+		assert(barrage.state == &"advance" and chase_edge_hull_ahead(),
+			"The moving hull must still oppose crossing across a walkable edge.")
+		assert(await until(func(): return barrage.state == &"rest", 360))
+		assert(hero.health == health and not hero.is_dead and check_chase_stop(1))
+	else:
+		assert(await until(func(): return hero.is_dead, 150), "The active push must sweep both edges of the deck.")
+		assert(death_count == signals + 1 and barrage.state == &"idle")
+		assert(room.barrage_position.position.x < row, "The lethal contact must follow actual row movement.")
+		assert(await until(func(): return room.death_menu.page == room.MENUS.Page.DEATH, 1200))
+	print("BARRAGE_CHASE_EDGE_ADVANCE_PASS y=", y, " retreated=", retreat)
+	return true
+
+
+func break_chase_edge_valve(index: int) -> bool:
+	var center: Vector2 = room.chase_valve_center(index)
+	var wall: Dictionary = room.combat.cast_wall(center + room.second.global_transform.x * 80.0, center)
+	assert(wall.get("collider") == room.chase_valves[index].get_parent())
+	for hit in CHASE_VALVE_MAX:
+		assert(room.damage_chase_valve(index, wall, wall.position, 9100 + index * CHASE_VALVE_MAX + hit)
+			== (hit == CHASE_VALVE_MAX - 1))
+	return true
+
+
+func chase_edge_hull_ahead() -> bool:
+	var foot: Vector2 = room.second.to_local(room.runner.feet.global_position)
+	var distance: float = room.barrage_position.position.x - foot.x + 60.0
+	var motion: Vector2 = room.second.global_transform.x * distance
+	var contact: KinematicCollision2D = hero.move_and_collide(motion, true)
+	return contact != null and contact.get_collider() == room._barrage_barrier.get_parent()
+
+
+func check_chase_floor_contact() -> bool:
+	for dock: Vector2 in [chase_expected_stops[0], chase_expected_stops[-1]]:
+		var x: float = dock.x - barrage.ADVANCE_FRONT
+		var span: Vector2 = room.barrage_deck_edges(x)
+		for side: float in [-1.0, 1.0]:
+			var edge := Vector2(x, span.x if side < 0.0 else span.y)
+			var outside := edge + Vector2.DOWN * side * 26.0
+			var inside := edge - Vector2.DOWN * side * 26.0
+			assert(room.barrage_floor_contact(outside, outside, 0.0, 1.0) == INF)
+			assert(room.barrage_floor_contact(outside, inside, 0.0, 0.4) == INF)
+			assert(is_equal_approx(room.barrage_floor_contact(outside, inside, 0.0, 1.0), 0.5))
+			assert(is_equal_approx(room.barrage_floor_contact(outside, inside, 0.7, 1.0), 0.7))
+	print("BARRAGE_CHASE_EDGE_DECK_CLIP_PASS")
 	return true
 
 
@@ -2086,11 +2316,19 @@ func safe_lane_point(deck_x: float, lanes: Array) -> Vector2:
 
 
 func clean_walk(from: Vector2, to: Vector2) -> bool:
-	var barrier: CollisionShape2D = room._barrage_barrier
+	var barrier: CollisionPolygon2D = room._barrage_barrier
 	if is_instance_valid(barrier) and not barrier.disabled:
-		var hull := barrier.shape as RectangleShape2D
-		var front: float = room.second.to_local(barrier.global_position).x - hull.size.x * 0.5
-		if room.second.to_local(to).x + room.combat.player_radius + 1.0 >= front:
+		var query := PhysicsShapeQueryParameters2D.new()
+		query.shape = room.runner.feet.shape
+		query.collision_mask = barrier.get_parent().collision_layer
+		query.transform = Transform2D(0.0, from)
+		query.motion = to - from
+		var world := barrier.get_world_2d().direct_space_state
+		if world.cast_motion(query)[0] < 1.0:
+			return false
+		query.transform.origin = to
+		query.motion = Vector2.ZERO
+		if not world.intersect_shape(query, 1).is_empty():
 			return false
 	if not room.combat.cast_wall(from, to).is_empty():
 		return false

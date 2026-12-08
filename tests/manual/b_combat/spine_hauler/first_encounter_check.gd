@@ -5,6 +5,7 @@ const BOSS := preload("hauler.gd")
 const CUT := preload("first_encounter.gd")
 const FIGHT := preload("first_combat.gd")
 const MOVE := [&"move_right", &"move_left", &"move_down", &"move_up"]
+const BODY_HEALTH := 10
 
 var room
 var hero: CharacterBody2D
@@ -85,7 +86,7 @@ func verify_valve_break() -> void:
 	var boss = room.boss
 	var charge = boss.first_charge
 	assert(hero.controls_enabled and boss.phase == BOSS.Phase.WATCH)
-	assert(fight.health_bar.visible and charge.valve_hits == 0 and not fight.vulnerable)
+	assert(fight.health_bar.visible and charge.armor_remaining() == 3 and not fight.vulnerable)
 	var bait: Vector2 = room.first.to_global(Vector2(60, 0))
 	for count in range(1, 4):
 		assert(await until(func(): return boss.parts[0].global_position.distance_to(bait) > 56.0, 120))
@@ -95,7 +96,7 @@ func verify_valve_break() -> void:
 		var heading: Vector2 = charge.axis
 		var end: Vector2 = boss.dash_end
 		var contact := fight.cast_wall(boss.dash_start, charge.finish_point + heading)
-		assert(contact.get("collider") == boss.valve_body and charge.valve_hits == count - 1,
+		assert(contact.get("collider") == boss.valve_body and charge.armor_hits == count - 1,
 			"Impact %d must see a locked line through the original valve" % count)
 		assert(charge.face_flash_left > 0.0 and not charge.face_flash_points.is_empty())
 		assert(start.distance_to(Geometry2D.get_closest_point_to_segment(start, boss.dash_start, charge.finish_point)) < 1.0)
@@ -104,7 +105,7 @@ func verify_valve_break() -> void:
 			await capture("first_warning")
 		await approach(room.first.to_global(Vector2(60, 98)), true)
 		assert(hero.global_position.distance_to(start) > 64.0)
-		assert(await until(func(): return charge.valve_hits == count, 120))
+		assert(await until(func(): return charge.armor_hits == count, 120))
 		assert(boss.dash_end == end and charge.axis == heading and hero.health == hp)
 		assert(charge.last_terminal == &"valve_front" and charge.heavy_impact and charge.impact_left > 0.0)
 		assert(not boss.latches[0].exposed and not fight.vulnerable and fight.health_bar.visible)
@@ -118,17 +119,76 @@ func verify_valve_break() -> void:
 			await frames(2)
 			launch(armored.global_position)
 			assert(await until(func(): return boss.parts.any(func(shell): return shell.flash > 0.0), 26))
-			assert(charge.valve_hits == 1 and fight.health == 0 and not fight.broken)
+			assert(charge.armor_hits == 1 and fight.health == 0 and not fight.broken)
+	assert(await verify_broken_armor())
+	print("HAULER_ARMOR_VALVE_PASS Valve0 x3, body health ", fight.health)
+
+
+func verify_broken_armor() -> bool:
+	var boss = room.boss
+	assert(boss.first_charge.armor_hits == 3)
+	assert(boss.first_charge.armor_remaining() == 0)
 	assert(fight.state == FIGHT.Step.BREAK, "The third collision starts breaking armor without a shot")
 	assert(await until(func(): return fight.broken))
 	assert(not fight.vulnerable and fight.health_bar.visible)
 	await capture("armor_cracked")
 	assert(await until(func(): return fight.vulnerable and fight.health_bar.visible))
-	assert(fight.health == 30 and fight.broken and fight.deck_locked and cut.stage == CUT.Stage.QUIET)
+	assert(fight.health == BODY_HEALTH and fight.combat_health == BODY_HEALTH)
+	assert(fight.broken and fight.deck_locked and cut.stage == CUT.Stage.QUIET)
 	assert(not room.combat_text.text.contains("清运机") and is_zero_approx(fight.health_bar.global_rotation))
 	assert(fight.health_bar.global_position.is_equal_approx(boss.parts[0].global_position + FIGHT.HEALTH_OFFSET))
 	await capture("armor_broken")
-	print("VALVE_THREE_IMPACTS_PASS overhead armor depletes across three valve hits before 30 combat pips")
+	return true
+
+
+func verify_wall_armor_routes() -> bool:
+	for route in [
+		[&"wall_front", &"wall_front", &"wall_front"],
+		[&"wall_front", &"valve_front", &"wall_front"],
+	]:
+		await start_walk()
+		assert(await wait_for_armored_handoff())
+		if route[1] == &"valve_front":
+			assert(await verify_armor_contact(&"wall_front", 0))
+			hero.apply_damage(hero.max_health)
+			assert(hero.is_dead)
+			key(KEY_R)
+			assert_reset()
+			await start_walk()
+			assert(await wait_for_armored_handoff())
+			print("HAULER_ARMOR_RETRY_PASS full armor after death")
+		for i in route.size():
+			assert(await verify_armor_contact(route[i], i))
+		assert(await verify_broken_armor())
+		print("HAULER_ARMOR_ROUTE_PASS ", route, " body health ", fight.health)
+		key(KEY_R)
+		assert_reset()
+	return true
+
+
+func verify_armor_contact(terminal: StringName, prior: int) -> bool:
+	var boss = room.boss
+	var charge = boss.first_charge
+	assert(charge.armor_hits == prior and not fight.vulnerable and fight.health == 0)
+	var valve_hit := terminal == &"valve_front"
+	var bait := Vector2(60.0, 0.0) if valve_hit else Vector2(146.0, -78.0)
+	var escape := Vector2(60.0, 98.0) if valve_hit else Vector2(231.0, -51.0)
+	stand(bait.x, bait.y)
+	assert(await until(func(): return charge.locked and boss.phase == BOSS.Phase.WINDUP, 160))
+	assert(charge.forecast_face.get("kind") == terminal,
+		"Expected %s from %s, got %s" % [terminal, room.first.to_local(boss.dash_start), charge.forecast_face])
+	var hp: int = hero.health
+	var locked_axis: Vector2 = charge.axis
+	await approach(room.first.to_global(escape), true)
+	assert(await until(func(): return charge.armor_hits > prior, 140))
+	assert(charge.armor_hits == prior + 1 and charge.last_terminal == terminal)
+	assert(charge.armor_remaining() == 2 - prior)
+	assert(charge.axis == locked_axis and charge.heavy_impact and hero.health == hp)
+	if valve_hit:
+		assert(absf(room.first.to_local(charge.impact_point).x - 32.0) < 1.2)
+	else:
+		assert(absf(room.first.to_local(charge.impact_point).y + 96.0) < 1.2)
+	return true
 
 
 func assert_reset() -> void:
@@ -136,7 +196,7 @@ func assert_reset() -> void:
 	assert(room.boss.phase == BOSS.Phase.WAIT and cut.stage == CUT.Stage.QUIET)
 	assert(room.boss.hp == 1 and not room.boss.latches[0].exposed)
 	assert(not cut.landing_overlay.visible and not room.boss.visual.armor_overlay.visible)
-	assert(room.boss.first_charge.valve_hits == 0 and room.boss.first_charge.impact_left == 0.0)
+	assert(room.boss.first_charge.armor_remaining() == 3 and room.boss.first_charge.impact_left == 0.0)
 	assert(not fight.health_bar.visible)
 	assert(not fight.deck_locked and fight.health == 0 and not fight.grabbed and not fight.broken
 		and not is_instance_valid(fight.fire.shot) and fight.fire.patches.is_empty())
@@ -254,10 +314,12 @@ func verify_large_targets() -> void:
 	for i in boss.parts.size():
 		var part: Node2D = boss.parts[i]
 		var from: Vector2 = part.global_position - across * (part.radius + 22.0)
+		var before := fight.health
 		recorded[0] = null
 		hero.pulse_gun.spawn_wave(from, across, 105.0, false)
 		assert(await until(func(): return recorded[0] != null, 12), "Body section %d resolves a real pulse" % i)
 		assert(recorded[0] == part, "Body section %d owns its collision response" % i)
+		assert(fight.health == before - 1, "A real pulse drains one health through each section")
 	hero.pulse_gun.wave_resolved.disconnect(store_hit)
 	var prior := hero.global_position
 	for i in [3, 4, 6]:
@@ -529,6 +591,7 @@ func verify_tail_exits() -> void:
 func pulse_down() -> void:
 	# Drain the full combat health using the shipped gun's continuous collision.
 	var boss = room.boss
+	var before_finish := fight.health
 	hero.invulnerability_remaining = 100.0
 	for i in range(fight.combat_health * 2):
 		if fight.health <= 0:
@@ -546,6 +609,7 @@ func pulse_down() -> void:
 		"Real projectiles drain all combat HP before retreat (boss %d, player %d)" % [fight.health, hero.health])
 	assert(fight.deck_locked and not fight.health_bar.visible)
 	await capture("zero_health")
+	print("HAULER_PULSE_FINISH_PASS body health ", before_finish, " to 0, retreat began")
 
 
 func verify_bite_and_fire() -> void:
@@ -665,7 +729,7 @@ func verify_valve_positioning() -> void:
 		if stays_hidden:
 			assert(fight.cast_wall(start, hero.global_position).get("collider") == boss.valve_body)
 			assert(await until(func(): return charge.shift_goal >= 0.0, 35))
-			assert(boss.phase == BOSS.Phase.WATCH and not charge.locked and charge.valve_hits == 0)
+			assert(boss.phase == BOSS.Phase.WATCH and not charge.locked and charge.armor_hits == 0)
 			assert(await until(func(): return charge.locked, 260))
 			assert(start.distance_to(boss.dash_start) > 55.0)
 			assert(fight.cast_wall(boss.dash_start, hero.global_position).is_empty())
@@ -678,7 +742,7 @@ func verify_valve_positioning() -> void:
 			var endpoint: Vector2 = boss.dash_end
 			await approach(room.first.to_global(Vector2(55, 148)), true)
 			assert(await until(func(): return charge.last_terminal == &"glance", 100))
-			assert(not boss.latches[0].exposed and not boss.first_valve_hit and charge.valve_hits == 0)
+			assert(not boss.latches[0].exposed and not boss.first_valve_hit and charge.armor_hits == 0)
 			assert(charge.impact_left > 0.0 and not charge.heavy_impact)
 			assert(boss.parts[0].global_position.distance_to(endpoint) < 2.0)
 			await capture("valve_glance")
@@ -698,40 +762,67 @@ func verify_oblique_and_wall() -> void:
 		var bait := Vector2(58, 34) if hits_valve else Vector2(166, -78)
 		stand(bait.x, bait.y)
 		assert(await until(func(): return charge.locked, 140))
-		assert(charge.valve_hits == 0 and (charge.face_flash_left > 0.0) == hits_valve)
+		assert(charge.armor_hits == 0 and charge.face_flash_left > 0.0)
 		assert(fight.cast_wall(boss.dash_start, charge.finish_point + charge.axis).get("collider") != boss.valve_body)
 		var escape := Vector2(58, 138) if hits_valve else Vector2(240, 9)
-		var expected := &"valve_front" if hits_valve else &"obstacle"
+		var expected := &"valve_front" if hits_valve else &"wall_front"
 		await approach(room.first.to_global(escape), true)
 		assert(await until(func(): return charge.last_terminal == expected, 110))
-		assert(charge.valve_hits == int(hits_valve) and charge.heavy_impact == hits_valve)
+		assert(charge.armor_hits == 1 and charge.heavy_impact)
 		var impact: Vector2 = room.first.to_local(charge.impact_point)
 		if hits_valve:
 			assert(absf(impact.x - 32.0) < 1.2, "Side probe recognizes the real front face")
 		else:
 			assert(absf(impact.y + 96.0) < 1.2, "First obstacle is the original north wall")
-		print("VALVE_LIVE_CONTACT_PASS %s at %s, count=%d" % [expected, impact, charge.valve_hits])
+		print("HAULER_ARMOR_LIVE_CONTACT_PASS %s at %s, count=%d" % [expected, impact, charge.armor_hits])
 		key(KEY_R)
 		assert_reset()
 
 
-func verify_armored_charge_damage() -> void:
+func verify_wall_glance() -> bool:
 	var boss = room.boss
 	await start_walk()
 	assert(await wait_for_armored_handoff())
-	stand(60.0, 0.0)
-	var health_before: int = hero.health
-	var hits_taken: Array[int] = []
-	var record_hit := func(current: int, _maximum: int): hits_taken.append(current)
-	hero.health_changed.connect(record_hit)
-	assert(await until(func(): return boss.first_charge.locked, 140))
-	assert(await until(func(): return boss.first_charge.valve_hits == 1, 120))
-	await frames(12)
-	hero.health_changed.disconnect(record_hit)
-	assert(health_before == hero.max_health and hits_taken == [health_before - 2] and hero.health == health_before - 2)
-	print("VALVE_ARMORED_DAMAGE_PASS one armored charge takes 2 durability")
+	var charge = boss.first_charge
+	stand(196.0, -43.0)
+	assert(await until(func(): return charge.locked, 140))
+	assert(charge.forecast_obstacle and charge.forecast_face.is_empty() and charge.face_flash_left == 0.0)
+	await approach(room.first.to_global(Vector2(240.0, 31.0)), true)
+	assert(await until(func(): return charge.last_terminal == &"glance", 120))
+	assert(charge.armor_hits == 0 and charge.impact_left > 0.0 and not charge.heavy_impact)
+	assert(absf(room.first.to_local(charge.impact_point).y + 96.0) < 1.2)
+	assert(fight.state == FIGHT.Step.ARMORED and fight.health == 0)
+	print("HAULER_ARMOR_WALL_GLANCE_PASS north rail")
 	key(KEY_R)
 	assert_reset()
+	return true
+
+
+func verify_armored_charge_damage() -> bool:
+	for dodge: bool in [false, true]:
+		await start_walk()
+		assert(await wait_for_armored_handoff())
+		var charge = room.boss.first_charge
+		stand(160.0, 53.0)
+		var health_before: int = hero.health
+		var hits_taken: Array[int] = []
+		var record_hit := func(current: int, _maximum: int): hits_taken.append(current)
+		hero.health_changed.connect(record_hit)
+		assert(await until(func(): return charge.locked, 140))
+		assert(not charge.forecast_obstacle and charge.forecast_face.is_empty())
+		if dodge:
+			await approach(room.first.to_global(Vector2(89.0, 101.0)), true)
+		assert(await until(func(): return charge.last_terminal == &"miss", 120))
+		hero.health_changed.disconnect(record_hit)
+		assert(charge.armor_hits == 0 and charge.impact_left == 0.0 and not charge.heavy_impact)
+		assert(fight.state == FIGHT.Step.ARMORED and fight.health == 0)
+		var expected_health := health_before - (0 if dodge else 2)
+		assert(health_before == hero.max_health and hits_taken == ([] if dodge else [expected_health]))
+		assert(hero.health == expected_health)
+		print("HAULER_ARMOR_%s_PASS armor stays at three" % ("MISS" if dodge else "PLAYER_HIT"))
+		key(KEY_R)
+		assert_reset()
+	return true
 
 
 func verify_valve_detour() -> void:
@@ -755,7 +846,7 @@ func verify_valve_detour() -> void:
 		fight.vulnerable = true
 		fight.broken = true
 		fight.health = fight.combat_health
-		boss.first_charge.valve_hits = boss.first_charge.REQUIRED_VALVE_HITS
+		boss.first_charge.armor_hits = boss.first_charge.REQUIRED_ARMOR_HITS
 		fight.health_bar.queue_redraw()
 		fight.first_lineup = fixture.x > 0
 		if fight.first_lineup:
@@ -863,7 +954,7 @@ func verify_pursuit() -> void:
 
 
 func run() -> void:
-	create_timer(185.0, true, false, true).timeout.connect(func(): printerr("ENCOUNTER CHECK TIMEOUT"); quit(1))
+	create_timer(240.0, true, false, true).timeout.connect(func(): printerr("ENCOUNTER CHECK TIMEOUT"); quit(1))
 	room = ROOM.instantiate()
 	root.add_child(room)
 	current_scene = room
@@ -892,7 +983,7 @@ func run() -> void:
 	assert(await until(func(): return cut.distance > cut.entry_lip_station + 16.0))
 	assert(cut.air_lift[0] > 20.0 and not boss.parts[0].solid)
 	assert(boss.visual.sprites[0].z_index == boss.visual.DECK_Z)
-	assert(fight.health_bar.visible and boss.first_charge.valve_hits == 0 and not fight.vulnerable)
+	assert(fight.health_bar.visible and boss.first_charge.armor_hits == 0 and not fight.vulnerable)
 	assert(fight.health_bar.global_position.is_equal_approx(head.global_position + FIGHT.HEALTH_OFFSET))
 	await capture("entry_air")
 	assert(await until(func(): return hits == 1))
@@ -963,7 +1054,9 @@ func run() -> void:
 		await verify_bite_and_fire()
 		await verify_oblique_and_wall()
 		await verify_valve_positioning()
-		await verify_armored_charge_damage()
+		assert(await verify_wall_glance())
+		assert(await verify_armored_charge_damage())
+		assert(await verify_wall_armor_routes())
 		await verify_valve_detour()
 		await verify_outer_dash()
 		await verify_pursuit()

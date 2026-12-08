@@ -1,6 +1,6 @@
 extends RefCounted
-## Armored phase on the original Valve0 deck. Drive the same seven-part body during
-## flanking. Only a live frontal impact on Valve0 damages the armor.
+## Armored phase on the original deck. Damage is resolved from the first live
+## frontal impact on Valve0 or an eligible perimeter wall.
 
 const REPOSITION_SPEED := 265.0
 const WINDUP_SECONDS := 0.74
@@ -14,8 +14,9 @@ const FRONTAL_DOT := 0.75
 const PROBE_OFFSET := 0.22
 const FACE_FLASH_SECONDS := 0.19
 const FLANK_CLEARANCE := 25.0
-const REQUIRED_VALVE_HITS := 3
-const VALVE_STOP_SECONDS := 0.50
+const REQUIRED_ARMOR_HITS := 3
+const REQUIRED_VALVE_HITS := REQUIRED_ARMOR_HITS
+const ARMOR_STOP_SECONDS := 0.50
 const BACKUP_DISTANCE := 75.0
 const IMPACT_SECONDS := 0.32
 
@@ -32,11 +33,15 @@ var face_flash_left := 0.0
 var face_flash_points := PackedVector2Array()
 var pad := Rect2()
 var last_terminal: StringName = &""
-var valve_hits := 0
+var armor_hits := 0
+var valve_hits: int:
+	get: return armor_hits
+	set(value): armor_hits = value
 var impact_point := Vector2.ZERO
 var impact_left := 0.0
 var heavy_impact := false
 var dash_age := 0.0
+var arena_walls: Node
 
 
 func setup(owner, controller) -> void:
@@ -45,7 +50,8 @@ func setup(owner, controller) -> void:
 	locked = false
 	shift_goal = -1.0
 	last_terminal = &""
-	valve_hits = 0
+	armor_hits = 0
+	arena_walls = boss.terrain.get_node_or_null("Boundaries")
 	impact_left = 0.0
 	forecast_face.clear()
 	face_flash_left = 0.0
@@ -56,6 +62,10 @@ func setup(owner, controller) -> void:
 	pad = Rect2(first, Vector2.ZERO)
 	for vertex in shape.polygon:
 		pad = pad.expand(boss.arena.to_local(shape.to_global(vertex)))
+
+
+func armor_remaining() -> int:
+	return maxi(0, REQUIRED_ARMOR_HITS - armor_hits)
 
 
 func advance(dt: float) -> void:
@@ -76,7 +86,7 @@ func advance(dt: float) -> void:
 					locked = true
 					boss.axes[0] = axis
 					if not forecast_face.is_empty():
-						_flash_valve_face()
+						_flash_impact_face()
 			if boss.phase_time <= 0.0:
 				_seed_route()
 				boss.route.add_point(boss.dash_end)
@@ -150,45 +160,64 @@ func _charge(dt: float) -> void:
 	var contact: Dictionary = sweep.contact
 	if contact.is_empty() and not final_step:
 		return
-	boss.first_valve_hit = not _frontal_probe(sweep).is_empty()
+	var face := _frontal_probe(sweep) if locked else {}
+	var impact_kind: StringName = face.get("kind", &"")
+	boss.first_valve_hit = impact_kind == &"valve_front"
 	if not contact.is_empty():
 		impact_point = contact.point
 		impact_left = IMPACT_SECONDS
-		heavy_impact = boss.first_valve_hit
+		heavy_impact = not impact_kind.is_empty()
 		boss.report_armored_contact(impact_point, axis, heavy_impact)
-	if boss.first_valve_hit:
-		last_terminal = &"valve_front"
-		valve_hits += 1
+	if not impact_kind.is_empty():
+		last_terminal = impact_kind
+		armor_hits += 1
 		locked = false
-		if valve_hits == REQUIRED_VALVE_HITS:
+		if armor_hits == REQUIRED_ARMOR_HITS:
 			fight.start_break(impact_point)
 		else:
-			boss._enter_phase(boss.Phase.RECOVER, VALVE_STOP_SECONDS)
+			boss._enter_phase(boss.Phase.RECOVER, ARMOR_STOP_SECONDS)
 		return
 	last_terminal = &"miss"
 	if not contact.is_empty():
-		last_terminal = &"glance" if contact.get("rid") == boss.valve_body.get_rid() else &"obstacle"
+		last_terminal = &"glance" if not armor_surface(contact).is_empty() else &"obstacle"
 	_retry(RETRY_SECONDS)
 
 
 func _frontal_probe(sweep: Dictionary) -> Dictionary:
 	var contact: Dictionary = sweep.contact
-	if contact.get("rid") != boss.valve_body.get_rid() or axis.dot(-Vector2(contact.normal)) < FRONTAL_DOT:
+	var impact_kind := armor_surface(contact)
+	if impact_kind.is_empty() or axis.dot(-Vector2(contact.normal)) < FRONTAL_DOT:
 		return {}
 	var radius: float = boss.parts[0].radius
 	var safe_center: Vector2 = sweep.end
 	var reach := axis * (radius + 4.0)
 	var side := axis.orthogonal() * (radius * PROBE_OFFSET)
-	# Sample the nearest valve face around the swept hull's actual first contact.
+	# Confirm the same body's face near the swept hull's first contact.
 	for offset: Vector2 in [Vector2.ZERO, -side, side]:
 		var face: Dictionary = fight.cast_wall(safe_center - reach + offset, safe_center + reach + offset)
-		if face.get("collider") == boss.valve_body and axis.dot(-Vector2(face.normal)) >= FRONTAL_DOT \
+		if face.get("rid") == contact.rid and axis.dot(-Vector2(face.normal)) >= FRONTAL_DOT \
 				and Vector2(face.position).distance_to(contact.point) <= radius * 0.68:
+			face.kind = impact_kind
 			return face
 	return {}
 
 
-func _flash_valve_face() -> void:
+func armor_surface(contact: Dictionary) -> StringName:
+	var rid: RID = contact.get("rid", RID())
+	if rid == boss.valve_body.get_rid():
+		return &"valve_front"
+	if not fight.armor_break_on_arena_walls or not rid.is_valid() or not is_instance_valid(arena_walls):
+		return &""
+	var body := contact.get("collider") as StaticBody2D
+	if not is_instance_valid(body):
+		var instance_id: int = contact.get("collider_id", 0)
+		body = instance_from_id(instance_id) as StaticBody2D if instance_id else null
+	# The terrain's perimeter branch owns structural walls. Encounter seals,
+	# other valves, and unrelated props live outside it.
+	return &"wall_front" if is_instance_valid(body) and body.get_rid() == rid and arena_walls.is_ancestor_of(body) else &""
+
+
+func _flash_impact_face() -> void:
 	var normal: Vector2 = forecast_face.normal
 	var side := normal.orthogonal()
 	var at: Vector2 = forecast_face.position
@@ -196,7 +225,7 @@ func _flash_valve_face() -> void:
 	for i in range(-3, 4):
 		var sample := at + side * (i * 3.0)
 		var surface: Dictionary = fight.cast_wall(sample + normal * 4.0, sample - normal * 4.0)
-		if surface.get("collider") == boss.valve_body and normal.dot(surface.normal) >= 0.95:
+		if surface.get("rid") == forecast_face.rid and normal.dot(surface.normal) >= 0.95:
 			face_flash_points.append(Vector2(surface.position) + normal * 1.6)
 	face_flash_left = FACE_FLASH_SECONDS
 

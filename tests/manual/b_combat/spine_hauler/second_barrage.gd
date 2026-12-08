@@ -41,6 +41,8 @@ const CORE_WINDOW_LIMIT := 2
 const ADVANCE_WARNING := 0.8
 const ADVANCE_RELEASE := 15.0 / 24.0
 const ADVANCE_FRONT := 100.0
+const ADVANCE_LINE_HALF_WIDTH := 9.0
+const HULL_REAR := 32.0
 const CHASE_STATES := [&"advance_warning", &"advance", &"advance_lock"]
 const BREACH_HEALTH := 4
 const OVERLOAD_HEALTH := 2
@@ -105,6 +107,7 @@ const CHASE_FIREBALL_LOCK_SECONDS := 0.26
 const COVER_HOLD_SECONDS := 2.15
 const COVER_RESPONSE_COOLDOWN := 5.75
 const MAX_ENGAGE_DISTANCE := 750.0
+const CLOSE_BLIND_DISTANCE := 172.0
 const MAX_APPROACH_DISTANCE := 184.0
 const GUARANTEED_TAP_DISTANCE := 82.0
 const GUN_ARC := 0.70
@@ -171,6 +174,7 @@ var lock_mask := 0
 var head_attack_kind: StringName = &""
 var aim_locked := false
 var pressuring_cover := false
+var _close_head_attack := false
 var _player_hit := false
 var _bursts: Dictionary = {}
 var _armor_bursts: Dictionary = {}
@@ -547,14 +551,39 @@ func _start_round() -> void:
 		_cover_cooldown = COVER_RESPONSE_COOLDOWN
 		_begin_head_aim(&"fireball", true)
 		return
+	# Leave room for a main-gun round and its copper window between corner attacks.
+	var blind_spot := chase and _has_close_blind_spot(foot)
+	if blind_spot and rounds_started > _last_head_round:
+		var kind := &"fireball" if intact_valve else &"breath"
+		var muzzle: Vector2 = room.barrage_art.head_muzzle_global_position()
+		var warning := _head_lock_time(kind)
+		var overcharged := kind == &"fireball" and pattern == &"sweep" and salvage_charge > 0
+		if _head_fire.close_attack_can_start(kind, muzzle, foot, warning, overcharged):
+			if not intact_valve:
+				_head_queued = &""
+			_begin_head_aim(kind, false, true)
+			return
 	var head_round_allowed := (not chase and health <= BREACH_HEALTH) or (chase and not intact_valve)
-	if head_round_allowed and (not _head_queued.is_empty() or rounds_started - _last_head_round >= 2):
+	if not blind_spot and head_round_allowed and (not _head_queued.is_empty() or rounds_started - _last_head_round >= 2):
 		var kind := &"breath" if chase else (_next_head if _head_queued.is_empty() else _head_queued)
 		_head_queued = &""
 		_begin_head_aim(kind, false)
 		return
 	_demolition_next = intact_valve
 	_begin_primary_round(banks, foot)
+
+
+func _has_close_blind_spot(foot: Vector2) -> bool:
+	var offset: float = room.barrage_position.position.x - room.second.to_local(foot).x
+	if offset <= 0.0 or offset > CLOSE_BLIND_DISTANCE or not room.combat._inside(foot):
+		return false
+	var reach := SWEEP_RANGE if pattern == &"sweep" else BREACH_RANGE if pattern == &"lock" else LASER_RANGE
+	var forward := -Vector2(room.second.global_transform.x).normalized()
+	for bank in _banks():
+		var bearing := foot - _muzzle_position(bank)
+		if bearing.length_squared() <= reach * reach and absf(forward.angle_to(bearing)) <= GUN_ARC:
+			return false
+	return room.combat.cast_wall(room.barrage_art.head_muzzle_global_position(), foot).is_empty()
 
 
 func _begin_primary_round(banks: Array[int], foot: Vector2) -> void:
@@ -664,7 +693,6 @@ func _advance_chase(delta: float) -> void:
 		&"advance_warning":
 			room.present_barrage_advance(_advance_from, ADVANCE_RELEASE * progress, travel)
 			if progress == 1.0:
-				room.set_barrage_advancing(true)
 				_enter(&"advance", room.barrage_art.advance_brake_time(travel) - ADVANCE_RELEASE)
 		&"advance":
 			var seconds := ADVANCE_RELEASE + duration * progress
@@ -676,7 +704,6 @@ func _advance_chase(delta: float) -> void:
 			room.present_barrage_advance(next, seconds, travel)
 			room.barrage_salvage.advance(delta, true)
 			if progress == 1.0:
-				room.set_barrage_advancing(false)
 				_enter(&"advance_lock", room.barrage_art.advance_end_time(travel) - seconds)
 		&"advance_lock":
 			var seconds: float = room.barrage_art.advance_end_time(travel) - duration * (1.0 - progress)
@@ -696,20 +723,22 @@ func _check_advance_contact() -> void:
 		return
 	var foot: Vector2 = room.second.to_local(room.runner.feet.global_position)
 	var prior := _sweep_foot
-	var from := Vector2(prior.x - _sweep_front, prior.y)
-	var to := Vector2(foot.x - room.barrage_position.position.x + ADVANCE_FRONT, foot.y)
+	var from := prior.x - _sweep_front
+	var to: float = foot.x - room.barrage_position.position.x + ADVANCE_FRONT
 	_sweep_foot = Vector2.INF
-	var width: float = room.combat.player_radius
-	var floor := Rect2(Vector2(-width, room.BARRAGE_DECK_MIN_Y - width),
-		Vector2(ADVANCE_FRONT + 32.0 + 2.0 * width, room.BARRAGE_DECK_MAX_Y - room.BARRAGE_DECK_MIN_Y + 2.0 * width))
-	var corners := PackedVector2Array([floor.position, Vector2(floor.end.x, floor.position.y),
-		floor.end, Vector2(floor.position.x, floor.end.y)])
-	var contact := 0.0 if floor.has_point(from) else 1.0 if floor.has_point(to) else INF
-	var movement := from.distance_to(to)
-	for i in 4:
-		var point: Variant = Geometry2D.segment_intersects_segment(from, to, corners[i], corners[(i + 1) % 4])
-		if point != null and movement > 0.0:
-			contact = minf(contact, from.distance_to(point) / movement)
+	var radius: float = room.barrage_foot_radius()
+	var low := -ADVANCE_LINE_HALF_WIDTH - radius
+	var high := ADVANCE_FRONT + HULL_REAR + radius
+	if maxf(from, to) < low or minf(from, to) > high:
+		return
+	var enter := 0.0
+	var leave := 1.0
+	if not is_equal_approx(from, to):
+		var front := inverse_lerp(from, to, low)
+		var rear := inverse_lerp(from, to, high)
+		enter = maxf(0.0, minf(front, rear))
+		leave = minf(1.0, maxf(front, rear))
+	var contact: float = room.barrage_floor_contact(prior, foot, enter, leave)
 	if contact < INF:
 		var at: Vector2 = room.second.to_global(prior.lerp(foot, contact))
 		room.apply_melee_hit(1, true, _player_impact.bind(at, -room.second.global_transform.x))
@@ -1357,11 +1386,12 @@ func _clear_laser_round() -> void:
 	laser_arcs.clear()
 
 
-func _begin_head_aim(kind: StringName, pressure: bool) -> void:
+func _begin_head_aim(kind: StringName, pressure: bool, close_attack := false) -> void:
 	_head_fire.clear_tracking()
 	_head_fire.fireball_overcharged = _chase_enabled() and pattern == &"sweep" and kind == &"fireball" and salvage_charge > 0
 	head_attack_kind = kind
 	pressuring_cover = pressure
+	_close_head_attack = close_attack
 	_last_head_round = rounds_started
 	_next_head = &"breath" if kind == &"fireball" else &"fireball"
 	var tracks_fireball := _chase_enabled() and head_attack_kind == &"fireball"
@@ -1376,18 +1406,23 @@ func _track_head(delta: float) -> void:
 
 
 func _lock_head() -> void:
-	if not _head_fire.lock_target():
+	var warning := _head_lock_time(head_attack_kind)
+	if not _head_fire.lock_target(warning if _close_head_attack else 0.0):
 		_rest(0.32)
 		return
 	room.barrage_art.set_head_aim(_head_fire.aim_axis, true)
 	var at: Vector2 = room.barrage_art.head_muzzle_global_position()
 	_play_at(LOCK, at, -8.0, 0.91)
-	var tracks_fireball := _chase_enabled() and head_attack_kind == &"fireball"
-	_enter(&"head_warning", CHASE_FIREBALL_LOCK_SECONDS if tracks_fireball else HEAD_WARNING_SECONDS)
+	_enter(&"head_warning", warning)
+
+
+func _head_lock_time(kind: StringName) -> float:
+	return CHASE_FIREBALL_LOCK_SECONDS if _chase_enabled() and kind == &"fireball" else HEAD_WARNING_SECONDS
 
 
 func _clear_head_aim() -> void:
 	pressuring_cover = false
+	_close_head_attack = false
 	_head_fire.clear_tracking()
 	if is_instance_valid(room):
 		room.barrage_art.set_head_aim(Vector2.ZERO, false)
@@ -1796,12 +1831,10 @@ func firing_banks() -> PackedInt32Array:
 func _draw() -> void:
 	if state in [&"advance_warning", &"advance"]:
 		var x: float = room.barrage_position.position.x - ADVANCE_FRONT
-		var y0: float = room.BARRAGE_DECK_MIN_Y
-		var y1: float = room.BARRAGE_DECK_MAX_Y
-		var band := PackedVector2Array()
-		for point in [Vector2(x - 9.0, y0), Vector2(x + 9.0, y0), Vector2(x + 9.0, y1), Vector2(x - 9.0, y1)]:
-			band.append(to_local(room.second.to_global(point)))
-		draw_colored_polygon(band, Color(1.0, 0.10, 0.09, 0.50 if state == &"advance" else 0.25))
+		var deck_to_draw: Transform2D = global_transform.affine_inverse() * room.second.global_transform
+		var tint := Color(1.0, 0.10, 0.09, 0.50 if state == &"advance" else 0.25)
+		for strip: PackedVector2Array in room.barrage_deck_strip(x - ADVANCE_LINE_HALF_WIDTH, x + ADVANCE_LINE_HALF_WIDTH):
+			draw_colored_polygon(deck_to_draw * strip, tint)
 	elif state in [&"aim", &"warning", &"charge"]:
 		for lane in shot_lanes:
 			var a := to_local(lane.from)

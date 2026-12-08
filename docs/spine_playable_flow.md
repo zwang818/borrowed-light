@@ -26,11 +26,11 @@ WASD 或方向键移动，鼠标瞄准，左键攻击，R 切换已装配的攻�
 
 ## 暗道出口的回流清运机初遇
 
-2026-12-07 接入正式脊柱。打开检修盖板，走过暗道并点亮出口存档灯，再沿主甲板走近第一座阀体即可接战。引导回流清运机正面冲撞 Valve0 三次使头甲脱落，再用左臂脉冲攻击机身。Boss 撤回管道后战区解封，沿原路线继续前进。
+2026-12-07 接入正式脊柱。打开检修盖板，走过暗道并点亮出口存档灯，再沿主甲板走近第一座阀体即可接战。引导回流清运机冲向初遇区实体墙或原阀体 Valve0，预警锁向后横移。有效正撞各扣一格，两种撞击共用三格装甲。第三次有效撞击触发破甲，机身亮出十格血条后再用左臂脉冲攻击。Boss 撤回管道后战区解封，沿原路线继续前进。
 
 哨机在 Boss 登场和战斗中沿用正常的视线、预警与射击规则，已发射的弹丸继续飞行和结算。死亡后通过正式菜单从检查点重试。战斗中保存后继续旅程，会回到战前安全落点。完成撤退后保存 `spine_flow.hauler_first_cleared`，之后继续旅程或重试可直接通过。
 
-`scenes/gameplay/spine_hauler_first.gd` 绑定当前地图、小一和摄像机，正式关卡与灰盒共用 `scenes/gameplay/spine_hauler_first_arena.tscn` 的触发点和入退场轨迹。本机 Godot 4.7.2 自动检查通过，覆盖步行接战、登场中哨机开火、三次撞阀、实弹伤害、死亡重试、撤退和存档恢复。
+`scenes/gameplay/spine_hauler_first.gd` 绑定当前地图、小一和摄像机，正式关卡与灰盒共用 `scenes/gameplay/spine_hauler_first_arena.tscn` 的触发点、入退场轨迹、十格机体血和撞墙破甲规则。Godot 4.7.2 自动检查覆盖步行接战、登场中哨机开火、墙阀混合破甲、实弹伤害、死亡重试、撤退和存档恢复。
 
 ```powershell
 godot --headless --path . --fixed-fps 60 --script res://tests/manual/gameplay/spine_hauler_first_integration_check.gd

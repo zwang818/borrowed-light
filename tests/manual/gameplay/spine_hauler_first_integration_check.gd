@@ -6,6 +6,12 @@ const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const BOSS := preload("res://tests/manual/b_combat/spine_hauler/hauler.gd")
 const CUT := preload("res://tests/manual/b_combat/spine_hauler/first_encounter.gd")
 const MOVE_ACTIONS := [&"move_right", &"move_left", &"move_down", &"move_up"]
+const ARMOR_PLATES := 3
+const EXPOSED_HP := 10
+const VALVE_BAIT := Vector2(60, 0)
+const VALVE_DODGE := Vector2(60, 98)
+const WALL_BAIT := Vector2(166, -78)
+const WALL_DODGE := Vector2(240, 9)
 
 var save_path := "user://test_spine_hauler_first_%d.json" % OS.get_process_id()
 var room
@@ -17,6 +23,7 @@ var sentry
 var incoming_round: WeakRef
 var entry_shots := 0
 var combat_shots := 0
+var armor_contacts: Array[StringName] = []
 
 
 func _initialize() -> void:
@@ -124,63 +131,103 @@ func enter_fight() -> bool:
 		and boss.first_fight.deck_locked, "Entry should lock the story player and close the deck seals")
 
 
-func launch(at: Vector2) -> void:
+func shoot_pulse(target: Node2D) -> bool:
+	var gun = hero.pulse_gun
+	if not expect(hero.controls_enabled and hero.can_fire_pulse() and gun.directional_enabled and await until(func():
+		return gun.state == gun.State.IDLE and gun.shot_cooldown_left() <= 0.0, 60),
+		"The story player's directional pulse did not become ready"):
+		return false
+	var at := target.global_position
 	hero.aim_at(at)
-	hero.pulse_gun.pending_direction = hero.global_position.direction_to(at)
-	hero.pulse_gun.launch_wave(at, 220.0, 0.80)
+	if not expect(gun.request_fire(hero.global_position.direction_to(at)), "The story gun rejected its fire press"):
+		return false
+	await physics_frame
+	# A world aim point on release keeps the headless test independent of the mouse cursor.
+	gun.release_charge(target.global_position)
+	return true
 
 
 func pulse_resolved(kind: StringName, _at: Vector2, actor: Node2D, damage: int) -> void:
 	var boss = room.hauler_first.boss
-	if kind == &"hit" and actor in boss.parts:
+	if kind == &"hit" and boss.parts.any(func(part): return part == actor):
 		if damage > 0:
 			combat_damage += damage
 		elif not boss.first_fight.broken:
 			resolved_armor = true
 
 
-func defeat_hauler() -> bool:
+func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool:
 	var boss = room.hauler_first.boss
 	var fight = boss.first_fight
 	var arena: Node2D = room.hauler_first.arena
 	var charge = boss.first_charge
-	var bait := arena.to_global(Vector2(60, 0))
+	var bait := arena.to_global(bait_at)
+	var expected: int = charge.armor_hits + 1
+	if not expect(await until(func():
+		return not charge.locked and boss.parts[0].global_position.distance_to(bait) > 56.0, 180),
+		"The head did not clear the %s bait position" % kind):
+		return false
+	stand(bait)
+	if not expect(await until(func(): return charge.locked and boss.phase == BOSS.Phase.WINDUP, 180),
+		"Failed to lure armored charge %d toward %s" % [expected, kind]):
+		return false
+	var face: Dictionary = charge.forecast_face.duplicate()
+	var surface: CollisionObject2D = face.get("collider")
+	var correct_surface: bool = false
+	if is_instance_valid(surface):
+		correct_surface = (surface == room.map.get_node("Covers/Valve0/Body") if kind == &"valve_front"
+			else room.map.get_node("Boundaries").is_ancestor_of(surface))
+	if not expect(face.get("kind", &"") == kind and correct_surface,
+		"Charge from %s warning targeted %s instead of %s" % [arena.to_local(boss.dash_start), face, kind]):
+		return false
+	stand(arena.to_global(dodge_at))
+	if not expect(await until(func(): return charge.armor_hits >= expected, 150),
+		"%s failed to count impact %d" % [kind, expected]):
+		return false
+	if not expect(charge.armor_hits == expected and charge.armor_remaining() == ARMOR_PLATES - expected
+		and charge.last_terminal == kind and charge.heavy_impact
+		and charge.impact_point.distance_to(Vector2(face.position)) < boss.parts[0].radius,
+		"%s must remove exactly one plate at the actual contact point" % kind):
+		return false
+	armor_contacts.append(kind)
+	print("SPINE_HAULER_ARMOR_IMPACT ", kind, " count=", expected, " remaining=", charge.armor_remaining(),
+		" point=", charge.impact_point)
+	return expect(expected == ARMOR_PLATES or (fight.state == fight.Step.ARMORED and not fight.vulnerable),
+		"Armor exposed HP before all three valid contacts")
+
+
+func verify_armored_pulse() -> bool:
+	var boss = room.hauler_first.boss
+	var arena: Node2D = room.hauler_first.arena
+	var armored: Node2D = boss.parts[4]
+	stand(armored.global_position + arena.global_transform.y * 77.0)
+	await physics_frame
+	await physics_frame
+	if not await shoot_pulse(armored):
+		return false
+	return expect(await until(func(): return resolved_armor, 28) and not boss.first_fight.broken,
+		"Real player projectile did not strike the intact armor for zero damage")
+
+
+func defeat_hauler() -> bool:
+	var boss = room.hauler_first.boss
+	var fight = boss.first_fight
+	var arena: Node2D = room.hauler_first.arena
 	if not expect(await until(func(): return boss.phase == BOSS.Phase.WATCH and hero.controls_enabled),
 			"Landing did not hand control back to the story player"):
 		return false
 	# Isolate the encounter from the room's other enemies while exercising its real collision queries.
 	hero.invulnerability_remaining = 180.0
-	hero.pulse_gun.wave_resolved.connect(pulse_resolved)
-	for count in range(1, 4):
-		if not expect(await until(func(): return boss.parts[0].global_position.distance_to(bait) > 56.0, 120),
-				"The head did not clear the bait position"):
-			return false
-		stand(bait)
-		if not expect(await until(func(): return charge.locked and boss.phase == BOSS.Phase.WINDUP, 180),
-				"Failed to lure armored charge %d" % count):
-			return false
-		var wall: Dictionary = fight.cast_wall(boss.dash_start, charge.finish_point + charge.axis)
-		if not expect(wall.get("collider") == room.map.get_node("Covers/Valve0/Body"),
-				"Armored charge must aim at Valve0 in the real map"):
-			return false
-		stand(arena.to_global(Vector2(60, 98)))
-		if not expect(await until(func(): return charge.valve_hits == count, 150),
-				"Valve0 failed to register frontal collision %d" % count):
-			return false
-		if count == 1:
-			var armored: Node2D = boss.parts[4]
-			stand(armored.global_position + arena.global_transform.y * 77.0)
-			await physics_frame
-			await physics_frame
-			launch(armored.global_position)
-			if not expect(await until(func(): return resolved_armor, 28) and not fight.broken,
-					"Real player projectile did not strike the intact armor for zero damage"):
-				return false
-	if not expect(await until(func(): return fight.vulnerable) and fight.health == fight.combat_health,
-			"Three valve impacts did not expose the combat health pool"):
+	if not await armor_impact(WALL_BAIT, WALL_DODGE, &"wall_front"):
 		return false
-	var initial_health: int = fight.health
-	for shot in range(initial_health * 2):
+	for _hit in 2:
+		if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):
+			return false
+	if not expect(await until(func(): return fight.vulnerable) and fight.health == EXPOSED_HP
+			and fight.combat_health == EXPOSED_HP and fight.health_bar.visible,
+			"Three mixed impacts did not expose exactly 10 HP"):
+		return false
+	for _shot in range(EXPOSED_HP * 2):
 		if fight.health <= 0:
 			break
 		var part: Node2D = boss.parts[3]
@@ -189,12 +236,13 @@ func defeat_hauler() -> bool:
 		stand(arena.to_global(local))
 		await physics_frame
 		await physics_frame
-		launch(part.global_position)
+		if not await shoot_pulse(part):
+			return false
 		# Allow flight and the gun's normal refire interval before the next shot.
 		if await until(func(): return fight.health <= 0, ceili(hero.pulse_gun.minimum_shot_interval * Engine.physics_ticks_per_second) + 2):
 			break
-	if not expect(fight.health == 0 and combat_damage == initial_health,
-			"Resolved player pulses dealt %d/%d damage; %d HP left" % [combat_damage, initial_health, fight.health]):
+	if not expect(fight.health == 0 and combat_damage == EXPOSED_HP,
+			"Resolved player pulses dealt %d/%d damage; %d HP left" % [combat_damage, EXPOSED_HP, fight.health]):
 		return false
 	if not expect(await until(func(): return boss.encounter.stage == CUT.Stage.RETREAT)
 			and fight.deck_locked and not room.state.hauler_first_cleared,
@@ -203,6 +251,17 @@ func defeat_hauler() -> bool:
 	return expect(await until(func(): return room.state.hauler_first_cleared, 1000)
 		and finishes == 1 and hero.controls_enabled and not fight.deck_locked,
 		"Pipe retreat did not unlock the deck exactly once")
+
+
+func retry_at_service(beacon: Node2D) -> bool:
+	hero.invulnerability_remaining = 0.0
+	hero.apply_damage(hero.max_health)
+	if not expect(hero.is_dead and paused and room.menus.death_at_checkpoint, "Story death menu missed the checkpoint"):
+		return false
+	room.menus.retry_requested.emit()
+	return expect(not paused and hero.controls_enabled and not hero.is_dead and not room.hauler_first.active
+		and not room.state.hauler_first_cleared and hero.global_position.distance_to(beacon.global_position) < 1.0,
+		"Mid-fight retry did not restore the checkpoint and reset the encounter")
 
 
 func run() -> void:
@@ -240,21 +299,33 @@ func run() -> void:
 		return
 	if not await check_sentry_fire():
 		return
-	hero.invulnerability_remaining = 0.0
-	hero.apply_damage(hero.max_health)
-	if not expect(hero.is_dead and paused and room.menus.death_at_checkpoint, "Story death menu missed the checkpoint"):
+	hero.pulse_gun.wave_resolved.connect(pulse_resolved)
+	# Sentry sightline probes can move the boss. Start the armor retry proof from a fresh entry.
+	if not retry_at_service(beacon) or not await enter_fight():
 		return
-	room.menus.retry_requested.emit()
-	if not expect(not paused and hero.controls_enabled and not hero.is_dead and not room.hauler_first.active
-			and not room.state.hauler_first_cleared and hero.global_position.distance_to(beacon.global_position) < 1.0,
-			"Mid-fight retry did not restore the checkpoint and reset the encounter"):
+	if not expect(await until(func(): return first_boss.phase == BOSS.Phase.WATCH and hero.controls_enabled),
+		"The retry did not reopen the armored fight"):
 		return
-	if not await enter_fight():
+	hero.invulnerability_remaining = 180.0
+	if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):
+		return
+	if not await verify_armored_pulse():
+		return
+	if not expect(first_boss.first_charge.armor_remaining() == 2 and first_boss.first_fight.combat_health == EXPOSED_HP
+		and room._save_progress(false), "The interrupted fixture needs one valid hit and a live checkpoint save"):
+		return
+	interrupted = SAVE.read_save(save_path)
+	if not retry_at_service(beacon) or not await enter_fight():
 		return
 	var boss = room.hauler_first.boss
 	boss.encounter_finished.connect(func(): finishes += 1)
-	if not expect(boss.first_charge.valve_hits == 0, "Armored phase must start fresh after retry"):
+	if not expect(boss.first_charge.armor_hits == 0 and boss.first_charge.armor_remaining() == ARMOR_PLATES
+		and boss.first_fight.combat_health == EXPOSED_HP and not boss.first_fight.vulnerable,
+		"Retry must restore three plates with a fresh 10 HP exposed pool"):
 		return
+	armor_contacts.clear()
+	print("SPINE_HAULER_FIRST_RETRY_PASS armor=", boss.first_charge.armor_remaining(),
+		" exposed_cap=", boss.first_fight.combat_health)
 	if not await defeat_hauler():
 		return
 	var saved := SAVE.read_save(save_path)
@@ -280,13 +351,15 @@ func run() -> void:
 		return
 	if not expect(not room.hauler_first.active and not room.state.hauler_first_cleared and hero.controls_enabled
 			and hero.global_position.distance_to(room.hauler_first.retry_position()) < 1.0
-			and not room.hauler_first.combat.deck_locked,
+			and not room.hauler_first.combat.deck_locked
+			and room.hauler_first.boss.first_charge.armor_remaining() == ARMOR_PLATES
+			and room.hauler_first.combat.combat_health == EXPOSED_HP,
 			"Continuing an interrupted attempt must restore a safe approach outside the barricades"):
 		return
 	room.queue_free()
 	await process_frame
 	SAVE.erase(save_path)
-	print("SPINE_HAULER_FIRST_PASS checkpoint, walking trigger, death/retry, three Valve0 collisions, ", combat_damage,
+	print("SPINE_HAULER_FIRST_PASS checkpoint, walking trigger, death/retry, contacts ", armor_contacts, ", ", combat_damage,
 		" real pulse damage, live round retained, ", entry_shots, " entrance and ", combat_shots,
 		" combat sentry shots, pipe retreat, completed and interrupted save/reload")
 	quit()

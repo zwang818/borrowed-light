@@ -88,9 +88,9 @@ func status_text() -> String:
 	if boss.phase == boss.Phase.WITHDRAW:
 		return "回流清运机正在撤出甲板"
 	if combat.state == combat.Step.ARMORED:
-		var maximum: int = boss.first_charge.REQUIRED_VALVE_HITS
-		var instruction := "方向已锁定，向侧面闪开" if boss.first_charge.locked else "引导清运机撞向阀体"
-		return "%s · 装甲 %d/%d" % [instruction, maximum - boss.first_charge.valve_hits, maximum]
+		var charge := boss.first_charge
+		var instruction := "方向已锁定，向侧面闪开" if charge.locked else "引导清运机撞向墙壁或阀体"
+		return "%s · 装甲 %d/%d" % [instruction, charge.armor_remaining(), charge.REQUIRED_ARMOR_HITS]
 	return "头甲破损 · 攻击机身" if combat.vulnerable else "头甲正在开裂"
 
 

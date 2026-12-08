@@ -26,12 +26,11 @@
 
 ### 旧版已知回归点
 
-- `check.gd` 的整段路线在「用实际脉冲击败初遇 Boss 并开放通路」处失败。初遇的独立战斗检查 `first_encounter_check.gd` 通过。
 - `second_skills_check.gd` 的长程引怪在 `lure_to_cover()` 后等待停稳超时。独立近战、死亡延迟、跨阀横扫和 Valve2 冲撞检查通过。
 
 ## 试玩操作
 
-在 Godot 打开 `spine_hauler_playtest.tscn` 按 F6。**F7** 回到暗道出口，向黄色落脚标记前进即可触发初遇。站到阀体与机首之间，等预警线锁向阀体后横移。每次有效撞阀熄灭一格机首装甲，三次后自动破甲。破甲后用左臂消耗机身的 30 格耐久。**R** 重试。**L** 或 **F8** 可直接切到旧版闸门前练习。
+在 Godot 打开 `spine_hauler_playtest.tscn` 按 F6。**F7** 回到暗道出口，向黄色落脚标记前进即可触发初遇。站到机首与墙壁或 Valve0 之间，等预警锁向后横移。正面撞墙与撞阀每次扣一格，共用三格装甲。擦边、撞到小一或冲刺落空后保留原装甲数。第三次有效撞击触发破甲，机身亮出十格血条后用左臂脉冲击退 Boss。**R** 从三格装甲重试。**L** 或 **F8** 可直接切到旧版闸门前练习。
 
 ### 哨机甲板四阀追击
 
@@ -51,6 +50,8 @@
 
 每次推进先用约 **0.8 秒**松锁预警，炮阵沿开场到首阀的纵向间距停在下一处，第四次参照 `Second/BarrageChase/FinalArena`。四段分别推进约 **170、512、256、168 世界像素**，用现有拖行动作采样。Shift 加速沿甲板后撤。只有实际拖行会激活致死红带。红带接触小一脚底后先播撞击和顿帧，再显示死亡菜单。进入接收范围的残骸沿甲板滑入后舱，铜轮最后入仓。盖板落锁结算一格强化，上限一格。暖铜灯沿炮阵亮起，指定强化实际发射时熄灭。检查点重试恢复四座满耐久阀体、炮阵初始位置、30 格机体血和散射压力。
 
+推进红带按甲板实际碰撞轮廓裁切，以小一脚底和炮阵的相对位移连续判定。炮阵停驻、松锁、拖行和落锁时均有实体阻挡，机首挡块覆盖爪子落地范围。小一站在炮阵正面且超出所有炮口转角时，机首在确认视线和撤离路线后给出补攻预警。最后一座阀体破坏前用火球，破坏后用吐息。补攻结束后继续主炮轮次。
+
 拆阀期间，机首使用火球攻击，玩家或其他实体提前截获时按实际命中结算。普通火球地火持续约 **3.3 秒**。最后一座阀体碎裂、推进落锁后，机首先做一次吐息压制，之后每两轮主炮间穿插一次吐息。吐息按预警范围和甲板边界结算。常规炮轮收束后休整 **1.35 秒**。重置会清理旧弹体、预警、余火、余弧、吸料进度和待发队列。
 
 四座阀体朝入口的一侧各有一座独立脊液台，阀体碎裂后仍可使用。走进地面的琥珀四角标记，停留 1.6 秒即可补满右臂散射压力。离开后进度清零。甲板 HUD 显示压力余量和补压百分比。
@@ -59,7 +60,7 @@
 
 `second_barrage.gd` 管理机体受击、齐射和推进交接，`second_playtest.gd` 接入阀体、挂点与重试，`second_barrage_art.gd` 和 `second_barrage_fire.gd` 共用攻击时间轴和命中结果。`second_barrage_valve_art.gd` 读取 `art/valve_damage/` 内的三击图集与 24 FPS 帧表，素材来自 `passage_review/hauler_second/valve_damage_sprites/Valve2_阀体三次受击_素材包.zip`。推进素材沿用 `passage_review/hauler_second/barrage_advance/Valve2_整排推进_动画素材.zip` 和已烘焙的长段变体。后舱回收与强化攻击参照 `passage_review/hauler_second/skill_motion_set/rear_intake_v2` v2 预演及 `salvage_attack_fx/breach_homing_v2/assets/clips.json`；游戏按实时炮口、轨迹和接触点播放。
 
-可从项目根目录复测四阀追击、固定炮阵和散射补压。`--chase` 从正常入口开始。追加 `--chase-checkpoint` 从登台检查点重走全程，追加 `--chase-fixtures-only` 可通过 F9 单独复测普通受击、换形、混合破阀、激光穿阀及各阶段重置。
+可从项目根目录复测四阀追击、固定炮阵和散射补压。`--chase` 从正常入口开始。追加 `--chase-checkpoint` 从登台检查点重走全程，追加 `--chase-fixtures-only` 可通过 F9 单独复测普通受击、换形、混合破阀、激光穿阀及各阶段重置。 `--chase-edge-fixtures-only` 检查两侧贴边补攻、预警后的躲避、实体阻挡和推进碾压。
 
 `sentry_wreck_parts.gd`、`sentry_wreck_intake.gd` 和 `sentry_intake_vfx.gd` 接自 `passage_review/hauler_second/sentry_intake_v2/assets/`，用工程内的原哨机贴图和击毁快照实时组装、绕行。入场回归覆盖 35 次入仓、清场、玩家躲入阀后或被吸入，以及两种检查点重试。
 
@@ -68,6 +69,7 @@ godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/sp
 godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/spine_hauler/second_barrage_check.gd -- --chase
 godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/spine_hauler/second_barrage_check.gd -- --chase --chase-checkpoint
 godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/spine_hauler/second_barrage_check.gd -- --chase --chase-fixtures-only
+godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/spine_hauler/second_barrage_check.gd -- --chase --chase-edge-fixtures-only
 godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/spine_hauler/second_barrage_check.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/spine_hauler/second_scatter_station_check.gd
 ```
@@ -86,12 +88,15 @@ godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/sp
 
 `first_encounter.gd` 从走过的曲线采样后续身节，按分件外廓切换护沿前后层，独立检查甲板实体状态。该脚本的 `ground_contact` 同步驱动落地音、钢屑、震波、字幕和镜头震动。震退结束后由 `first_charge.gd` 接管装甲冲刺。`rim_scraped` 在尾刷通过外沿时只发一次。`encounter_fx.gd` 管理砸痕和音效，重试会清除两者。
 
-`art/armored_charge` 保留两张原始图集和时序挂点 JSON。`armored_charge_art.gd` 按实时车身和碰撞点播放尾焰、撞阀火星及机首回弹。
+`art/armored_charge` 保留两张原始图集和时序挂点 JSON。`armored_charge_art.gd` 按实时车身和碰撞点播放尾焰、撞击火星及机首回弹。
 
 `art/encounter/entry` 取自用户提供的「入场退场重制版 / 入场动作分件」，`art/encounter/exit` 取自「退场沿管校正版 / 动作分件」。视频只用于节奏对照。铜罐、废料斗和正常战斗沿用原灰盒分件，音频沿用借光现有机械音和战斗音效。
 
+初遇回归覆盖连续撞墙、连续撞 Valve0、墙与阀混合扣甲和重试复原。正式集成检查验证实弹削减十格耐久、撤退解封及存档恢复。
+
 ```powershell
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/first_encounter_check.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/manual/gameplay/spine_hauler_first_integration_check.gd
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/check.gd
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/second_claw_check.gd
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/second_suction_check.gd

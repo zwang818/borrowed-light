@@ -44,6 +44,7 @@ signal stage_changed(next: int)
 @export_category("暗道出口战斗")
 @export var use_large_body := true
 @export_range(1, 40) var combat_health := 30
+@export var armor_break_on_arena_walls := false
 @export var lineup_speed := 310.0
 @export var pursuit_turn_radii := PackedFloat32Array([72.0, 108.0])
 @export_range(90.0, 270.0, 1.0) var pursuit_turn_degrees := 243.0
@@ -1338,8 +1339,8 @@ func _draw_health_bar() -> void:
 	var active := Color(0.92, 0.60, 0.24)
 	var inactive := Color(0.29, 0.21, 0.17)
 	if not vulnerable:
-		slots = ARMORED_CHARGE.REQUIRED_VALVE_HITS
-		filled = slots - boss.first_charge.valve_hits
+		slots = ARMORED_CHARGE.REQUIRED_ARMOR_HITS
+		filled = boss.first_charge.armor_remaining()
 		size = Vector2(8, 6)
 		step = 10.0
 		active = Color("b8d4d3")

@@ -8,4 +8,4 @@ PixelFX 的 PNG 与 JSON 帧矩形、锚点、循环标记及原 FPS 转为同�
 
 - 场景 `First/Combat` 的 `NearLine`、`FarLine` 控制甲板封锁。冲刺用 `LaneAStart`、`LaneAStop`、`TurnNose`、`LaneBEntry`、`LaneBStop`。将冲刺参考图的格栅和地砖缝匹配到实景后，暗道出口当前使用大型版的节距和车道位置。详见[大型版说明](../large/NOTICE.md)。
 - `First/Combat` 可调血量、冲刺伤害、咬击半角、恢复时间、火球射程与速度、爆炸和燃烧参数。源序列关键拍见 `timing.gd`。尾扫复用 `Hauler` 检查器里的重尾横扫参数。
-- F6 打开地图灰盒。F7 回暗道出口，诱导铲颚正撞原阀体三次使装甲崩裂，之后攻击任意外壳。R 重试。L/F8 切到原门前战。
+- F6 打开地图灰盒。F7 回暗道出口，诱导铲颚正撞实体墙或原阀体，累计三次使装甲崩裂。等十格机体血条亮起后攻击外壳。R 重试。L/F8 切到原门前战。
