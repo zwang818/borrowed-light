@@ -1,8 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/first_encounter.gd" id="6_encounter"]
 
 [ext_resource type="Script" path="res://tests/manual/b_combat/spine_hauler/first_combat.gd" id="7_fight"]
+
+[ext_resource type="Script" path="res://scenes/gameplay/spine_hauler_first_audio.gd" id="8_audio"]
 
 [sub_resource type="Curve2D" id="Curve2D_entry"]
 bake_interval = 3.0
@@ -37,6 +39,9 @@ position = Vector2(275, 57)
 [node name="HeadRoute" type="Line2D" parent="."]
 visible = false
 points = PackedVector2Array(400, -148, 296, -148, 244, -105, 203, -36, 160, 0)
+
+[node name="HaulerAudio" type="Node2D" parent="."]
+script = ExtResource("8_audio")
 
 [node name="Combat" type="Node2D" parent="."]
 script = ExtResource("7_fight")

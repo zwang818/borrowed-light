@@ -30,6 +30,9 @@ func launch(at: Vector2, axis: Vector2, mouth_launch := false, inner: Vector2 = 
 	var wall: Dictionary = fight.cast_wall(inner, at) if inner.is_finite() else {}
 	var start: Vector2 = wall.get("position", at)
 	shot.launch(start, direction, _flight_scale(0.0), not mouth_launch)
+	fight.play_audio(&"fireball/launch", at)
+	if fight.audio != null and wall.is_empty():
+		fight.audio.start_flight(start)
 	remaining = fight.fireball_range
 	flight_age = 0.0
 	turn_used = 0.0
@@ -75,6 +78,8 @@ func _advance_shot(dt: float) -> void:
 		_impact(hit.position, hit.normal, terminal)
 		return
 	shot.set_flight(finish, direction, _flight_scale(flight_age))
+	if fight.audio != null:
+		fight.audio.move_flight(finish)
 	remaining = maxf(0.0, remaining - step)
 	if finish.distance_squared_to(hero_at) < fight.fireball_lock_distance * fight.fireball_lock_distance:
 		tracking_locked = true
@@ -125,11 +130,17 @@ func _impact(at: Vector2, normal: Vector2, terminal: StringName) -> void:
 	var origin := at + normal * 1.0
 	var blast: float = fight.blast_radius
 	var burn: float = fight.burn_radius
+	var burn_floor: PackedVector2Array = fight.area_polygon(origin, burn)
+	if fight.audio != null:
+		fight.audio.stop_flight()
+		fight.play_audio(&"fireball/detonate", at)
+		if burn_floor.size() >= 3:
+			fight.play_audio(&"fireball/ground_fire", at)
 	if fight.in_area(origin, blast):
 		fight.boss.player.apply_damage(fight.blast_damage)
 	patches.append({"at": at, "origin": origin, "age": 0.0, "next_tick": fight.burn_interval,
 		"burn_radius": burn,
-		"burn_floor": fight.area_polygon(origin, burn)})
+		"burn_floor": burn_floor})
 
 
 func draw_effects(canvas: Node2D) -> void:

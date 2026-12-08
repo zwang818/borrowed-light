@@ -9,6 +9,7 @@ const RUMBLE := preload("res://tests/manual/b_combat/audio/boss_floor_warning.wa
 const SCRAPE := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
 const FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
 
+var audio_enabled := true
 var voices: Array[AudioStreamPlayer2D] = []
 var steel: GPUParticles2D
 var scrape: GPUParticles2D
@@ -81,6 +82,8 @@ func reset() -> void:
 
 
 func play_cue(slot: int, stream: AudioStream, at: Vector2, db: float, pitch: float) -> void:
+	if not audio_enabled:
+		return
 	var voice := voices[slot]
 	voice.global_position = at
 	voice.stream = stream

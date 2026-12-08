@@ -1,8 +1,12 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=9 format=3]
 [ext_resource type="PackedScene" path="res://tests/manual/b_combat/spine_combat_test.tscn" id="1"]
 [ext_resource type="Script" path="res://scenes/gameplay/spine_story_level.gd" id="2"]
 [ext_resource type="Script" path="res://scenes/levels/graybox/map_marker.gd" id="3"]
 [ext_resource type="Script" path="res://scenes/levels/spine/spine_reservation.gd" id="4"]
+[ext_resource type="AudioStream" path="res://assets/audio/spine_copper_arteries.wav" id="5_spine_music"]
+[ext_resource type="Script" path="res://scenes/gameplay/spine_music.gd" id="6_music_mixer"]
+[ext_resource type="AudioStream" path="res://assets/audio/spine_hauler_overdrive_first.wav" id="7_first_track"]
+[ext_resource type="AudioStream" path="res://assets/audio/spine_hauler_overdrive_final.wav" id="8_final_track"]
 [node name="SpineLevel" instance=ExtResource("1")]
 script = ExtResource("2")
 dynamic_walk_preview = true
@@ -12,6 +16,17 @@ metadata/test_only = false
 isolate_progress = false
 playtest_start = 0
 metadata/flow_version = "spine_v5_interactive"
+
+[node name="BackgroundMusic" parent="." index="8"]
+process_mode = 4
+
+[node name="SpineMusic" type="AudioStreamPlayer" parent="."]
+process_mode = 1
+stream = ExtResource("5_spine_music")
+volume_db = -9.0
+script = ExtResource("6_music_mixer")
+first_track = ExtResource("7_first_track")
+final_track = ExtResource("8_final_track")
 
 [node name="FirstFallRespawn" type="Marker2D" parent="Map"]
 position = Vector2(1615, 2117)

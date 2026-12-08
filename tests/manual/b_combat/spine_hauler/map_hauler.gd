@@ -105,7 +105,7 @@ func _physics_process(dt: float) -> void:
 
 func report_armored_contact(at: Vector2, bearing: Vector2, frontal: bool) -> void:
 	armored_obstacle_contact.emit(frontal)
-	visual.armored_obstacle_impact(at, frontal)
+	visual.armored_obstacle_impact(at, frontal, first_fight.audio == null)
 	if is_instance_valid(armored_art):
 		armored_art.obstacle_contact(at, bearing, frontal)
 
@@ -164,6 +164,7 @@ func _advance_phase(dt: float) -> void:
 				if is_instance_valid(first_fight):
 					first_fight.set_seals(false)
 					first_fight.state = first_fight.Step.DONE
+					first_fight.play_audio(&"retreat/arena_release", encounter.exit_lip.global_position)
 				encounter_finished.emit()
 			return
 	if is_instance_valid(first_fight) and first_fight.is_fighting():
