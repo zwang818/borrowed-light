@@ -89,6 +89,7 @@ signal stage_changed(next: int)
 @export_range(0.15, 4.0, 0.05) var burn_interval := 0.55
 @export var burn_damage := 1
 
+@onready var audio := get_node_or_null("../HaulerAudio")
 @onready var near_line: Marker2D = $NearLine
 @onready var far_line: Marker2D = $FarLine
 @onready var first_start: Marker2D = $LaneAStart
@@ -213,6 +214,8 @@ func bind(hauler) -> void:
 	contact_probe.radius = player_radius + boss.player.safe_margin + 0.05
 	for part in boss.parts:
 		part.first_fight = self
+	if audio != null:
+		boss.player.died.connect(audio.clear)
 
 
 func reset() -> void:
@@ -239,6 +242,8 @@ func reset() -> void:
 	state = Step.ARMORED
 	age = 0.0
 	if is_instance_valid(boss):
+		if audio != null and boss.player.died.is_connected(audio.clear):
+			boss.player.died.disconnect(audio.clear)
 		for part in boss.parts:
 			part.first_fight = null
 	boss = null
@@ -267,12 +272,15 @@ func hit_shell(part: Node2D, damage: int, burst: int) -> void:
 	if damage <= 0 or part == null or not part.solid:
 		return
 	if not vulnerable or health <= 0:
+		if state == Step.ARMORED and deck_locked:
+			play_audio(&"damage/armor_ping", part.global_position)
 		return
 	if burst != 0:
 		if delivered_bursts.has(burst):
 			return
 		delivered_bursts[burst] = true
 	health = maxi(health - damage, 0)
+	play_audio(&"damage/body_hit", part.global_position)
 	health_bar.queue_redraw()
 	if health == 0:
 		vulnerable = false
@@ -297,20 +305,52 @@ func damage_on_contact() -> void:
 	for i in hero.get_slide_collision_count():
 		var part := hero.get_slide_collision(i).get_collider() as SHELL
 		if part in boss.parts and part.solid:
-			hero.apply_damage(body_contact_damage)
+			hit_player_with_body(body_contact_damage)
 			return
 	contact_query.transform = Transform2D(0.0, hero.global_position)
 	for contact in get_world_2d().direct_space_state.intersect_shape(contact_query):
 		var part := contact.collider as SHELL
 		if part in boss.parts and part.solid:
-			hero.apply_damage(body_contact_damage)
+			hit_player_with_body(body_contact_damage)
 			return
 
 
+func play_audio(cue: StringName, at: Vector2) -> void:
+	if audio != null:
+		audio.play_cue(cue, at)
+
+
+func hit_player_with_body(damage: int) -> void:
+	var hero: CharacterBody2D = boss.player
+	var before: int = hero.health
+	hero.apply_damage(damage)
+	if hero.health < before and not hero.is_dead:
+		play_audio(&"damage/player_contact", hero.global_position)
+
+
 func _enter(next: Step) -> void:
+	var previous := state
 	state = next
 	age = 0.0
+	if audio != null:
+		_play_stage_audio(previous)
 	stage_changed.emit(next)
+
+
+func _play_stage_audio(previous: Step) -> void:
+	var head: Vector2 = boss.parts[0].global_position
+	if previous in [Step.DASH_A, Step.DASH_B, Step.DASH_PURSUIT] and state != Step.RETREAT:
+		play_audio(&"dash/brake", head)
+	match state:
+		Step.WARN_A, Step.WARN_PURSUIT: play_audio(&"dash/outbound_warning", head)
+		Step.WARN_B: play_audio(&"dash/return_warning", head)
+		Step.DASH_A, Step.DASH_B, Step.DASH_PURSUIT: play_audio(&"dash/release", head)
+		Step.TURN: play_audio(&"dash/turn", head)
+		Step.TAIL_WARN: play_audio(&"tail/brace_warning", boss.parts[-1].global_position)
+		Step.TAIL_SWEEP: play_audio(&"tail/swing_scrape", boss.parts[-1].global_position)
+		Step.TAIL_RETRACT: play_audio(&"tail/retract", boss.parts[-1].global_position)
+		Step.FIRE: play_audio(&"fireball/charge", fire_origin())
+		Step.RETREAT: play_audio(&"retreat/power_drop", head)
 
 
 func advance(dt: float) -> void:
@@ -400,9 +440,11 @@ func _break() -> void:
 		armor_fx_started = true
 		broken = true
 		fx.spawn(FX.ARMOR, armor_point, 0.0, 0.47)
+		play_audio(&"damage/plate_crack", armor_point)
 	if not vulnerable and age >= TIMING.at(TIMING.ARMOR.vulnerable):
 		health = combat_health
 		vulnerable = true
+		play_audio(&"damage/body_exposed", boss.parts[0].global_position)
 		health_bar.queue_redraw()
 	if age >= TIMING.at(TIMING.ARMOR.end_frame):
 		back_target = maxf(0.0, boss.progress - 83.0)
@@ -761,7 +803,7 @@ func _dash(base_speed: float) -> bool:
 			var contact := a if a.is_equal_approx(b) else Geometry2D.get_closest_point_to_segment(player_at, a, b)
 			if part.solid and player_at.distance_to(contact) <= part.radius + player_radius and can_hurt_from(contact):
 				dash_spent = true
-				boss.player.apply_damage(dash_damage)
+				hit_player_with_body(dash_damage)
 				break
 	return done
 
@@ -870,15 +912,20 @@ func _tail() -> void:
 				for clip in heavy.slices[i]:
 					if heavy.contains(clip, boss.player.global_position, player_radius):
 						tail_spent = true
-						boss.player.apply_damage(tail_damage)
+						hit_player_with_body(tail_damage)
 						break
 			heavy.last_index = index
 			if tail_scrape_atlas:
 				tail_fire.follow_scrape(heavy, index)
 			if fraction >= 1.0:
 				if boss.sweep_tip.is_finite():
-					boss.visual.heavy_tail_contact(boss.sweep_tip, not tail_scrape_atlas)
+					boss.visual.heavy_tail_contact(boss.sweep_tip, not tail_scrape_atlas, audio == null)
+					play_audio(&"tail/sweep_end", boss.sweep_tip)
 				tail_fire.ignite(heavy)
+				if not heavy.outline.is_empty():
+					var burn_at: Vector2 = boss.sweep_tip if boss.sweep_tip.is_finite() else heavy.pivot
+					play_audio(&"tail/ignite", burn_at)
+					play_audio(&"tail/ground_fire", burn_at)
 				_enter(Step.TAIL_HOLD)
 		Step.TAIL_HOLD:
 			if age >= tail_hold:
@@ -963,6 +1010,8 @@ func _fire() -> void:
 		fire_axis = _aim(fire_axis)
 		boss.axes[0] = fire_axis
 		fire_locked = age >= FIRE_WINDUP - 0.30
+		if fire_locked:
+			play_audio(&"fireball/lock", fire_origin())
 	_sync_fire_pose()
 	if age >= charge_time and age < FIRE_WINDUP and not _uses_mouth_core():
 		if not is_instance_valid(charge_sprite):
@@ -1074,6 +1123,8 @@ func clear_effects() -> void:
 		boss.player.facing.show()
 	head_art.hide()
 	fx.clear()
+	if audio != null:
+		audio.clear()
 	fire.reset()
 	tail_fire.reset()
 	charge_sprite = null

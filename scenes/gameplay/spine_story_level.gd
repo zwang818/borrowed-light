@@ -8,6 +8,8 @@ const CHECKPOINT_BEACON := preload("res://scenes/gameplay/checkpoint_beacon.gd")
 const HAULER_FIRST := preload("res://scenes/gameplay/spine_hauler_first.gd")
 const HAULER_SECOND := preload("res://tests/manual/b_combat/spine_hauler/second_playtest.gd")
 const HAULER_SECOND_SCENE := preload("res://tests/manual/b_combat/spine_hauler/spine_hauler_second_encounter.tscn")
+const MUSIC := preload("res://scenes/gameplay/spine_music.gd")
+const FOOTSTEPS := preload("res://scenes/gameplay/abdomen_footsteps.gd")
 const CHECKPOINT_MARKERS := {
 	FLOW.SPAWN_CHECKPOINT: &"SpawnApproach",
 	FLOW.SERVICE_CHECKPOINT: &"ServiceExit",
@@ -21,6 +23,14 @@ const ITEMS := preload("res://scenes/gameplay/inventory_items.gd")
 const INTERACTION_RANGE := 44.5
 const REFILL_HINT := "请前往脊液补能处补能"
 const BLUEPRINT_GUIDE := "请通过返程井前往制造台"
+const ILLUSTRATED_DIALOGUE := preload("res://scenes/gameplay/abdomen_voice.gd")
+const RECORD_ALERT_ART := preload("res://assets/backgrounds/spine_dialogue/record-alert.webp")
+const RECORD_REACTION_ART := preload("res://assets/backgrounds/spine_dialogue/record-reaction.webp")
+const SCATTER_RETURN_ART := preload("res://assets/backgrounds/spine_dialogue/scatter-return.webp")
+const RECORD_ART := preload("res://assets/backgrounds/spine_dialogue/record.webp")
+const SCATTER_ART := preload("res://assets/backgrounds/spine_dialogue/scatter.webp")
+const RECORD_TICK := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
+const SCATTER_SEAT := preload("res://assets/audio/mechanicals/01_connector_seat.wav")
 const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord", "ProtocolObservation",
 	"ProtocolTerminalUse", "ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
@@ -60,6 +70,7 @@ var protocol_draft: Array[int] = []
 var protocol_draft_stop := 0
 var defense
 var signals
+var illustrated_dialogue: ILLUSTRATED_DIALOGUE
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
 var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
@@ -101,6 +112,7 @@ var pending_live_snapshot: Dictionary = {}
 var thorax_transfer_pending := false
 var thorax_exit_retry_blocked := false
 @onready var first_fall_spawn: Marker2D = map.get_node("FirstFallRespawn")
+@onready var spine_music: MUSIC = $SpineMusic
 @onready var protocol_zone: Node2D = map.get_node("Reservations/ProtocolZone")
 @onready var protocol_approach: Node2D = map.get_node("Reservations/ProtocolApproach")
 @onready var guard_patrol_zone: Node2D = map.get_node("Reservations/CleanerPatrolZone")
@@ -197,6 +209,9 @@ func _ready() -> void:
 	sheet = preload("res://scenes/gameplay/interaction_sheet.gd").new()
 	add_child(sheet)
 	sheet.finished.connect(_dialog_finished)
+	illustrated_dialogue = ILLUSTRATED_DIALOGUE.new()
+	add_child(illustrated_dialogue)
+	illustrated_dialogue.finished.connect(_dialog_finished)
 	inventory_panel = INVENTORY_PANEL.new()
 	add_child(inventory_panel)
 	item_acquisition = ITEM_ACQUISITION.new()
@@ -255,6 +270,10 @@ func _ready() -> void:
 			hero().reset_physics_interpolation()
 		baseline_exit = false
 		exit_gate.set_open(false)
+	var footsteps := FOOTSTEPS.new()
+	footsteps.name = "XiaoyiFootsteps"
+	footsteps.player = hero()
+	add_child(footsteps)
 	protocol_rail.set_powered(state.receipt_learned)
 	hero().protocol_after_move = _after_player_move
 	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
@@ -405,6 +424,7 @@ func _frame_camera(bounds: Rect2, weight: float, zoom_limit: float) -> void:
 
 func _process(delta: float) -> void:
 	if not story_ready: return
+	_update_spine_music()
 	_update_camera()
 	hauler_first.apply_camera($Camera2D, delta)
 	health_display.set_health(hero().health,hero().max_health)
@@ -804,18 +824,20 @@ func _interact(key: String) -> void:
 				menus.unlock_achievement("spine_hatch")
 				_save_progress(false)
 		"MaintenanceRecord":
-			_talk("旧记录 · 按事件先后排列",["记录|较早：返程路线已预约。", "记录|较晚：收到求救通讯。", "小一|这条返程记录……比那次通话还早。"],func():
-				state.record_read = true
-				menus.unlock_achievement("spine_record")
-				_save_progress(false))
+			_illustrate(["记录：较早，返程路线已预约。", "记录：较晚，收到求救通讯。", "小一：这条返程记录……比那次通话还早。"],
+				[RECORD_ART, RECORD_ALERT_ART, RECORD_REACTION_ART], 14, [RECORD_TICK, RECORD_TICK], "结束通讯", func():
+					state.record_read = true
+					menus.unlock_achievement("spine_record")
+					_save_progress(false))
 		"ProtocolObservation":
 			_talk("检修窗", ["小一|它总从地面的起点出发。记下 %d 段方向，还有它中间停下的位置。" % demo_cleaner.waypoints.size()], func(): pass)
 		"ProtocolTerminalUse": _open_protocol()
 		"ProtocolGateReader": _transfer_at_reader("ProtocolTransferReceiver")
 		"ProtocolTransferReceiver": _transfer_at_reader("ProtocolGateReader")
 		"ScatterEvolution":
-			_talk("散射机械臂图纸", ["小一|右臂的接口……原来还空着。",
-				"神明|把图纸带回腹腔的制造台。旁边的返程井还接着你醒来的地方。"], _finish_scatter_blueprint)
+			_illustrate(["小一：右臂的接口……原来还空着。",
+				"神明：把图纸带回腹腔的制造台。旁边的返程井还接着你醒来的地方。"],
+				[SCATTER_ART, SCATTER_RETURN_ART], 19, [SCATTER_SEAT], "收下图纸", _finish_scatter_blueprint)
 		"ReturnDuct":
 			if not state.scatter_blueprint:
 				_talk("返程井",["小一|井边的图纸台还留着一份记录。"],func(): pass)
@@ -849,22 +871,33 @@ func _finish_scatter_blueprint() -> void:
 	elif saved and not state.assembled:
 		_show_status_message(BLUEPRINT_GUIDE)
 
-func _talk(title: String, lines: Array, action: Callable, required: bool = false) -> void:
+func _illustrate(lines: Array[String], art: Array[Texture2D], first_shot: int,
+		cues: Array[AudioStream], confirm: String, action: Callable) -> void:
+	_begin_dialogue(action, false)
+	illustrated_dialogue.present(dialog_token, lines, art, confirm, first_shot, cues)
+
+
+func _begin_dialogue(action: Callable, required: bool) -> void:
 	busy = true
 	dialog_required = required
 	dialog_action = action
 	dialog_token += 1
+	hero().pulse_gun.cancel()
+	hero().velocity = Vector2.ZERO
+	get_tree().paused = true
+
+
+func _talk(title: String, lines: Array, action: Callable, required: bool = false) -> void:
 	var dialogue: Array = []
 	for line in lines:
 		var pair: PackedStringArray = line.split("|",true,1)
 		dialogue.append({"speaker":pair[0],"text":pair[1]})
-	hero().pulse_gun.cancel()
-	hero().velocity = Vector2.ZERO
-	get_tree().paused = true
+	_begin_dialogue(action, required)
 	sheet.present(dialog_token,{"title":title,"category":"通讯","summary":"","confirm":"结束通讯","dialogue":dialogue})
 
 func _dialog_finished(token: int, completed: bool) -> void:
 	if token != dialog_token: return
+	illustrated_dialogue.dismiss()
 	var action := dialog_action
 	if dialog_required: map.set_service_passage_state(map.ServicePassage.REVEALED)
 	dialog_action = Callable()
@@ -928,6 +961,7 @@ func _transfer_at_reader(destination_key: String) -> void:
 		menus.unlock_achievement("spine_quiet_transfer")
 
 func _on_player_died() -> void:
+	spine_music.stop_battle()
 	if death_pending or (is_instance_valid(hauler_second) and hauler_second.story_active): return
 	_stop_hatch_preview()
 	_stop_patrol_intro()
@@ -943,6 +977,9 @@ func _on_player_died() -> void:
 		menus.show_death(state.checkpoint != "entry")
 
 func _toggle_pause() -> void:
+	if is_instance_valid(illustrated_dialogue) and illustrated_dialogue.visible:
+		_dialog_finished(dialog_token, false)
+		return
 	if is_instance_valid(item_acquisition) and item_acquisition.visible:
 		item_acquisition.dismiss()
 		return
@@ -1121,6 +1158,7 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 
 func flow_transfer_cancelled() -> void:
 	busy = false
+	_start_spine_music()
 	if thorax_transfer_pending:
 		thorax_transfer_pending = false
 		thorax_exit_retry_blocked = true
@@ -1247,6 +1285,7 @@ func _apply_live_snapshot(snapshot: Dictionary) -> void:
 func on_entry_revealed() -> void:
 	if not story_ready:
 		return
+	_start_spine_music()
 	if hero().is_dead:
 		if state.first_fall:
 			menus.show_death(state.checkpoint != "entry")
@@ -1255,6 +1294,27 @@ func on_entry_revealed() -> void:
 		return
 	var spawn_beacon := checkpoint_beacons[FLOW.SPAWN_CHECKPOINT]
 	spawn_beacon.check_contact(hero().global_position, state.checkpoint != FLOW.SPAWN_CHECKPOINT)
+
+func _start_spine_music() -> void:
+	if not story_ready:
+		return
+	spine_music.reveal()
+	_update_spine_music()
+
+func _update_spine_music() -> void:
+	if hero().is_dead:
+		return
+	var cue := MUSIC.Cue.EXPLORATION
+	if hauler_first.active:
+		cue = MUSIC.Cue.FIRST
+	elif hauler_second.story_active:
+		match hauler_second.stage:
+			HAULER_SECOND.Stage.CLIMB: cue = MUSIC.Cue.FINAL_ARRIVAL
+			HAULER_SECOND.Stage.COMBAT:
+				var barrage = hauler_second.barrage
+				var deploying: bool = is_instance_valid(barrage) and barrage.state in [&"crawl_to_mount", &"assembly"]
+				cue = MUSIC.Cue.FINAL_ARRIVAL if deploying else MUSIC.Cue.FINAL_COMBAT
+	spine_music.set_cue(cue)
 
 func _finish_level() -> void:
 	if busy or not _hauler_second_done(): return

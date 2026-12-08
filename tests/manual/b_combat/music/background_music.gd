@@ -9,6 +9,8 @@ var fade: Tween
 var duck_remaining := 0.0
 
 func _ready() -> void:
+	if process_mode == Node.PROCESS_MODE_DISABLED:
+		return
 	var scene := get_parent()
 	player = scene.get_node("SpawnPoints/PlayerSpawn/Player")
 	enemies = [scene.get_node("SpawnPoints/SentrySpawn/Sentry"), scene.get_node("SpawnPoints/CleanerSpawn/Cleaner")]
@@ -22,6 +24,8 @@ func _ready() -> void:
 	restart()
 
 func restart() -> void:
+	if process_mode == Node.PROCESS_MODE_DISABLED:
+		return
 	if fade != null:
 		fade.kill()
 	duck_remaining = 0

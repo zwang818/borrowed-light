@@ -1,0 +1,225 @@
+[gd_scene format=3]
+
+[node name="Socket" type="Node2D"]
+
+[node name="SoftShadow" type="Polygon2D" parent="."]
+color = Color(0.1529, 0.1176, 0.1608, 1)
+polygon = PackedVector2Array(-35.55, -6.56, -21.99, -20.12, 23.21, -20.12, 41.29, -7.69, 42.42, 20.56, 26.60, 32.99, -23.12, 32.99, -36.68, 20.56)
+
+[node name="PlinthFoot" type="Polygon2D" parent="."]
+color = Color(0.3255, 0.1922, 0.1686, 1)
+polygon = PackedVector2Array(-38.50, -13.20, -25.30, -26.40, 18.70, -26.40, 36.30, -14.30, 37.40, 13.20, 22.00, 25.30, -26.40, 25.30, -39.60, 13.20)
+
+[node name="Basalt0" type="Polygon2D" parent="."]
+color = Color(0.5961, 0.3216, 0.2118, 1)
+polygon = PackedVector2Array(-38.50, -13.20, -25.30, -26.40, -24.61, -29.68, -37.45, -16.84)
+
+[node name="Basalt1" type="Polygon2D" parent="."]
+color = Color(0.4745, 0.2667, 0.1922, 1)
+polygon = PackedVector2Array(-25.30, -26.40, 18.70, -26.40, 18.19, -29.68, -24.61, -29.68)
+
+[node name="Basalt2" type="Polygon2D" parent="."]
+color = Color(0.2863, 0.1647, 0.1725, 1)
+polygon = PackedVector2Array(18.70, -26.40, 36.30, -14.30, 35.31, -17.91, 18.19, -29.68)
+
+[node name="Basalt3" type="Polygon2D" parent="."]
+color = Color(0.3843, 0.2118, 0.1961, 1)
+polygon = PackedVector2Array(36.30, -14.30, 37.40, 13.20, 36.38, 8.84, 35.31, -17.91)
+
+[node name="Basalt4" type="Polygon2D" parent="."]
+color = Color(0.5961, 0.3216, 0.2118, 1)
+polygon = PackedVector2Array(37.40, 13.20, 22.00, 25.30, 21.40, 20.61, 36.38, 8.84)
+
+[node name="Basalt5" type="Polygon2D" parent="."]
+color = Color(0.4745, 0.2667, 0.1922, 1)
+polygon = PackedVector2Array(22.00, 25.30, -26.40, 25.30, -25.68, 20.61, 21.40, 20.61)
+
+[node name="Basalt6" type="Polygon2D" parent="."]
+color = Color(0.2863, 0.1647, 0.1725, 1)
+polygon = PackedVector2Array(-26.40, 25.30, -39.60, 13.20, -38.52, 8.84, -25.68, 20.61)
+
+[node name="Basalt7" type="Polygon2D" parent="."]
+color = Color(0.3843, 0.2118, 0.1961, 1)
+polygon = PackedVector2Array(-39.60, 13.20, -38.50, -13.20, -37.45, -16.84, -38.52, 8.84)
+
+[node name="Brass0" type="Polygon2D" parent="."]
+color = Color(0.7412, 0.4588, 0.2784, 1)
+polygon = PackedVector2Array(-37.45, -16.84, -24.61, -29.68, -22.77, -29.76, -34.65, -17.88)
+
+[node name="Brass1" type="Polygon2D" parent="."]
+color = Color(1.0000, 0.7569, 0.5451, 1)
+polygon = PackedVector2Array(-24.61, -29.68, 18.19, -29.68, 16.83, -29.76, -22.77, -29.76)
+
+[node name="Brass2" type="Polygon2D" parent="."]
+color = Color(0.7373, 0.4471, 0.2980, 1)
+polygon = PackedVector2Array(18.19, -29.68, 35.31, -17.91, 32.67, -18.87, 16.83, -29.76)
+
+[node name="Brass3" type="Polygon2D" parent="."]
+color = Color(0.5686, 0.3333, 0.2157, 1)
+polygon = PackedVector2Array(35.31, -17.91, 36.38, 8.84, 33.66, 5.88, 32.67, -18.87)
+
+[node name="Brass4" type="Polygon2D" parent="."]
+color = Color(0.7412, 0.4588, 0.2784, 1)
+polygon = PackedVector2Array(36.38, 8.84, 21.40, 20.61, 19.80, 16.77, 33.66, 5.88)
+
+[node name="Brass5" type="Polygon2D" parent="."]
+color = Color(1.0000, 0.7569, 0.5451, 1)
+polygon = PackedVector2Array(21.40, 20.61, -25.68, 20.61, -23.76, 16.77, 19.80, 16.77)
+
+[node name="Brass6" type="Polygon2D" parent="."]
+color = Color(0.7373, 0.4471, 0.2980, 1)
+polygon = PackedVector2Array(-25.68, 20.61, -38.52, 8.84, -35.64, 5.88, -23.76, 16.77)
+
+[node name="Brass7" type="Polygon2D" parent="."]
+color = Color(0.5686, 0.3333, 0.2157, 1)
+polygon = PackedVector2Array(-38.52, 8.84, -37.45, -16.84, -34.65, -17.88, -35.64, 5.88)
+
+[node name="VioletStone" type="Polygon2D" parent="."]
+color = Color(0.3490, 0.2627, 0.2824, 1)
+polygon = PackedVector2Array(-34.65, -17.88, -22.77, -29.76, 16.83, -29.76, 32.67, -18.87, 33.66, 5.88, 19.80, 16.77, -23.76, 16.77, -35.64, 5.88)
+
+[node name="Basin" type="Polygon2D" parent="."]
+color = Color(0.1373, 0.2745, 0.2941, 1)
+polygon = PackedVector2Array(-34.00, -18.00, -11.00, -17.00, 13.00, -21.00, 22.00, -14.00, 23.00, 7.00, 12.00, 14.00, -11.00, 10.00, -34.00, 8.00)
+
+[node name="IvoryRim0" type="Polygon2D" parent="."]
+color = Color(0.6980, 0.4471, 0.3137, 1)
+polygon = PackedVector2Array(-32.90, -20.28, -21.62, -31.56, -11.00, -16.00, -29.00, -15.00)
+
+[node name="IvoryRim1" type="Polygon2D" parent="."]
+color = Color(0.9020, 0.6549, 0.4667, 1)
+polygon = PackedVector2Array(-21.62, -31.56, 15.98, -31.56, 14.00, -20.00, -11.00, -16.00)
+
+[node name="IvoryRim2" type="Polygon2D" parent="."]
+color = Color(0.8549, 0.5490, 0.3451, 1)
+polygon = PackedVector2Array(15.98, -31.56, 31.02, -21.22, 22.00, -14.00, 14.00, -20.00)
+
+[node name="IvoryRim3" type="Polygon2D" parent="."]
+color = Color(0.6863, 0.3882, 0.2627, 1)
+polygon = PackedVector2Array(31.02, -21.22, 31.96, 2.28, 23.00, 6.00, 22.00, -14.00)
+
+[node name="IvoryRim4" type="Polygon2D" parent="."]
+color = Color(0.6980, 0.4471, 0.3137, 1)
+polygon = PackedVector2Array(31.96, 2.28, 18.80, 12.62, 13.00, 13.00, 23.00, 6.00)
+
+[node name="IvoryRim5" type="Polygon2D" parent="."]
+color = Color(0.9020, 0.6549, 0.4667, 1)
+polygon = PackedVector2Array(18.80, 12.62, -22.56, 12.62, -12.00, 10.00, 13.00, 13.00)
+
+[node name="IvoryRim6" type="Polygon2D" parent="."]
+color = Color(0.8549, 0.5490, 0.3451, 1)
+polygon = PackedVector2Array(-22.56, 12.62, -33.84, 2.28, -30.00, 8.00, -12.00, 10.00)
+
+[node name="PolishedEdge0" type="Polygon2D" parent="."]
+color = Color(0.7882, 0.5216, 0.3373, 1)
+polygon = PackedVector2Array(-34.65, -17.88, -22.77, -29.76, -21.62, -31.56, -32.90, -20.28)
+
+[node name="PolishedEdge1" type="Polygon2D" parent="."]
+color = Color(1.0000, 0.7686, 0.5608, 1)
+polygon = PackedVector2Array(-22.77, -29.76, 16.83, -29.76, 15.98, -31.56, -21.62, -31.56)
+
+[node name="PolishedEdge2" type="Polygon2D" parent="."]
+color = Color(0.8627, 0.6000, 0.4039, 1)
+polygon = PackedVector2Array(16.83, -29.76, 32.67, -18.87, 31.02, -21.22, 15.98, -31.56)
+
+[node name="PolishedEdge3" type="Polygon2D" parent="."]
+color = Color(0.6588, 0.3922, 0.2549, 1)
+polygon = PackedVector2Array(32.67, -18.87, 33.66, 5.88, 31.96, 2.28, 31.02, -21.22)
+
+[node name="PolishedEdge4" type="Polygon2D" parent="."]
+color = Color(0.7882, 0.5216, 0.3373, 1)
+polygon = PackedVector2Array(33.66, 5.88, 19.80, 16.77, 18.80, 12.62, 31.96, 2.28)
+
+[node name="PolishedEdge5" type="Polygon2D" parent="."]
+color = Color(1.0000, 0.7686, 0.5608, 1)
+polygon = PackedVector2Array(19.80, 16.77, -23.76, 16.77, -22.56, 12.62, 18.80, 12.62)
+
+[node name="PolishedEdge6" type="Polygon2D" parent="."]
+color = Color(0.8627, 0.6000, 0.4039, 1)
+polygon = PackedVector2Array(-23.76, 16.77, -35.64, 5.88, -33.84, 2.28, -22.56, 12.62)
+
+[node name="EntryRamp" type="Polygon2D" parent="."]
+color = Color(0.3333, 0.4902, 0.4588, 1)
+polygon = PackedVector2Array(-43.00, -10.00, -30.00, -15.00, -14.00, -14.00, -14.00, 8.00, -32.00, 9.00, -43.00, 10.00)
+
+[node name="RampFarChamfer" type="Line2D" parent="."]
+points = PackedVector2Array(-42.00, -10.00, -29.00, -15.00, -15.00, -14.00)
+width = 1.6
+default_color = Color(1.0000, 0.8706, 0.6392, 1)
+antialiased = true
+
+[node name="RampNearChamfer" type="Line2D" parent="."]
+points = PackedVector2Array(-42.00, 9.00, -29.00, 8.00, -15.00, 8.00)
+width = 1.5
+default_color = Color(0.8588, 0.7412, 0.5804, 1)
+antialiased = true
+
+[node name="RampCenterMark" type="Line2D" parent="."]
+points = PackedVector2Array(-38.00, 0.00, -30.00, 0.00, -26.00, -3.00, -22.00, 0.00, -18.00, 0.00)
+width = 1.4
+default_color = Color(0.7255, 0.8706, 0.8157, 1)
+antialiased = true
+
+[node name="FarPillarSide" type="Polygon2D" parent="."]
+color = Color(0.3961, 0.2549, 0.2000, 1)
+polygon = PackedVector2Array(8.00, -20.00, 17.00, -23.00, 20.00, -20.00, 20.00, -13.00, 9.00, -12.00)
+
+[node name="FarPillarCap" type="Polygon2D" parent="."]
+color = Color(0.8510, 0.5961, 0.4039, 1)
+polygon = PackedVector2Array(8.00, -20.00, 16.00, -25.00, 21.00, -22.00, 14.00, -17.00)
+
+[node name="FarPillarInlay" type="Line2D" parent="."]
+points = PackedVector2Array(12.00, -20.00, 15.00, -22.00, 18.00, -21.00)
+width = 1.2
+default_color = Color(0.6863, 0.9294, 0.8078, 1)
+antialiased = true
+
+[node name="NearPillarSide" type="Polygon2D" parent="."]
+color = Color(0.3961, 0.2549, 0.2000, 1)
+polygon = PackedVector2Array(10.00, 8.00, 19.00, 5.00, 22.00, 8.00, 22.00, 15.00, 11.00, 16.00)
+
+[node name="NearPillarCap" type="Polygon2D" parent="."]
+color = Color(0.8510, 0.5961, 0.4039, 1)
+polygon = PackedVector2Array(10.00, 8.00, 18.00, 3.00, 23.00, 6.00, 16.00, 11.00)
+
+[node name="NearPillarInlay" type="Line2D" parent="."]
+points = PackedVector2Array(14.00, 8.00, 17.00, 6.00, 20.00, 7.00)
+width = 1.2
+default_color = Color(0.6863, 0.9294, 0.8078, 1)
+antialiased = true
+
+[node name="LampOne" type="Polygon2D" parent="."]
+color = Color(0.4627, 0.3294, 0.2667, 1)
+polygon = PackedVector2Array(-16.00, 14.00, -13.00, 12.00, -10.00, 14.00, -13.00, 16.00)
+
+[node name="LampTwo" type="Polygon2D" parent="."]
+color = Color(0.4627, 0.3294, 0.2667, 1)
+polygon = PackedVector2Array(-7.00, 14.00, -4.00, 12.00, -1.00, 14.00, -4.00, 16.00)
+
+[node name="LampThree" type="Polygon2D" parent="."]
+color = Color(0.4627, 0.3294, 0.2667, 1)
+polygon = PackedVector2Array(2.00, 14.00, 5.00, 12.00, 8.00, 14.00, 5.00, 16.00)
+
+[node name="Rivet0" type="Polygon2D" parent="."]
+color = Color(0.40, 0.22, 0.17, 1)
+polygon = PackedVector2Array(-33, -14, -31, -16, -29, -14, -31, -12)
+
+[node name="Rivet1" type="Polygon2D" parent="."]
+color = Color(0.40, 0.22, 0.17, 1)
+polygon = PackedVector2Array(-32, 10, -30, 8, -28, 10, -30, 12)
+
+[node name="Rivet2" type="Polygon2D" parent="."]
+color = Color(0.40, 0.22, 0.17, 1)
+polygon = PackedVector2Array(15, -26, 17, -28, 19, -26, 17, -24)
+
+[node name="Rivet3" type="Polygon2D" parent="."]
+color = Color(0.40, 0.22, 0.17, 1)
+polygon = PackedVector2Array(26, -13, 28, -15, 30, -13, 28, -11)
+
+[node name="Rivet4" type="Polygon2D" parent="."]
+color = Color(0.40, 0.22, 0.17, 1)
+polygon = PackedVector2Array(26, 8, 28, 6, 30, 8, 28, 10)
+
+[node name="Rivet5" type="Polygon2D" parent="."]
+color = Color(0.40, 0.22, 0.17, 1)
+polygon = PackedVector2Array(14, 14, 16, 12, 18, 14, 16, 16)

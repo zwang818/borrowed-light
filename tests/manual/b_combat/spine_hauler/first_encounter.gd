@@ -53,7 +53,10 @@ var land_station := 0.0
 var lip_station := 0.0
 var pipe_station := 0.0
 var pause_left := 0.0
+@onready var audio := get_node_or_null("../HaulerAudio")
+
 var gripped := false
+var retreat_moving := false
 var wave_age := -1.0
 var player_reached := false
 var push_age := 0.0
@@ -77,6 +80,7 @@ var clearance := CircleShape2D.new()
 func _ready() -> void:
 	fx = FX.new()
 	fx.name = "ImpactEffects"
+	fx.audio_enabled = audio == null
 	add_child(fx)
 	collision_probe.shape = clearance
 	collision_probe.collision_mask = 3 # Map geometry and Xiaoyi's feet.
@@ -132,11 +136,13 @@ func begin_entry(owner_boss) -> void:
 	boss.player.controls_enabled = false
 	boss.player.velocity = Vector2.ZERO
 	fx.roar(path.get_point_position(0))
+	_play_audio(&"entry/pipe_call", path.get_point_position(0))
 
 
 func begin_retreat(owner_boss, from_fight := false) -> void:
 	boss = owner_boss
 	stage = Stage.RETREAT
+	retreat_moving = false
 	pause_left = recoil_hold
 	scraped = false
 	path = _new_curve()
@@ -202,16 +208,22 @@ func advance_entry(dt: float) -> bool:
 	else:
 		var speed := climb_speed if not gripped else (jump_speed if not shook else settle_speed)
 		var goal := grip_station if not gripped else (land_station if not shook else path.get_baked_length())
+		var previous := distance
 		distance = move_toward(distance, goal, speed * dt)
+		if gripped and not shook and previous == grip_station and distance > previous:
+			_play_audio(&"entry/vault", path.sample_baked(previous))
 		if distance >= goal:
 			if not gripped:
 				gripped = true
 				pause_left = grip_hold
 				fx.grip(grip.global_position)
+				_play_audio(&"entry/deck_grip", grip.global_position)
 			elif not shook:
 				shook = true
 				wave_age = 0.0
 				fx.impact(landing.global_position)
+				_play_audio(&"entry/landing", landing.global_position)
+				_play_audio(&"entry/shockwave", landing.global_position)
 				ground_contact.emit(landing.global_position)
 	_place_body()
 	if shook:
@@ -260,6 +272,9 @@ func advance_retreat(dt: float) -> bool:
 	if pause_left > 0.0:
 		pause_left = maxf(0.0, pause_left - dt)
 		return false
+	if not retreat_moving:
+		retreat_moving = true
+		_play_audio(&"retreat/reverse_crawl", path.sample_baked(distance))
 	distance = move_toward(distance, path.get_baked_length(), (pipe_speed if distance > pipe_station else retreat_speed) * dt)
 	_place_body()
 	if distance < path.get_baked_length():
@@ -330,6 +345,7 @@ func render_segments() -> void:
 			if i == boss.parts.size() - 1 and not scraped and station >= lip_station and top >= exit_lip.position.y:
 				scraped = true
 				fx.rim_sparks(exit_lip.global_position)
+				_play_audio(&"retreat/pipe_lip_scrape", exit_lip.global_position)
 				rim_scraped.emit(exit_lip.global_position)
 		var z: int = boss.visual.DECK_Z if raised else boss.terrain.z_index - (31 if stage == Stage.ENTRY and station < grip_station - 38.0 else 20)
 		footage_layer[i] = z
@@ -471,6 +487,11 @@ func finish() -> void:
 	boss.player.controls_enabled = not boss.player.is_dead
 	fx.set_wave(-1.0, 0.0)
 	fx.subtitle.hide()
+
+
+func _play_audio(cue: StringName, at: Vector2) -> void:
+	if audio != null:
+		audio.play_cue(cue, at)
 
 
 func reset() -> void:

@@ -176,14 +176,16 @@ func phase_changed(previous: int) -> void:
 				_play(POWER_DOWN, at, -9.0, 0.92)
 
 
-func heavy_tail_contact(at: Vector2, emit_sparks := true) -> void:
-	_play(METAL_KNOCK, at, -6.0, 0.69)
+func heavy_tail_contact(at: Vector2, emit_sparks := true, play_sound := true) -> void:
+	if play_sound:
+		_play(METAL_KNOCK, at, -6.0, 0.69)
 	if emit_sparks:
 		contact_sparks(at)
 
 
-func armored_obstacle_impact(at: Vector2, frontal: bool) -> void:
-	_play(METAL_KNOCK, at, -3.0 if frontal else -10.0, 0.70 if frontal else 1.12)
+func armored_obstacle_impact(at: Vector2, frontal: bool, play_sound := true) -> void:
+	if play_sound:
+		_play(METAL_KNOCK, at, -3.0 if frontal else -10.0, 0.70 if frontal else 1.12)
 	contact_sparks(at, 26 if frontal else 12)
 
 

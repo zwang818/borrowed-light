@@ -8,6 +8,8 @@ const SHADOW := Color("0b1428")
 const STEEL := Color("35466b")
 const GRAY_EDGE := Color("849bb7")
 var _last_deck := PackedVector2Array()
+var _core_left_powered := false
+var _core_right_powered := false
 
 @export var layer := Layer.DEPTH:
 	set(value):
@@ -21,6 +23,11 @@ func _process(_delta: float) -> void:
 	var deck := get_node_or_null("../../Floors/Deck") as Polygon2D
 	if deck != null and deck.polygon != _last_deck:
 		queue_redraw()
+
+func set_core_line_power(left_powered: bool, right_powered: bool) -> void:
+	_core_left_powered = left_powered
+	_core_right_powered = right_powered
+	queue_redraw()
 
 func _draw() -> void:
 	var deck := get_node_or_null("../../Floors/Deck") as Polygon2D
@@ -177,21 +184,18 @@ func _draw_deck_trim(rim: PackedVector2Array) -> void:
 
 func _draw_deck_connections() -> void:
 	_cable(PackedVector2Array([
-		Vector2(664, 303), Vector2(650, 335), Vector2(475, 335),
-		Vector2(427, 306), Vector2(395, 254), Vector2(354, 243),
-	]), Vector2(537, 335))
+		Vector2(664, 303), Vector2(650, 335), Vector2(470, 335),
+	]), Vector2(537, 335), _core_left_powered)
 	_cable(PackedVector2Array([
-		Vector2(845, 303), Vector2(870, 335), Vector2(1050, 335),
-		Vector2(1095, 303), Vector2(1181, 303), Vector2(1255, 343),
-		Vector2(1357, 372), Vector2(1281, 428), Vector2(1242, 507),
-		Vector2(1242, 633), Vector2(1210, 669), Vector2(1163, 672),
-	]), Vector2(970, 335))
+		Vector2(845, 303), Vector2(870, 335), Vector2(1042, 335),
+		Vector2(1070, 294), Vector2(1088, 267), Vector2(1098, 267),
+	]), Vector2(970, 335), _core_right_powered)
 	_cable(PackedVector2Array([
 		Vector2(208, 602), Vector2(249, 625), Vector2(250, 665),
 		Vector2(345, 665), Vector2(372, 698),
 	]), Vector2(303, 665))
 
-func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2) -> void:
+func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2, powered := false) -> void:
 	var path := _rounded(nodes, 17.0)
 	for shift in [-2.2, 2.2]:
 		var run := PackedVector2Array()
@@ -202,6 +206,16 @@ func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2) -> void:
 		draw_polyline(run, SHADOW, 5.2)
 		draw_polyline(run, Color("2d3d58"), 3.0)
 		draw_polyline(highlight, Color("647893"), 0.7)
+	if powered:
+		var lit_tip := PackedVector2Array([path[0] + Vector2(0, 2.2)])
+		var remaining := 55.0
+		for index in range(1, path.size()):
+			var distance := path[index - 1].distance_to(path[index])
+			lit_tip.append(path[index - 1].move_toward(path[index], remaining) + Vector2(0, 2.2))
+			remaining -= distance
+			if remaining <= 0.0:
+				break
+		draw_polyline(lit_tip, Color(1.15, 0.72, 0.29), 1.2, true)
 	draw_rect(Rect2(clamp_anchor - Vector2(5, 6), Vector2(10, 12)), SHADOW)
 	draw_rect(Rect2(clamp_anchor - Vector2(4, 5), Vector2(8, 10)), STEEL)
 	_bolt(clamp_anchor + Vector2(-2.2, -3), GRAY_EDGE)

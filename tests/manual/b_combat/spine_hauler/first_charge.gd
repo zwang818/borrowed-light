@@ -85,6 +85,7 @@ func advance(dt: float) -> void:
 				if boss.phase_time <= WINDUP_SECONDS - AIM_SECONDS:
 					locked = true
 					boss.axes[0] = axis
+					fight.play_audio(&"armor/charge_lock", boss.dash_start)
 					if not forecast_face.is_empty():
 						_flash_impact_face()
 			if boss.phase_time <= 0.0:
@@ -92,12 +93,14 @@ func advance(dt: float) -> void:
 				boss.route.add_point(boss.dash_end)
 				dash_age = 0.0
 				boss._enter_phase(boss.Phase.DASH)
+				fight.play_audio(&"armor/charge_release", boss.dash_start)
 		boss.Phase.DASH:
 			_charge(dt)
 		boss.Phase.RECOVER:
 			if boss.phase_time <= 0.0:
 				_retry(0.0)
 				shift_goal = maxf(0.0, boss.progress - BACKUP_DISTANCE)
+				fight.play_audio(&"armor/recoil", boss.parts[0].global_position)
 
 
 func _seek() -> void:
@@ -108,6 +111,7 @@ func _seek() -> void:
 	if _forecast():
 		locked = false
 		boss._enter_phase(boss.Phase.WINDUP, WINDUP_SECONDS)
+		fight.play_audio(&"armor/charge_windup", boss.dash_start)
 		return
 	var trail := route_around(boss.dash_start, boss.player.global_position)
 	if trail.is_empty():
@@ -156,7 +160,7 @@ func _charge(dt: float) -> void:
 	var closest := Geometry2D.get_closest_point_to_segment(boss.player.global_position, at, after)
 	if not boss.attack_spent and closest.distance_to(boss.player.global_position) <= boss.parts[0].radius + 9.0 			and fight.can_hurt_from(closest):
 		boss.attack_spent = true
-		boss.player.apply_damage(2)
+		fight.hit_player_with_body(2)
 	var contact: Dictionary = sweep.contact
 	if contact.is_empty() and not final_step:
 		return
@@ -168,6 +172,12 @@ func _charge(dt: float) -> void:
 		impact_left = IMPACT_SECONDS
 		heavy_impact = not impact_kind.is_empty()
 		boss.report_armored_contact(impact_point, axis, heavy_impact)
+		match impact_kind:
+			&"wall_front": fight.play_audio(&"armor/impact_wall", impact_point)
+			&"valve_front": fight.play_audio(&"armor/impact_valve", impact_point)
+			_: fight.play_audio(&"armor/impact_graze", impact_point)
+	else:
+		fight.play_audio(&"armor/miss_release", after)
 	if not impact_kind.is_empty():
 		last_terminal = impact_kind
 		armor_hits += 1
@@ -265,6 +275,8 @@ func _build_warning() -> void:
 
 
 func _retry(delay: float) -> void:
+	if boss.phase == boss.Phase.WINDUP and fight.audio != null:
+		fight.audio.stop_cue(&"armor/charge_windup")
 	locked = false
 	shift_goal = -1.0
 	boss._enter_phase(boss.Phase.WATCH, delay)

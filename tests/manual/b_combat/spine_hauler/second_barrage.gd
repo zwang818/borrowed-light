@@ -290,6 +290,8 @@ func pause_round() -> void:
 
 
 func _clear_attacks() -> void:
+	if is_instance_valid(room) and room.barrage_audio != null:
+		room.barrage_audio.stop_attacks()
 	demolishing = false
 	_sweep_foot = Vector2.INF
 	_disarm_latches()
@@ -473,6 +475,7 @@ func advance(delta: float) -> void:
 				if _chase_enabled():
 					_targets[active_core * 2 + 1].set_deferred(&"collision_layer", TARGET_LAYER)
 				bank_changed.emit(active_core, true)
+				room.play_barrage_cue(&"state/core_open", _targets[active_core * 2 + 1].global_position)
 			&"open":
 				if _chase_enabled():
 					_finish_chase_round()
@@ -490,6 +493,7 @@ func advance(delta: float) -> void:
 				_laser_beat = 1
 				_enter(&"charge", LASER_SECOND_WARNING)
 				_track_guns()
+				room.play_barrage_cue(&"laser/reaim", _muzzle_position(main_bank))
 			&"laser_residue":
 				laser_arcs.clear()
 				_complete_chase_primary()
@@ -602,11 +606,14 @@ func _begin_primary_round(banks: Array[int], foot: Vector2) -> void:
 			_clear_laser_round()
 			if not chase:
 				_charge_fx = _spawn_fx("overload_charge", _muzzle_position(main_bank), _limited_direction(main_bank, foot))
-			_play_at(VENT, bank_points[main_bank], -5.0, 0.76)
+			if not room.play_barrage_cue(&"laser/charge", _muzzle_position(main_bank)):
+				_play_at(VENT, bank_points[main_bank], -5.0, 0.76)
 			_enter(&"charge", CHASE_CHARGE_SECONDS if chase else CHARGE_SECONDS)
 		&"lock":
+			room.play_barrage_cue(&"breach/aim", _muzzle_position(main_bank))
 			_enter(&"aim", CHASE_BREACH_TRACK_SECONDS if chase else BREACH_TRACK_SECONDS)
 		&"sweep":
+			room.play_barrage_cue(&"sweep/aim", _muzzle_position(main_bank))
 			active_core = main_bank if not chase and _can_reach_core(main_bank, foot) else -1
 			_enter(&"aim", CHASE_SWEEP_TRACK_SECONDS if chase else SWEEP_TRACK_SECONDS)
 			if active_core >= 0:
@@ -987,7 +994,13 @@ func _start_firing() -> void:
 
 func _play_warning() -> void:
 	if not shot_lanes.is_empty():
-		_play_at(LOCK, shot_lanes[0].from, -7.0, 0.85)
+		var cue: StringName
+		match pattern:
+			&"sweep": cue = &"sweep/lock"
+			&"lock": cue = &"breach/lock"
+			_: cue = &"laser/lock" if _laser_beat == 0 else &"laser/reaim_lock"
+		if not room.play_barrage_cue(cue, _muzzle_position(main_bank)):
+			_play_at(LOCK, shot_lanes[0].from, -7.0, 0.85)
 	if pattern == &"lock" and _chase_enabled():
 		for lane in shot_lanes:
 			if lane.get("homing", false):
@@ -1015,7 +1028,8 @@ func _play_staggered_shots(delta: float) -> void:
 
 func _fire_sweep_muzzle(lane: Dictionary) -> void:
 	_spawn_fx("sweep_muzzle", lane.from, lane.direction)
-	_play_at(SHOT, lane.from, -6.0, 0.96 if _chase_enabled() else 0.80)
+	if not room.play_barrage_cue(&"sweep/burst", lane.from, 0.94 + float(lane.bank) * 0.038):
+		_play_at(SHOT, lane.from, -6.0, 0.96 if _chase_enabled() else 0.80)
 	sweep_bank_fired.emit(lane.bank)
 
 
@@ -1063,7 +1077,8 @@ func _fire_breach() -> void:
 				_breach_homing_queue.append({"lane": lane, "round": i, "time": i * BREACH_HOMING_INTERVAL})
 		else:
 			_launch_breach_shell(lane)
-	_play_at(SHOT, shot_lanes[0].from, -2.0, 0.49)
+	if not room.play_barrage_cue(&"breach/volley", _muzzle_position(main_bank)):
+		_play_at(SHOT, shot_lanes[0].from, -2.0, 0.49)
 	attack_fired.emit(&"breach")
 
 
@@ -1223,7 +1238,8 @@ func _impact_shell(index: int, at: Vector2, wall: Dictionary, direct: bool) -> v
 		and room.combat.cast_wall(origin, foot).is_empty())
 	var explosion := _spawn_fx("breach_explosion", at, Vector2.RIGHT)
 	explosion.scale = Vector2.ONE * (0.56 if shell.homing else 1.0) / REVIEW_ZOOM
-	_play_at(DETONATION, at, -8.0 if _chase_enabled() else -3.0, 0.65)
+	if shell.homing or not room.play_barrage_cue(&"breach/impact", at):
+		_play_at(DETONATION, at, -8.0 if _chase_enabled() else -3.0, 0.65)
 	shell_impacted.emit(at)
 	if (direct or in_blast) and not _player_hit:
 		_player_hit = room.apply_melee_hit(1, false, _player_impact.bind(at, -direction))
@@ -1243,8 +1259,9 @@ func _intercept_breach_shell(burst: int, at: Vector2, normal: Vector2, projectil
 			fire.scale = Vector2.ONE * (0.38 if shell.homing else 0.52)
 			fire.modulate = Color("#ffce90")
 			_spawn_fx("lock_break", at, normal)
-			_play_at(METAL, at, -4.0, 1.16)
-			_play_at(DETONATION, at, -10.0, 1.19)
+			if shell.homing or not room.play_barrage_cue(&"breach/intercept", at):
+				_play_at(METAL, at, -4.0, 1.16)
+				_play_at(DETONATION, at, -10.0, 1.19)
 			shell_intercepted.emit(projectile_id, burst, shell.homing, at)
 			return true
 	return false
@@ -1311,7 +1328,9 @@ func _fire_laser() -> void:
 		var lane := shot_lanes[0]
 		if not salvo:
 			_spawn_fx("overload_muzzle", lane.from, lane.direction)
-		_play_at(LASER_SOUND, lane.from, -3.5, 0.84)
+		var cue := &"laser/first" if _laser_beat == 0 else &"laser/second"
+		if not room.play_barrage_cue(cue, _muzzle_position(main_bank)):
+			_play_at(LASER_SOUND, lane.from, -3.5, 0.84)
 	attack_fired.emit(&"laser")
 
 
@@ -1330,6 +1349,7 @@ func _check_laser() -> void:
 
 
 func _finish_laser_beat() -> void:
+	room.play_barrage_cue(&"laser/off", _muzzle_position(main_bank), 1.0 if _laser_beat == 0 else 1.12)
 	shot_lanes.clear()
 	if _laser_beat == 0:
 		_enter(&"laser_gap", LASER_REAIM_GAP)
@@ -1475,7 +1495,8 @@ func _hit_latch(side: int, at: Vector2, normal: Vector2) -> void:
 	_latches[side].set_deferred(&"collision_layer", 0)
 	room.barrage_art.set_latches(lock_bank, lock_mask)
 	_spawn_fx("lock_break", at, normal)
-	_play_at(METAL, at, -7.0, 1.4 + side * 0.11)
+	if not room.play_barrage_cue(&"state/latch_break", at, 0.95 + side * 0.1):
+		_play_at(METAL, at, -7.0, 1.4 + side * 0.11)
 	if lock_mask != 0:
 		return
 	var bank := lock_bank
@@ -1484,7 +1505,11 @@ func _hit_latch(side: int, at: Vector2, normal: Vector2) -> void:
 	shot_lanes.clear()
 	if interrupted:
 		_stop_charge()
-		_spawn_fx("overload_interrupt", _muzzle_position(bank), -room.second.global_transform.x)
+		var muzzle := _muzzle_position(bank)
+		_spawn_fx("overload_interrupt", muzzle, -room.second.global_transform.x)
+		if room.barrage_audio != null:
+			room.barrage_audio.stop_attacks()
+			room.play_barrage_cue(&"state/cancel", muzzle)
 	if _chase_enabled():
 		_finish_chase_round(COUNTER_SECONDS)
 		return
@@ -1534,6 +1559,7 @@ func _player_impact(at: Vector2, normal: Vector2) -> void:
 
 func _sweep_impact(at: Vector2, normal: Vector2) -> void:
 	_spawn_fx("sweep_impact", at, normal)
+	room.play_barrage_cue(&"sweep/impact", at)
 
 
 func _begin_counter_window() -> void:
@@ -1593,7 +1619,8 @@ func _update_chase_form() -> bool:
 func _begin_vent_sound() -> void:
 	var at := _targets[active_core * 2 + 1].global_position
 	_spawn_fx("hatch_vent", at, Vector2(-0.4, -0.9))
-	_play_at(VENT, at, -5.0, 1.12)
+	if not room.play_barrage_cue(&"state/vent", at):
+		_play_at(VENT, at, -5.0, 1.12)
 
 
 func _close_core() -> void:
@@ -1774,7 +1801,8 @@ func _hit_chase_core(damage: int, at: Vector2, normal: Vector2) -> int:
 	var sparks := _spawn_fx("core_hit", at, normal)
 	if broken:
 		sparks.scale = Vector2.ONE * 1.23
-	_play_at(METAL, at, -4.0 if broken else -7.0, 1.16)
+	if not broken or not room.play_barrage_cue(&"state/core_break", at):
+		_play_at(METAL, at, -4.0 if broken else -7.0, 1.16)
 	return dealt
 
 

@@ -13,7 +13,6 @@
 [ext_resource type="Shader" path="res://scenes/levels/thorax/thorax_gate_material.gdshader" id="9_gate"]
 [ext_resource type="Shader" path="res://scenes/levels/thorax/thorax_reflection.gdshader" id="10_reflection"]
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/drum_bank.png" id="drums"]
-[ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/gantry.png" id="gantry"]
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/core_gate.png" id="core"]
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/switching_station.png" id="station"]
 [ext_resource type="Texture2D" path="res://assets/sprites/environment/thorax/parts/equipment_island.png" id="island"]
@@ -21,10 +20,18 @@
 [ext_resource type="PackedScene" path="res://scenes/levels/thorax/thorax_light_switch.tscn" id="breaker"]
 
 [ext_resource type="Script" path="res://scenes/levels/thorax/thorax_zone_fixture.gd" id="zone_fixture"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_core_service.gd" id="core_service"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_isolation_chamber.gd" id="isolation_chamber"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_left_bridge_cabinet.gd" id="left_bridge_cabinet"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_right_gantry.gd" id="right_gantry"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_right_bridge_cabinet.gd" id="right_bridge_cabinet"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_beacon"]
 resource_local_to_scene = true
 shader = ExtResource("5_beacon")
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_core_indicators"]
+light_mode = 1
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_deck_light"]
 shader = ExtResource("7_deck_light")
@@ -46,6 +53,18 @@ size = Vector2(180.48, 26.32)
 
 [sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_door"]
 polygon = PackedVector2Array(-90.24, -13.16, 90.24, -13.16, 90.24, 13.16, -90.24, 13.16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_isolation_door"]
+size = Vector2(108, 44)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_isolation_door"]
+polygon = PackedVector2Array(-54, -22, 54, -22, 54, 22, -54, 22)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_right_baffle"]
+size = Vector2(112, 74)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_right_baffle"]
+polygon = PackedVector2Array(-56, -37, 56, -37, 56, 37, -56, 37)
 
 [node name="ThoraxEnvironment" type="Node2D"]
 metadata/schema_version = 1
@@ -124,6 +143,70 @@ color = Color(0.31, 0.39, 0.55, 1)
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(1539.72, 530.16, 1614.92, 526.4, 1629.96, 558.36, 1628.08, 575.28, 1537.84, 579.04)
 color = Color(0.31, 0.39, 0.55, 1)
+
+[node name="CoreConsoleBase" parent="Facilities" instance=ExtResource("2_wall")]
+self_modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(1001, 660, 1062, 637, 1151, 638, 1180, 666, 1179, 699, 1165, 710, 1000, 710, 987, 700)
+color = Color(0.31, 0.39, 0.55, 1)
+
+[node name="LeftIsolationChamberBase" parent="Facilities" instance=ExtResource("2_wall")]
+self_modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(644, 670, 644, 514, 675, 468, 853, 468, 884, 514, 884, 670, 856, 686, 818, 686, 818, 634, 828, 624, 828, 549, 700, 549, 700, 624, 710, 634, 710, 686, 672, 686)
+color = Color(0.26, 0.35, 0.50, 1)
+
+[node name="LeftSealingConsoleBase" parent="Facilities" instance=ExtResource("2_wall")]
+self_modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(890, 686, 890, 638, 936, 638, 936, 686)
+color = Color(0.31, 0.39, 0.55, 1)
+
+[node name="LeftBridgeCabinetBase" parent="Facilities" instance=ExtResource("2_wall")]
+self_modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(458, 808, 458, 756, 546, 756, 546, 808)
+color = Color(0.31, 0.39, 0.55, 1)
+
+[node name="RightGantryConsoleBase" parent="Facilities" instance=ExtResource("2_wall")]
+self_modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(2448, 658, 2448, 608, 2530, 608, 2530, 658)
+color = Color(0.31, 0.39, 0.55, 1)
+
+[node name="RightBridgeCabinetBase" parent="Facilities" instance=ExtResource("2_wall")]
+self_modulate = Color(1, 1, 1, 0)
+polygon = PackedVector2Array(2072, 518, 2072, 456, 2160, 456, 2160, 518)
+color = Color(0.31, 0.39, 0.55, 1)
+
+[node name="LeftIsolationDoorBlocker" type="StaticBody2D" parent="."]
+position = Vector2(764, 662)
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="LeftIsolationDoorBlocker"]
+shape = SubResource("RectangleShape2D_isolation_door")
+disabled = true
+
+[node name="Occluder" type="LightOccluder2D" parent="LeftIsolationDoorBlocker"]
+visible = false
+occluder = SubResource("OccluderPolygon2D_isolation_door")
+
+[node name="RightBaffleOriginBlocker" type="StaticBody2D" parent="."]
+position = Vector2(2116, 483)
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="RightBaffleOriginBlocker"]
+shape = SubResource("RectangleShape2D_right_baffle")
+
+[node name="Occluder" type="LightOccluder2D" parent="RightBaffleOriginBlocker"]
+occluder = SubResource("OccluderPolygon2D_right_baffle")
+
+[node name="RightBaffleDropBlocker" type="StaticBody2D" parent="."]
+position = Vector2(2248, 483)
+collision_mask = 0
+
+[node name="Collision" type="CollisionShape2D" parent="RightBaffleDropBlocker"]
+shape = SubResource("RectangleShape2D_right_baffle")
+disabled = true
+
+[node name="Occluder" type="LightOccluder2D" parent="RightBaffleDropBlocker"]
+visible = false
+occluder = SubResource("OccluderPolygon2D_right_baffle")
 
 [node name="CoreGateBlocker" type="StaticBody2D" parent="."]
 position = Vector2(1425.04, 535.8)
@@ -238,11 +321,47 @@ scale = Vector2(0.7474, 0.5694)
 texture = ExtResource("rack")
 centered = false
 
-[node name="RightGantry" type="Sprite2D" parent="Art"]
-position = Vector2(2019.1200, 139.1200)
-scale = Vector2(1.4808, 1.3653)
-texture = ExtResource("gantry")
-centered = false
+[node name="RightGantry" type="Node2D" parent="Art"]
+script = ExtResource("right_gantry")
+
+[node name="PadLayer" type="Node2D" parent="Art/RightGantry"]
+
+[node name="PadIndicators" type="Node2D" parent="Art/RightGantry/PadLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="TowerLayer" type="Node2D" parent="Art/RightGantry"]
+
+[node name="BaffleLayer" type="Node2D" parent="Art/RightGantry"]
+z_index = 2
+
+[node name="TrolleyLayer" type="Node2D" parent="Art/RightGantry"]
+z_index = 10
+
+[node name="BoomLayer" type="Node2D" parent="Art/RightGantry"]
+z_index = 11
+
+[node name="BoomIndicators" type="Node2D" parent="Art/RightGantry/BoomLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="ConsoleCableLayer" type="Node2D" parent="Art/RightGantry"]
+
+[node name="ConsoleCableIndicators" type="Node2D" parent="Art/RightGantry/ConsoleCableLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="ConsoleLayer" type="Node2D" parent="Art/RightGantry"]
+z_index = 1
+
+[node name="ConsoleIndicators" type="Node2D" parent="Art/RightGantry/ConsoleLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="RightBridgeCabinet" type="Node2D" parent="Art"]
+script = ExtResource("right_bridge_cabinet")
+
+[node name="CabinetLayer" type="Node2D" parent="Art/RightBridgeCabinet"]
+z_index = 1
+
+[node name="CabinetIndicators" type="Node2D" parent="Art/RightBridgeCabinet/CabinetLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="CoreReflection" type="ColorRect" parent="Art"]
 offset_left = 1110.0
@@ -266,14 +385,57 @@ texture = ExtResource("core")
 centered = false
 material = SubResource("ShaderMaterial_beacon")
 
-[node name="GantryOverhang" type="Sprite2D" parent="Art"]
-position = Vector2(2019.1200, 139.1200)
-scale = Vector2(1.4808, 1.3653)
-texture = ExtResource("gantry")
-centered = false
+[node name="CoreService" type="Node2D" parent="Art"]
+self_modulate = Color(1.42, 1.39, 1.32, 1)
+script = ExtResource("core_service")
+
+[node name="Indicators" type="Node2D" parent="Art/CoreService"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="LeftIsolationChamber" type="Node2D" parent="Art"]
+position = Vector2(644, 468)
+script = ExtResource("isolation_chamber")
+
+[node name="FloorIndicators" type="Node2D" parent="Art/LeftIsolationChamber"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="DoorLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+
+[node name="DoorIndicators" type="Node2D" parent="Art/LeftIsolationChamber/DoorLayer"]
+z_index = 2
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="WallsLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+z_index = 1
+
+[node name="WallIndicators" type="Node2D" parent="Art/LeftIsolationChamber/WallsLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="ConsoleLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+z_index = 1
+
+[node name="ConsoleIndicators" type="Node2D" parent="Art/LeftIsolationChamber/ConsoleLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="CanopyLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
 z_index = 11
-region_enabled = true
-region_rect = Rect2(0, 0, 248, 251)
+
+[node name="CanopyIndicators" type="Node2D" parent="Art/LeftIsolationChamber/CanopyLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="LeftBridgeCabinet" type="Node2D" parent="Art"]
+script = ExtResource("left_bridge_cabinet")
+
+[node name="CableLayer" type="Node2D" parent="Art/LeftBridgeCabinet"]
+
+[node name="CableIndicators" type="Node2D" parent="Art/LeftBridgeCabinet/CableLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="CabinetLayer" type="Node2D" parent="Art/LeftBridgeCabinet"]
+z_index = 1
+
+[node name="CabinetIndicators" type="Node2D" parent="Art/LeftBridgeCabinet/CabinetLayer"]
+material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="Reservations" type="Node2D" parent="."]
 visible = false
@@ -283,10 +445,20 @@ polygon = PackedVector2Array(663.64, 483.16, 799, 477.52, 849.76, 524.52, 800.88
 color = Color(0.81, 0.65, 0.36, 0.4)
 metadata/role = "left_bridge_area_candidate"
 
+[node name="LeftIsolationCaptureZone" type="Polygon2D" parent="Reservations"]
+polygon = PackedVector2Array(698, 552, 830, 552, 830, 676, 698, 676)
+color = Color(0.81, 0.65, 0.36, 0.4)
+metadata/role = "isolation_capture_zone"
+
 [node name="RightBridgeArea" type="Polygon2D" parent="Reservations"]
 polygon = PackedVector2Array(2017.24, 539.56, 2160.12, 533.92, 2180.8, 620.4, 1992.8, 609.12)
 color = Color(0.81, 0.65, 0.36, 0.4)
 metadata/role = "right_bridge_area_candidate"
+
+[node name="RightBaffleDropZone" type="Polygon2D" parent="Reservations"]
+polygon = PackedVector2Array(2181, 433, 2315, 433, 2315, 529, 2181, 529)
+color = Color(0.81, 0.65, 0.36, 0.4)
+metadata/role = "baffle_drop_zone"
 
 [node name="BossArena" type="Polygon2D" parent="Reservations"]
 polygon = PackedVector2Array(956.92, 671.16, 1883.76, 671.16, 1883.76, 1306.6, 956.92, 1306.6)
@@ -370,6 +542,74 @@ room_id = "p3_thorax"
 footprint = Vector2(32.281, 22.01)
 metadata/role = "bridge_socket"
 linked_ids = Array[String](["p3_core_door"])
+
+[node name="CoreMaintenanceConsole" type="Marker2D" parent="Markers"]
+position = Vector2(1165, 741)
+script = ExtResource("3_marker")
+object_id = "p3_core_maintenance_console"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(28, 20)
+metadata/role = "core_maintenance_console"
+linked_ids = Array[String](["p3_left_bridge_socket", "p3_right_bridge_socket"])
+
+[node name="LeftIsolationChamber" type="Marker2D" parent="Markers"]
+position = Vector2(764, 608)
+script = ExtResource("3_marker")
+object_id = "p3_left_isolation_chamber"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(128, 128)
+metadata/role = "isolation_chamber"
+
+[node name="LeftSealingConsole" type="Marker2D" parent="Markers"]
+position = Vector2(913, 712)
+script = ExtResource("3_marker")
+object_id = "p3_left_sealing_console"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(28, 22)
+metadata/role = "sealing_console"
+linked_ids = Array[String](["p3_left_isolation_chamber"])
+
+[node name="LeftBridgeCabinet" type="Marker2D" parent="Markers"]
+position = Vector2(502, 834)
+script = ExtResource("3_marker")
+object_id = "p3_left_bridge_cabinet"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(92, 78)
+metadata/role = "left_bridge_cabinet"
+linked_ids = Array[String](["p3_left_isolation_chamber"])
+
+[node name="RightBaffleDropZone" type="Marker2D" parent="Markers"]
+position = Vector2(2248, 481)
+script = ExtResource("3_marker")
+object_id = "p3_right_baffle_drop_zone"
+object_type = "prop"
+room_id = "p3_thorax"
+footprint = Vector2(126, 94)
+metadata/role = "baffle_drop_zone"
+
+[node name="RightGantryConsole" type="Marker2D" parent="Markers"]
+position = Vector2(2489, 678)
+script = ExtResource("3_marker")
+object_id = "p3_right_gantry_console"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(86, 68)
+metadata/role = "right_gantry_console"
+linked_ids = Array[String](["p3_right_baffle_drop_zone"])
+
+[node name="RightBridgeCabinet" type="Marker2D" parent="Markers"]
+position = Vector2(2116, 554)
+script = ExtResource("3_marker")
+object_id = "p3_right_bridge_cabinet"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(92, 78)
+metadata/role = "right_bridge_cabinet"
+linked_ids = Array[String](["p3_right_gantry_console"])
 
 [node name="LeftNearSwitch" type="Marker2D" parent="Markers"]
 position = Vector2(458.72, 941.88)
@@ -464,7 +704,7 @@ style = 2
 light_radius = 260.0
 
 [node name="LeftFarSwitch" type="Marker2D" parent="Markers"]
-position = Vector2(755.76, 695.6)
+position = Vector2(596, 756)
 script = ExtResource("3_marker")
 object_id = "p3_left_far_switch"
 object_type = "terminal"
@@ -792,10 +1032,10 @@ position = Vector2(488.8, 802.76)
 position = Vector2(661.76, 776.44)
 
 [node name="Point08" type="Marker2D" parent="RouteWaypoints/LeftLoop"]
-position = Vector2(689.96, 601.6)
+position = Vector2(764, 730)
 
 [node name="Point09" type="Marker2D" parent="RouteWaypoints/LeftLoop"]
-position = Vector2(891.12, 644.84)
+position = Vector2(956, 738)
 
 [node name="Point10" type="Marker2D" parent="RouteWaypoints/LeftLoop"]
 position = Vector2(966.32, 799)
