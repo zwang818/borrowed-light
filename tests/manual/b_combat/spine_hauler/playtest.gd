@@ -291,7 +291,7 @@ func _refresh_hud() -> void:
 	var fight = boss.get("first_fight") if not at_gate and is_instance_valid(first_encounter) else null
 	var charge = boss.first_charge if is_instance_valid(fight) else null
 	if charge != null and fight.state in [fight.Step.ARMORED, fight.Step.BREAK] and not fight.vulnerable:
-		combat_text.text += "   ·   阀体撞击 %d/%d" % [charge.valve_hits, charge.REQUIRED_VALVE_HITS]
+		combat_text.text += "   ·   装甲 %d/%d" % [charge.armor_remaining(), charge.REQUIRED_ARMOR_HITS]
 	if hero.is_dead:
 		action_text.text = "按 R 重试这一场"
 		return
@@ -325,13 +325,13 @@ func _refresh_hud() -> void:
 	elif charge != null and boss.phase == PHASE.RECOVER:
 		action_text.text = "正面撞停 · 装甲受损"
 	elif charge != null and charge.impact_left > 0.0 and not charge.heavy_impact:
-		action_text.text = "擦过阀体 · 重新找角度" if charge.last_terminal == &"glance" else "撞到障碍 · 重新找角度"
+		action_text.text = "擦边 · 重新找角度" if charge.last_terminal == &"glance" else "撞到障碍 · 重新找角度"
 	elif is_instance_valid(fight) and boss.phase == PHASE.WINDUP:
-		action_text.text = "方向已锁定 · 横移躲开" if boss.first_charge.locked else "把预警线引向阀体 · 等待锁向"
+		action_text.text = "方向已锁定 · 横移躲开" if boss.first_charge.locked else "引导清运机撞向墙壁或阀体"
 	elif not at_gate and boss.phase == PHASE.ENTER and is_instance_valid(first_encounter):
 		action_text.text = "管道深处传来机械声"
 	else:
-		action_text.text = "站到铲颚与阀体之间 · 锁向后横移" if is_instance_valid(fight) else "让铲颚撞上原阀体 · 撞停后绕侧面打检修扣"
+		action_text.text = "引导清运机撞向墙壁或阀体" if is_instance_valid(fight) else "让铲颚撞上原阀体 · 撞停后绕侧面打检修扣"
 
 
 func _draw_floor_cues() -> void:

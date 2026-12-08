@@ -26,12 +26,11 @@
 
 ### 旧版已知回归点
 
-- `check.gd` 的整段路线在「用实际脉冲击败初遇 Boss 并开放通路」处失败。初遇的独立战斗检查 `first_encounter_check.gd` 通过。
 - `second_skills_check.gd` 的长程引怪在 `lure_to_cover()` 后等待停稳超时。独立近战、死亡延迟、跨阀横扫和 Valve2 冲撞检查通过。
 
 ## 试玩操作
 
-在 Godot 打开 `spine_hauler_playtest.tscn` 按 F6。**F7** 回到暗道出口，向黄色落脚标记前进即可触发初遇。站到阀体与机首之间，等预警线锁向阀体后横移。每次有效撞阀熄灭一格机首装甲，三次后自动破甲。破甲后用左臂消耗机身的 30 格耐久。**R** 重试。**L** 或 **F8** 可直接切到旧版闸门前练习。
+在 Godot 打开 `spine_hauler_playtest.tscn` 按 F6。**F7** 回到暗道出口，向黄色落脚标记前进即可触发初遇。站到机首与墙壁或 Valve0 之间，等预警锁向后横移。正面撞墙与撞阀每次扣一格，共用三格装甲。擦边、撞到小一或冲刺落空后保留原装甲数。第三次有效撞击触发破甲，机身亮出十格血条后用左臂脉冲击退 Boss。**R** 从三格装甲重试。**L** 或 **F8** 可直接切到旧版闸门前练习。
 
 ### 哨机甲板四阀追击
 
@@ -86,12 +85,15 @@ godot --headless --path . --fixed-fps 60 --script res://tests/manual/b_combat/sp
 
 `first_encounter.gd` 从走过的曲线采样后续身节，按分件外廓切换护沿前后层，独立检查甲板实体状态。该脚本的 `ground_contact` 同步驱动落地音、钢屑、震波、字幕和镜头震动。震退结束后由 `first_charge.gd` 接管装甲冲刺。`rim_scraped` 在尾刷通过外沿时只发一次。`encounter_fx.gd` 管理砸痕和音效，重试会清除两者。
 
-`art/armored_charge` 保留两张原始图集和时序挂点 JSON。`armored_charge_art.gd` 按实时车身和碰撞点播放尾焰、撞阀火星及机首回弹。
+`art/armored_charge` 保留两张原始图集和时序挂点 JSON。`armored_charge_art.gd` 按实时车身和碰撞点播放尾焰、撞击火星及机首回弹。
 
 `art/encounter/entry` 取自用户提供的「入场退场重制版 / 入场动作分件」，`art/encounter/exit` 取自「退场沿管校正版 / 动作分件」。视频只用于节奏对照。铜罐、废料斗和正常战斗沿用原灰盒分件，音频沿用借光现有机械音和战斗音效。
 
+初遇回归覆盖连续撞墙、连续撞 Valve0、墙与阀混合扣甲和重试复原。正式集成检查验证实弹削减十格耐久、撤退解封及存档恢复。
+
 ```powershell
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/first_encounter_check.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/manual/gameplay/spine_hauler_first_integration_check.gd
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/check.gd
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/second_claw_check.gd
 godot --headless --path . --script res://tests/manual/b_combat/spine_hauler/second_suction_check.gd

@@ -31,11 +31,11 @@ func until(predicate: Callable, ticks: int = 420) -> bool:
 	return false
 
 
-func aim_pulse(at: Vector2) -> void:
+func aim_pulse(at: Vector2, held := 0.0) -> void:
 	var gun = hero.pulse_gun
 	gun.pending_direction = hero.global_position.direction_to(at)
 	hero.aim_at(at)
-	gun.launch_wave(at, 220.0)
+	gun.launch_wave(at, 220.0, held)
 
 
 func capture(key: String) -> void:
@@ -320,20 +320,25 @@ func run() -> void:
 		if not require(not boss.latches[0].exposed and (fight.state == fight.Step.BREAK) == (count == 3),
 				"only the third contact breaks armor"):
 			return
-	if not require(await until(func(): return fight.vulnerable) and fight.health == 30 and fight.deck_locked,
-			"third frontal impact starts 30 HP without a core shot"):
+	if not require(await until(func(): return fight.vulnerable) and fight.health == 10 and fight.deck_locked,
+			"third frontal impact starts 10 HP without a core shot"):
 		return
-	for i in range(fight.combat_health + 7):
+	# Exercise shots on the exposed center shell before this route moves on to the gate.
+	hero.invulnerability_remaining = 100.0
+	for i in range(fight.combat_health * 2):
 		if fight.health <= 0:
 			break
-		var target: Vector2 = boss.parts[1].global_position
+		var part: Node2D = boss.parts[3]
+		var target := part.global_position
 		var local: Vector2 = first.to_local(target)
-		hero.global_position = first.to_global(local + Vector2(0, -80 if local.y > 60 else 80))
+		hero.global_position = first.to_global(local + Vector2(0, -88 if local.y > 60 else 86))
+		hero.velocity = Vector2.ZERO
 		await frames(2)
 		var hp: int = fight.health
-		aim_pulse(boss.parts[1].global_position)
+		aim_pulse(part.global_position, 0.80)
 		await until(func(): return fight.health < hp, 25)
 		await frames(8)
+	hero.invulnerability_remaining = 0.0
 	if not require(fight.health == 0 and await until(func(): return boss.phase == HAULER.Phase.DONE, 750)
 			and not fight.deck_locked, "real pulse defeats the first fight before opening the route"):
 		return

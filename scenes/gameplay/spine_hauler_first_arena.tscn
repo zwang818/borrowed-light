@@ -40,6 +40,8 @@ points = PackedVector2Array(400, -148, 296, -148, 244, -105, 203, -36, 160, 0)
 
 [node name="Combat" type="Node2D" parent="."]
 script = ExtResource("7_fight")
+combat_health = 10
+armor_break_on_arena_walls = true
 tail_scrape_atlas = true
 
 [node name="NearLine" type="Marker2D" parent="Combat"]
