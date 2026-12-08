@@ -32,7 +32,15 @@ const EFFECT_POINTS: Array[Vector4] = [
 	Vector4(0.56, 0.41, 0.0, 0.0),
 	Vector4(0.43, 0.57, 0.65, 0.57),
 	Vector4(0.50, 0.48, 0.0, 0.0),
+	Vector4(0.41, 0.40, 0.0, 0.0),
+	Vector4(0.41, 0.55, 0.0, 0.0),
+	Vector4(0.51, 0.50, 0.0, 0.0),
+	Vector4(0.69, 0.46, 0.0, 0.0),
+	Vector4(0.50, 0.48, 0.0, 0.0),
+	Vector4(0.51, 0.52, 0.0, 0.0),
+	Vector4(0.72, 0.58, 0.0, 0.0),
 ]
+const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
 const LINES: Array[String] = [
 	"小一，你听见了吗？你的脚下？",
@@ -120,7 +128,10 @@ func _ready() -> void:
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var subtitle_font := FontVariation.new()
 	subtitle_font.base_font = FONT
-	subtitle_font.fallbacks = [preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf")]
+	subtitle_font.fallbacks = [
+		preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf"),
+		preload("res://scenes/gameplay/spine_flow_theme.tres").default_font,
+	]
 	_subtitle.add_theme_font_override("font", subtitle_font)
 	_subtitle.add_theme_font_size_override("font_size", 24)
 	_subtitle.add_theme_color_override("font_color", Color("eef0e9"))
@@ -179,7 +190,7 @@ func _show_page() -> void:
 	_art.offset_left = 0
 	_art.offset_right = 0
 	_light.modulate.a = 0.0
-	_next.text = "[E] " + ("继续" if page < _page_count() - 1 else _confirm)
+	_next.text = "[%s] " % INPUT_BINDINGS.action_label(&"interact") + ("继续" if page < _page_count() - 1 else _confirm)
 	if _dialogue.is_empty():
 		_art.material = null
 		_art.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
