@@ -10,6 +10,7 @@ const HAULER_SECOND := preload("res://tests/manual/b_combat/spine_hauler/second_
 const HAULER_SECOND_SCENE := preload("res://tests/manual/b_combat/spine_hauler/spine_hauler_second_encounter.tscn")
 const MUSIC := preload("res://scenes/gameplay/spine_music.gd")
 const FOOTSTEPS := preload("res://scenes/gameplay/abdomen_footsteps.gd")
+const SLIDER := preload("res://scenes/gameplay/spine_slider/slider_fixture.gd")
 const CHECKPOINT_MARKERS := {
 	FLOW.SPAWN_CHECKPOINT: &"SpawnApproach",
 	FLOW.SERVICE_CHECKPOINT: &"ServiceExit",
@@ -31,14 +32,26 @@ const RECORD_ART := preload("res://assets/backgrounds/spine_dialogue/record.webp
 const SCATTER_ART := preload("res://assets/backgrounds/spine_dialogue/scatter.webp")
 const RECORD_TICK := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
 const SCATTER_SEAT := preload("res://assets/audio/mechanicals/01_connector_seat.wav")
-const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord", "ProtocolObservation",
-	"ProtocolTerminalUse", "ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
+const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord",
+	"ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
+const SLIDER_RELEASE := "SliderRelease"
+const SLIDER_SOCKET := "SliderSocket"
+const SLIDER_INSTRUCTIONS := "观察清扫者的路线，等它回位后攻击它。\n从方块后方沿原路线前进，完成后接入维护协议。"
+const SLIDER_WRONG_ROUTE := "路线不符 · 将方块移回起点重试"
+const SLIDER_PROMPTS := {
+	SLIDER.Stage.PATROL: "观察清扫者的路线",
+	SLIDER.Stage.EXPOSED: "清扫者已回位 · 攻击清扫者",
+	SLIDER.Stage.RAIL: "沿清扫者的路线移动方块",
+	SLIDER.Stage.RELEASE: "路线已还原 · 解除导轨锁定",
+	SLIDER.Stage.FLOOR: "将方块移入接入装置",
+	SLIDER.Stage.SEATING: "方块正在接入",
+	SLIDER.Stage.DOCKED: "方块已就位 · 接入维护协议",
+}
 const SOLID_INTERACTION_FIXTURES := {
 	"MaintenanceRecord": "Fittings/OptionalRecord",
 	"ProtocolGateReader": "ProtocolFittings/ProtocolGateReader",
 	"ProtocolTransferReceiver": "ProtocolFittings/ProtocolTransferReceiver",
-	"ProtocolTerminalUse": "ProtocolFittings/ProtocolTerminal",
 	"ScatterEvolution": "Fittings/ScatterEvolution",
 	"SpinalFluidTapUse": "SpinalFluidStation/SpinalFluidTap",
 	"ExitTerminal": "Fittings/ExitTerminal",
@@ -65,9 +78,6 @@ var item_acquisition: ITEM_ACQUISITION
 var dialog_action: Callable
 var dialog_token := 0
 var dialog_required := false
-var protocol_panel
-var protocol_draft: Array[int] = []
-var protocol_draft_stop := 0
 var defense
 var signals
 var illustrated_dialogue: ILLUSTRATED_DIALOGUE
@@ -76,7 +86,9 @@ var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
 var resume_hauler_second_combat := false
-var protocol_rail
+var slider_fixture: SLIDER
+var slider_hookup: Tween
+var slider_camera_weight := 0.0
 var demo_cleaner
 var patrol_guards: Array[CharacterBody2D] = []
 var guard_patrol_time := 0.0
@@ -202,10 +214,7 @@ func _ready() -> void:
 	defense.configure(map,hero())
 	signals = preload("res://scenes/gameplay/spine_story_signals.gd").new()
 	add_child(signals)
-	protocol_rail = preload("res://scenes/gameplay/spine_protocol_rail.gd").new()
-	protocol_rail.name = "MaintenanceRail"
-	add_child(protocol_rail)
-	protocol_rail.configure(self)
+	_setup_slider()
 	sheet = preload("res://scenes/gameplay/interaction_sheet.gd").new()
 	add_child(sheet)
 	sheet.finished.connect(_dialog_finished)
@@ -248,10 +257,13 @@ func _ready() -> void:
 		state.first_fall = true
 		state.hatch_open = true
 		map.set_service_passage_state(map.ServicePassage.OPEN)
-		hero().global_position = anchor("ProtocolObservation")
 		if playtest_start == 2:
 			state.receipt_learned = true
 			hero().global_position = anchor("ScatterReturnEntry")
+		else:
+			state.hauler_first_cleared = true
+			patrol_intro_seen = true
+			_place_at_slider()
 	baseline_exit = exit_gate.is_open
 	var saved_exit: Dictionary = pending_live_snapshot.get("room", {}).get("story_gates", {}).get("p2_exit_door", {})
 	var legacy_flow: bool = not (saved_flow is Dictionary and saved_flow.has("hauler_second_cleared"))
@@ -274,7 +286,7 @@ func _ready() -> void:
 	footsteps.name = "XiaoyiFootsteps"
 	footsteps.player = hero()
 	add_child(footsteps)
-	protocol_rail.set_powered(state.receipt_learned)
+	slider_fixture.reset(state.receipt_learned)
 	hero().protocol_after_move = _after_player_move
 	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
 	story_ready = true
@@ -292,6 +304,20 @@ func _ready() -> void:
 	if not defer_entry_save and not save_path.is_empty() and transfer_payload.is_empty():
 		_save_progress(false)
 	if not get_tree().root.has_node("EntryLoading"): on_entry_revealed()
+
+func _setup_slider() -> void:
+	var art := map.get_node("SpineArt")
+	art.protocol_console.hide()
+	art.demo_reader.hide()
+	slider_fixture = SLIDER.new()
+	slider_fixture.name = "MaintenanceSlider"
+	add_child(slider_fixture)
+	slider_fixture.configure(demo_cleaner, hero(), anchor("ProtocolCleaner"), F)
+	slider_fixture.docked.connect(_update_interaction_prompts)
+	slider_fixture.rail_finished.connect(_update_interaction_prompts)
+
+func _place_at_slider() -> void:
+	hero().global_position = slider_fixture.to_global(Vector2(-78, 14))
 
 func _setup_hauler_second() -> void:
 	hauler_second.bind_story(map, hero(), $Camera2D, exit_gate, menus, state.capacity)
@@ -407,13 +433,23 @@ func _update_camera() -> void:
 		_frame_camera(patrol_camera_bounds, patrol_camera_weight, 1.35)
 		return
 	var weight: float = map.service_camera_weight()
-	if weight <= 0.0:
+	if weight > 0.0:
+		var deck: Polygon2D = map.get_node("Floors/ServiceCatwalk/Top")
+		var bounds := Rect2(hero().global_position, Vector2.ZERO)
+		for vertex in deck.polygon:
+			bounds = bounds.expand(deck.to_global(vertex))
+		_frame_camera(bounds.grow(85.0), weight, $Camera2D.zoom.x * 0.86)
 		return
-	var deck: Polygon2D = map.get_node("Floors/ServiceCatwalk/Top")
-	var bounds := Rect2(hero().global_position, Vector2.ZERO)
-	for vertex in deck.polygon:
-		bounds = bounds.expand(deck.to_global(vertex))
-	_frame_camera(bounds.grow(85.0), weight, $Camera2D.zoom.x * 0.86)
+	if not is_instance_valid(slider_fixture) or not story_ready or hauler_first.active:
+		return
+	var framing_slider: bool = slider_fixture.stage >= SLIDER.Stage.RAIL \
+			and slider_fixture.stage <= SLIDER.Stage.SEATING \
+			and hero().global_position.distance_to(slider_fixture.global_position) < 280.0
+	slider_camera_weight = move_toward(slider_camera_weight, float(framing_slider), get_process_delta_time() * 1.9)
+	if slider_camera_weight > 0.0:
+		var center := slider_fixture.to_global(Vector2(81, 29))
+		var bounds := Rect2(center, Vector2.ZERO).grow_individual(213, 118, 213, 118)
+		_frame_camera(bounds, smoothstep(0.0, 1.0, slider_camera_weight), $Camera2D.zoom.x)
 
 func _frame_camera(bounds: Rect2, weight: float, zoom_limit: float) -> void:
 	var view := get_viewport_rect().size / bounds.size
@@ -493,8 +529,7 @@ func _setup_top_notices(hud: CanvasLayer) -> void:
 	notices.add_theme_constant_override("separation", 8)
 	center.add_child(notices)
 	patrol_notice = HUD_NOTICE.new("前方清扫者集结，正面交战危险！")
-	patrol_guide = HUD_NOTICE.new(
-		"观察示范清扫者的路线和停靠点，破解检修终端，开启维护协议。\n保持隐身即可无伤通过这段走道。")
+	patrol_guide = HUD_NOTICE.new(SLIDER_INSTRUCTIONS)
 	status_notice = HUD_NOTICE.new()
 	notices.add_child(patrol_notice)
 	notices.add_child(patrol_guide)
@@ -630,6 +665,11 @@ func _test_protocol_active() -> bool:
 		and not hauler_second.story_active and not protocol_suspended and _in_protocol_area(hero().global_position)
 
 func _after_player_move() -> void:
+	if _can_interact():
+		var player = hero()
+		var motion := Input.get_vector(player.move_left_action, player.move_right_action,
+			player.move_up_action, player.move_down_action)
+		slider_fixture.push_from(player.map_movement_direction(motion), get_physics_process_delta_time())
 	_sync_protocol()
 	if not guard_alerted and not hero().is_dead and not hero().has_protocol:
 		guard_alerted = _in_guard_patrol_area(hero().global_position)
@@ -663,17 +703,15 @@ func _setup_interaction_points(hud: CanvasLayer) -> void:
 	markers.name = "InteractionPoints"
 	add_child(markers)
 	for key in INTERACTION_ANCHORS:
-		var point := INTERACTION_POINT.new()
-		point.name = key
-		point.interaction_id = StringName(key)
-		point.hide()
-		markers.add_child(point)
-		point.global_position = anchor(key)
+		var point := _add_interaction_point(markers, key, anchor(key))
 		if SOLID_INTERACTION_FIXTURES.has(key):
 			_place_solid_interaction(key, point)
-		point.z_index = 8
-		interaction_points[key] = point
-	interaction_points["ProtocolObservation"].global_rotation = interaction_points["ProtocolTerminalUse"].global_rotation
+	var release := _add_interaction_point(markers, SLIDER_RELEASE, slider_fixture.to_global(SLIDER.RELEASE_OFFSET))
+	release.global_rotation = slider_fixture.global_rotation
+	release.target_body = slider_fixture.block.get_rid()
+	var socket_point := _add_interaction_point(markers, SLIDER_SOCKET,
+		slider_fixture.to_global(SLIDER.SOCKET_CENTER + Vector2(-48, 0)))
+	socket_point.global_rotation = slider_fixture.global_rotation
 	# The closed seal is the hatch itself. Intervening walls still block the ray.
 	var hatch := map.get_node("EntranceDefense/ServiceSeals/MaintenanceHatch") as StaticBody2D
 	interaction_points["MaintenanceHatch"].target_body = hatch.get_rid()
@@ -702,6 +740,17 @@ func _setup_interaction_points(hud: CanvasLayer) -> void:
 	interaction_panel.add_child(interaction_label)
 	interaction_panel.hide()
 
+func _add_interaction_point(markers: Node2D, key: String, position: Vector2) -> INTERACTION_POINT:
+	var point := INTERACTION_POINT.new()
+	point.name = key
+	point.interaction_id = StringName(key)
+	point.hide()
+	point.z_index = 8
+	markers.add_child(point)
+	point.global_position = position
+	interaction_points[key] = point
+	return point
+
 func _place_solid_interaction(key: String, point: Node2D) -> void:
 	var fixture = map.get_node("SpineArt/" + SOLID_INTERACTION_FIXTURES[key])
 	var collision: CollisionPolygon2D
@@ -724,15 +773,16 @@ func _place_solid_interaction(key: String, point: Node2D) -> void:
 func _interaction_candidates() -> Dictionary:
 	var candidates := {
 		"MaintenanceRecord": "查看旧记录",
-		"ProtocolTerminalUse": "操作导轨终端",
 		"ScatterEvolution": "重看散射图纸" if state.scatter_blueprint else "读取散射图纸",
 		"ReturnDuct": "进入返程井",
 		"SpinalFluidTapUse": "接入脊液补能",
 	}
 	if not state.hatch_open:
 		candidates["MaintenanceHatch"] = "开启检修盖板" if state.first_fall else "检查装甲接缝"
-	if not state.receipt_learned:
-		candidates["ProtocolObservation"] = "观察清扫路线"
+	if slider_fixture.stage == SLIDER.Stage.RELEASE:
+		candidates[SLIDER_RELEASE] = "解除导轨锁定"
+	if slider_fixture.stage == SLIDER.Stage.DOCKED and (not state.receipt_learned or protocol_suspended):
+		candidates[SLIDER_SOCKET] = "接入维护协议"
 	var reader_prompt := "检查检修传送装置"
 	if state.receipt_learned:
 		reader_prompt = "传送至门后掩体" if _test_protocol_active() else "接入维护协议后传送"
@@ -792,6 +842,11 @@ func _update_status(delta: float) -> void:
 		lines.append("维护协议已启用")
 	if status_message_left > 0.0:
 		lines.append(status_message)
+	elif not showing_patrol and not state.receipt_learned and _can_interact() \
+			and hero().global_position.distance_to(slider_fixture.global_position) <= 260.0:
+		var prompt: String = SLIDER_WRONG_ROUTE if slider_fixture.off_route \
+			else SLIDER_PROMPTS.get(slider_fixture.stage, "")
+		if not prompt.is_empty(): lines.append(prompt)
 	if not showing_patrol and refill_time >= 0:
 		lines.append("脊液接入  %d%%" % int(refill_time / 1.6 * 100))
 	status_label.text = "\n".join(lines)
@@ -829,9 +884,10 @@ func _interact(key: String) -> void:
 					state.record_read = true
 					menus.unlock_achievement("spine_record")
 					_save_progress(false))
-		"ProtocolObservation":
-			_talk("检修窗", ["小一|它总从地面的起点出发。记下 %d 段方向，还有它中间停下的位置。" % demo_cleaner.waypoints.size()], func(): pass)
-		"ProtocolTerminalUse": _open_protocol()
+		SLIDER_RELEASE:
+			slider_fixture.release_cube()
+			_update_interaction_prompts()
+		SLIDER_SOCKET: _begin_slider_hookup()
 		"ProtocolGateReader": _transfer_at_reader("ProtocolTransferReceiver")
 		"ProtocolTransferReceiver": _transfer_at_reader("ProtocolGateReader")
 		"ScatterEvolution":
@@ -905,39 +961,42 @@ func _dialog_finished(token: int, completed: bool) -> void:
 	get_tree().paused = false
 	if completed and action.is_valid(): action.call()
 
-func _open_protocol() -> void:
-	if state.receipt_learned and protocol_suspended:
+func _begin_slider_hookup() -> void:
+	if slider_fixture.stage != SLIDER.Stage.DOCKED or slider_hookup != null:
+		return
+	if state.receipt_learned:
 		protocol_suspended = false
 		_sync_protocol()
 		return
 	busy = true
+	hero().controls_enabled = false
+	hero().velocity = Vector2.ZERO
 	hero().pulse_gun.cancel()
-	get_tree().paused = true
-	protocol_panel = preload("res://scenes/gameplay/spine_protocol_panel.gd").new()
-	protocol_panel.calibrated = state.receipt_learned
-	protocol_panel.expected = protocol_rail.observed_directions()
-	protocol_panel.expected_stop = demo_cleaner.stop_after
-	protocol_panel.directions.assign(protocol_draft)
-	protocol_panel.initial_stop = protocol_draft_stop
-	protocol_panel.board_angle = protocol_rail.board_angle
-	protocol_panel.submitted.connect(func():
-		if not state.receipt_learned:
-			state.receipt_learned = true
-			protocol_rail.set_powered(true)
-			_sync_protocol()
-			menus.unlock_achievement("spine_receipt")
-			if _save_progress(false):
-				_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0))
-	protocol_panel.closed.connect(func():
-		protocol_draft.assign(protocol_panel.directions)
-		protocol_draft_stop = protocol_panel.stop_picker.get_selected_id()
-		busy = false
-		get_tree().paused = false)
-	add_child(protocol_panel)
+	slider_fixture.power_on()
+	_show_status_message("正在接入维护协议…", 0.65)
+	slider_hookup = create_tween()
+	slider_hookup.tween_interval(0.65)
+	slider_hookup.tween_callback(_finish_slider_hookup)
+
+func _finish_slider_hookup() -> void:
+	slider_hookup = null
+	busy = false
+	if hero().is_dead:
+		return
+	hero().controls_enabled = true
+	state.receipt_learned = true
+	if not _save_progress(false):
+		state.receipt_learned = false
+		return
+	protocol_suspended = false
+	menus.unlock_achievement("spine_receipt")
+	_sync_protocol()
+	_update_interaction_prompts()
+	_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0)
 
 func _transfer_at_reader(destination_key: String) -> void:
 	if not state.receipt_learned:
-		_talk("检修传送", ["小一|传送需要维护回执。先去检修终端输入清扫者的路线。"], func(): pass)
+		_talk("检修传送", ["小一|传送需要维护回执。先沿清扫者的路线移动方块，再接入维护协议。"], func(): pass)
 		return
 	if destination_key == "ProtocolTransferReceiver" and not _test_protocol_active():
 		_talk("检修传送", ["小一|需要重新接入维护协议，才能传送到门后掩体。"], func(): pass)
@@ -965,6 +1024,10 @@ func _on_player_died() -> void:
 	if death_pending or (is_instance_valid(hauler_second) and hauler_second.story_active): return
 	_stop_hatch_preview()
 	_stop_patrol_intro()
+	if slider_hookup != null:
+		slider_hookup.kill()
+		slider_hookup = null
+	slider_camera_weight = 0.0
 	if story_ready:
 		status_notice.hide()
 		pressure_panel.hide()
@@ -1062,9 +1125,6 @@ func _retry() -> void:
 	refill_time = -1
 	protocol_suspended = false
 	status_message_left = 0.0
-	protocol_draft.clear()
-	protocol_draft_stop = 0
-	if is_instance_valid(protocol_panel): protocol_panel.queue_free()
 	sheet.dismiss()
 	guard_alerted = false
 	guard_patrol_time = 0.0
@@ -1080,12 +1140,15 @@ func _retry() -> void:
 			if unit.patrol_cycle_query.is_valid():
 				unit.get_node("Facing").global_rotation = (-F).angle()
 	reset_test_combat()
+	slider_fixture.reset(state.receipt_learned)
 	_update_patrol_achievement_progress()
 	hero().pressure = state.ammo
 	hero().scatter_unlocked = state.assembled
 	hero().set_protocol_active(false)
 	var spawn := hauler_first.retry_position() if interrupted_hauler and state.checkpoint == "entry" else _retry_spawn()
 	hero().global_position = spawn
+	if isolate_progress and playtest_start == 1:
+		_place_at_slider()
 	$Camera2D.offset = Vector2.ZERO
 	exit_gate.set_open(baseline_exit)
 	_door("p2_defense_isolation_gate").set_open(false)
@@ -1193,7 +1256,6 @@ func _capture_room_snapshot(player: Node2D) -> Dictionary:
 	snapshot.room["story_defense"] = defense.capture_journey_state()
 	snapshot.room["story_runtime"] = {"protocol_suspended": protocol_suspended,
 		"record_cued": record_cued, "patrol_intro_seen": patrol_intro_seen, "patrol_reminder_pending": patrol_reminder_pending,
-		"demo_loop_time": demo_cleaner.loop_time,
 		"guard_patrol_time": guard_patrol_time, "guard_formation": GUARD_FORMATION_VERSION, "guard_alerted": guard_alerted,
 		"hauler_first_active": hauler_first.active, "hauler_second_combat": hauler_second.owns_story_checkpoint()}
 	return snapshot
@@ -1263,8 +1325,6 @@ func _apply_live_snapshot(snapshot: Dictionary) -> void:
 		defense.restore_journey_state(snapshot.room.story_defense)
 	protocol_suspended = runtime.get("protocol_suspended",
 		runtime.get("rail_suspended", runtime.get("saved_receipt", false))) == true
-	var loop_time = runtime.get("demo_loop_time", 0.0)
-	demo_cleaner.restore_loop(float(loop_time) if JOURNEY.SNAPSHOT.number(loop_time) else 0.0)
 	var legacy_alert: bool = not hero().has_protocol and _in_guard_patrol_area(hero().global_position)
 	guard_alerted = runtime.get("guard_alerted", legacy_alert) == true
 	if not guard_alerted:

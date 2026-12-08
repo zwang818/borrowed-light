@@ -25,10 +25,12 @@ func _enter_tree() -> void:
 		get_node(path).free()
 
 func _ready() -> void:
-	# The spine corridor runs 25 degrees above horizontal. This wrapper is
-	# shared only by the second-level graybox and its production scene.
-	$SpawnPoints/PlayerSpawn/Player.up_right_movement_axis = map.global_transform.basis_xform(Vector2(0.9063078,-0.4226183)).normalized()
-	$SpawnPoints/PlayerSpawn/Player.sprint_multiplier = 1.5
+	# Align both movement diagonals with the floor and cross rails.
+	var player = $SpawnPoints/PlayerSpawn/Player
+	var forward := map.global_transform.basis_xform(Vector2(0.9063078, -0.4226183)).normalized()
+	player.up_right_movement_axis = forward
+	player.down_right_movement_axis = Vector2(-forward.y, forward.x)
+	player.sprint_multiplier = 1.5
 	# Isolate A terrain/decorative layers from B combat rendering.
 	map.z_index = -100
 	$EnemyProjectiles.z_index = 12
@@ -68,7 +70,6 @@ func _ready() -> void:
 		visual.show()
 		unit.configure($SpawnPoints/PlayerSpawn/Player,_cleaner_on_screen,_test_protocol_active)
 		_register_enemy(unit)
-	var player = $SpawnPoints/PlayerSpawn/Player
 	if hot_scatter_preview:
 		player.scatter_burst_script = preload("res://tests/manual/b_combat/spine_scatter_burst.gd")
 	player.scatter_unlocked = false

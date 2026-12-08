@@ -100,7 +100,7 @@ func _run() -> void:
 	spine.hero().health = 1
 	spine.hero().scatter_unlocked = true
 	spine.hero().pressure = 2
-	spine.protocol_rail.set_powered(true)
+	spine.slider_fixture.reset(true)
 	spine.exit_gate.set_open(true)
 	spine.defense.elapsed = 7.5
 	var defeated = spine.enemies[0]
@@ -130,7 +130,7 @@ func _run() -> void:
 	fresh_spine.saved_beacons.append(FLOW.SPAWN_CHECKPOINT)
 	check(spine.state == fresh_spine and spine.checkpoint_beacons[FLOW.SPAWN_CHECKPOINT].activated
 		and spine.checkpoint_beacons.values().filter(func(beacon): return beacon.activated).size() == 1
-		and not spine.protocol_rail.console.active and not spine.hero().scatter_unlocked
+		and spine.slider_fixture.stage == spine.SLIDER.Stage.PATROL and not spine.hero().scatter_unlocked
 		and spine.hero().pulse_gun_equipped and spine.hero().pressure == 0 and not spine.hero().has_protocol,
 		"New spine entry restores fresh progression and activates the starting beacon")
 	check(not spine.authorized_gate.is_open and not spine.exit_gate.is_open and spine.defense.elapsed < 0.2
