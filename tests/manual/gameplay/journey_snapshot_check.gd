@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run once with -- write, then again with -- read, using the same test paths.
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
+const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const ABDOMEN_PATH := "user://test_snapshot_abdomen.json"
 const SPINE_PATH := "user://test_snapshot_spine.json"
 const DEATH_PATH := "user://test_snapshot_death.json"
@@ -158,7 +159,8 @@ func _read() -> void:
 	var spine = await _continue_from_title(SPINE_PATH)
 	var spawn = spine.get_node("SpawnPoints/PlayerSpawn")
 	var player = spawn.get_node("Player")
-	assert(player.global_position.is_equal_approx(spine.first_fall_spawn.global_position))
+	assert(spine.state.checkpoint == FLOW.SPAWN_CHECKPOINT
+		and player.global_position.is_equal_approx(spine.anchor("PlayerSpawn")))
 	assert(player.health == player.max_health - 1 and player.scatter_unlocked and player.selected_mode == player.AttackMode.SCATTER)
 	assert(is_equal_approx(player.scatter_remaining, 0.47))
 	var sentry = spine.enemies[0]
@@ -201,7 +203,8 @@ func _read() -> void:
 			break
 	await root.get_node("EntryLoading").tree_exited
 	var arrived := SAVE.read_save(ABDOMEN_PATH)
-	assert(SAVE.resume_scene(arrived) == SAVE.SPINE and arrived.snapshot.player.health == 2)
+	assert(SAVE.resume_scene(arrived) == SAVE.SPINE and arrived.snapshot.player.health == 2
+		and arrived.spine_flow.checkpoint == FLOW.SPAWN_CHECKPOINT)
 	for path in [ABDOMEN_PATH, SPINE_PATH, DEATH_PATH]:
 		SAVE.erase(path)
 	print("Journey snapshot: two levels, window close, combat, room state and death/retry: PASS")

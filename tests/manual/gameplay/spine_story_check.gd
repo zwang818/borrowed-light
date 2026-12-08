@@ -302,11 +302,19 @@ func run() -> void:
 		await walk_to(level.map.get_node("RouteWaypoints/MainRoute/Point01").global_position)
 		if not level.state.first_fall: await walk_to(level.map.get_node("RouteWaypoints/MainRoute/Point02").global_position)
 		if not level.state.first_fall: await walk_to(level.anchor("IsolationGate")-level.F*56)
-		if not level.state.first_fall: await wait_game(3.2)
+		var fall_deadline := Time.get_ticks_msec() + 3500
+		while not level.hero().is_dead and Time.get_ticks_msec() < fall_deadline:
+			await process_frame
 		await process_frame
 		await process_frame
-		await wait_game(0.4)
-		check(level.state.first_fall and paused and not level.hero().is_dead,"First real damage hands off to recovery communications, without a death menu")
+		check(paused and level.hero().is_dead and level.menus.recovery_phase == level.menus.RecoveryPhase.FALLING
+			and level.menus.page == level.menus.Page.CLOSED, "The first lethal hit plays the shutdown without opening the death menu")
+		var recovery_deadline := Time.get_ticks_msec() + 5000
+		while not is_instance_valid(level.sheet.overlay) and Time.get_ticks_msec() < recovery_deadline:
+			await process_frame
+		check(level.state.first_fall and paused and is_instance_valid(level.sheet.overlay) and not level.hero().is_dead
+			and level.menus.recovery_phase == level.menus.RecoveryPhase.IDLE,
+			"The scripted recovery finishes before the communications open")
 		var respawn: Vector2 = level.first_fall_spawn.global_position
 		check(level.hero().global_position.is_equal_approx(respawn)
 			and level.map.is_walkable_point(respawn) and level._can_stand_at(respawn, 1),

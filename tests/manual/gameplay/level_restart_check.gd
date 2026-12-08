@@ -125,10 +125,14 @@ func _run() -> void:
 	spine = current_scene
 	check(not paused and spine.hero().global_position == spine.anchor("PlayerSpawn")
 		and spine.hero().health == spine.hero().max_health, "Spine restarts at the entrance even after activating the beacon")
-	check(spine.state == FLOW.fresh() and spine.checkpoint_beacons.values().all(func(beacon): return not beacon.activated)
+	var fresh_spine := FLOW.fresh()
+	fresh_spine.checkpoint = FLOW.SPAWN_CHECKPOINT
+	fresh_spine.saved_beacons.append(FLOW.SPAWN_CHECKPOINT)
+	check(spine.state == fresh_spine and spine.checkpoint_beacons[FLOW.SPAWN_CHECKPOINT].activated
+		and spine.checkpoint_beacons.values().filter(func(beacon): return beacon.activated).size() == 1
 		and not spine.protocol_rail.console.active and not spine.hero().scatter_unlocked
 		and spine.hero().pulse_gun_equipped and spine.hero().pressure == 0 and not spine.hero().has_protocol,
-		"New spine entry restores fresh progression and loadout")
+		"New spine entry restores fresh progression and activates the starting beacon")
 	check(not spine.authorized_gate.is_open and not spine.exit_gate.is_open and spine.defense.elapsed < 0.2
 		and spine.map.service_passage_state == spine.map.ServicePassage.CONCEALED
 		and spine.enemies.all(func(unit): return unit.health == unit.max_health),
@@ -136,8 +140,9 @@ func _run() -> void:
 	saved = SAVE.read_save(PATH)
 	check(SAVE.resume_scene(saved) == SAVE.SPINE and saved.first_level_cleared
 		and saved.pulse_learned and saved.workshop_seen and saved.ducts == previous.ducts
-		and saved.explored == previous.explored and not saved.spine_flow.receipt_learned,
-		"Reset saves a new spine snapshot while preserving the completed abdomen")
+		and saved.explored == previous.explored and not saved.spine_flow.receipt_learned
+		and saved.spine_flow.checkpoint == FLOW.SPAWN_CHECKPOINT,
+		"Reset saves the starting beacon while preserving the completed abdomen")
 	await _close_room()
 
 	var workshop_data := previous.duplicate(true)
@@ -151,7 +156,7 @@ func _run() -> void:
 	await loader.tree_exited
 	spine = current_scene
 	check(spine.scene_file_path == SAVE.SPINE and spine.hero().global_position == spine.anchor("PlayerSpawn")
-		and spine.state == FLOW.fresh(), "Restarting during the workshop visit resets its owning spine level")
+		and spine.state == fresh_spine, "Restarting from the workshop activates the starting beacon in its owning spine level")
 
 	await _close_room()
 	SAVE.erase(PATH)

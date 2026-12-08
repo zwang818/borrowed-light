@@ -9,6 +9,7 @@ const HAULER_FIRST := preload("res://scenes/gameplay/spine_hauler_first.gd")
 const HAULER_SECOND := preload("res://tests/manual/b_combat/spine_hauler/second_playtest.gd")
 const HAULER_SECOND_SCENE := preload("res://tests/manual/b_combat/spine_hauler/spine_hauler_second_encounter.tscn")
 const CHECKPOINT_MARKERS := {
+	FLOW.SPAWN_CHECKPOINT: &"SpawnApproach",
 	FLOW.SERVICE_CHECKPOINT: &"ServiceExit",
 	FLOW.PATROL_CHECKPOINT: &"PatrolApproach",
 	FLOW.BLUEPRINT_CHECKPOINT: &"BlueprintApproach",
@@ -937,6 +938,7 @@ func _on_player_died() -> void:
 		_update_interaction_prompts()
 	if not state.first_fall:
 		death_pending = true
+		health_display.set_health(hero().health, hero().max_health)
 		_recover_first_fall.call_deferred()
 	else:
 		menus.show_death(state.checkpoint != "entry")
@@ -972,28 +974,22 @@ func _toggle_inventory() -> bool:
 
 func _recover_first_fall() -> void:
 	busy = true
-	get_tree().paused = true
-	var fade := CanvasLayer.new()
-	fade.layer = 24
-	fade.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(fade)
-	var shade := ColorRect.new()
-	shade.color = Color(0.01,0.02,0.025,0.9)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fade.add_child(shade)
-	await get_tree().create_timer(0.35,true).timeout
+	var recovered: bool = await menus.play_scripted_recovery(_restore_first_fall_player)
+	death_pending = false
+	if not recovered:
+		busy = false
+		return
 	state.first_fall = true
+	map.set_service_passage_state(map.ServicePassage.REVEALED)
+	_talk("通讯重新接通",["神明|等一下……我记得装甲下面有一道检修缝。你顺着那根回流管找找。", "小一|我看见接缝里的灯了。我会从下面过去。"],_preview_maintenance_hatch,true)
+
+func _restore_first_fall_player() -> void:
 	hero().restore_player(first_fall_spawn.global_position,hero().max_health,[&"pulse_gun"])
 	hero().scatter_unlocked = state.assembled
 	hero().pressure = state.ammo
+	health_display.set_health(hero().health, hero().max_health)
 	defense.clear_ordnance()
 	_update_camera()
-	$Camera2D.reset_smoothing()
-	$Camera2D.force_update_scroll()
-	map.set_service_passage_state(map.ServicePassage.REVEALED)
-	death_pending = false
-	fade.queue_free()
-	_talk("通讯重新接通",["神明|等一下……我记得装甲下面有一道检修缝。你顺着那根回流管找找。", "小一|我看见接缝里的灯了。我会从下面过去。"],_preview_maintenance_hatch,true)
 
 func _preview_maintenance_hatch() -> void:
 	_save_progress(false)
@@ -1245,8 +1241,16 @@ func _apply_live_snapshot(snapshot: Dictionary) -> void:
 	patrol_reminder_pending = runtime.get("patrol_reminder_pending", false) == true
 
 func on_entry_revealed() -> void:
-	if story_ready and hero().is_dead:
-		menus.show_death(state.checkpoint != "entry")
+	if not story_ready:
+		return
+	if hero().is_dead:
+		if state.first_fall:
+			menus.show_death(state.checkpoint != "entry")
+		else:
+			_on_player_died()
+		return
+	var spawn_beacon := checkpoint_beacons[FLOW.SPAWN_CHECKPOINT]
+	spawn_beacon.check_contact(hero().global_position, state.checkpoint != FLOW.SPAWN_CHECKPOINT)
 
 func _finish_level() -> void:
 	if busy or not _hauler_second_done(): return

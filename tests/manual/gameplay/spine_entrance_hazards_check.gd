@@ -159,7 +159,8 @@ func run() -> void:
 	assert(hazard.elapsed == time)
 	room._retry()
 	assert(not player.is_dead and player.health == player.max_health and not paused)
-	assert(player.global_position.is_equal_approx(room.first_fall_spawn.global_position))
+	assert(room.state.checkpoint == room.FLOW.SPAWN_CHECKPOINT
+		and player.global_position.is_equal_approx(room.anchor("PlayerSpawn")))
 	assert(hazard.elapsed == 0.0 and hazard.orbs.is_empty())
 	assert(defense.elapsed == 0.0 and defense.orbs.is_empty())
 	assert(art.get_children().all(func(effect): return not effect.visible))

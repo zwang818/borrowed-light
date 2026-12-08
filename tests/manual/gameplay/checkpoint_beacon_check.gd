@@ -75,6 +75,42 @@ func _retry_from_menu(menus: Node) -> void:
 func _reported(spine: Node) -> bool:
 	return spine.status_notice.visible and spine.status_label.text.contains("存档点已保存")
 
+func _check_spine_spawn_beacon(opening: Dictionary) -> void:
+	var spine = await _open(SAVE.SPINE, PATH_SPINE, opening)
+	var beacon = spine.checkpoint_beacons[FLOW.SPAWN_CHECKPOINT]
+	var skin = spine.map.get_node("SpineArt").checkpoint_skins[&"SpawnApproach"]
+	var entrance: Vector2 = spine.anchor("PlayerSpawn")
+	var foot: Vector2 = beacon.global_position
+	check(foot.is_equal_approx(entrance) and spine.hero().global_position.is_equal_approx(foot)
+		and spine.map.is_walkable_point(foot) and _open_space(spine.hero(), foot),
+		"Spine begins on the starting beacon's clear landing")
+	var saved := SAVE.read_save(PATH_SPINE)
+	check(beacon.activated and skin.active and _reported(spine)
+		and saved.spine_flow.checkpoint == FLOW.SPAWN_CHECKPOINT,
+		"Spawning turns the starting lantern on and saves its checkpoint without input")
+	spine.hero().global_position = entrance + spine.F * 80.0
+	spine.hero().health = 2
+	check(spine._save_progress(false), "Saved health can change while the starting beacon is active")
+	spine = await _continue_from_title(PATH_SPINE)
+	check(spine.hero().global_position.is_equal_approx(foot) and spine.hero().health == 2
+		and spine.checkpoint_beacons[FLOW.SPAWN_CHECKPOINT].activated,
+		"Continue returns to the starting beacon with saved health")
+	spine.defense.actor_hit.emit("激光球")
+	while not is_instance_valid(spine.sheet.overlay):
+		await process_frame
+	check(spine.hero().global_position.is_equal_approx(spine.first_fall_spawn.global_position)
+		and spine.state.checkpoint == FLOW.SPAWN_CHECKPOINT,
+		"The first hazard death keeps the scripted respawn and leaves the starting checkpoint selected")
+	spine.sheet._finish(true)
+	while spine.hatch_preview != null:
+		await process_frame
+	spine.hero().apply_damage(spine.hero().health)
+	await _retry_from_menu(spine.menus)
+	check(not paused and spine.hero().global_position.is_equal_approx(foot)
+		and spine.hero().health == spine.hero().max_health,
+		"Subsequent retries restore full health at the starting beacon")
+	SAVE.erase(PATH_SPINE)
+
 func _run() -> void:
 	create_timer(120, true, false, true).timeout.connect(func(): quit(1))
 	root.size = Vector2i(1152, 648)
@@ -172,8 +208,9 @@ func _run() -> void:
 		"Returning to the earlier activated beacon makes it the latest checkpoint")
 
 	var opening := {"first_level_cleared": true, "blueprint_known": true, "pulse_learned": true,
-		"workshop_seen": false, "ducts": [], "explored": [],
-		"spine_flow": {"first_fall": true, "hatch_open": true, "checkpoint": "return"}}
+		"workshop_seen": false, "ducts": [], "explored": []}
+	await _check_spine_spawn_beacon(opening)
+	opening.spine_flow = {"first_fall": true, "hatch_open": true, "checkpoint": "return"}
 	var spine = await _open(SAVE.SPINE, PATH_SPINE, opening)
 	beacon = spine.checkpoint_beacons[FLOW.SERVICE_CHECKPOINT]
 	foot = beacon.global_position
@@ -266,9 +303,11 @@ func _run() -> void:
 	spine.hero().health = 2
 	check(spine._save_progress(false), "Saving away from the new beacon keeps its checkpoint")
 	spine = await _continue_from_title(PATH_SPINE)
-	check(spine.checkpoint_beacons.values().all(func(item): return item.activated)
+	check(not spine.checkpoint_beacons[FLOW.SPAWN_CHECKPOINT].activated
+		and [FLOW.SERVICE_CHECKPOINT, FLOW.PATROL_CHECKPOINT, FLOW.BLUEPRINT_CHECKPOINT].all(
+			func(id): return spine.checkpoint_beacons[id].activated)
 		and spine.state.checkpoint == FLOW.BLUEPRINT_CHECKPOINT and spine.hero().global_position.is_equal_approx(blueprint_foot)
-		and spine.hero().health == 2, "Continue picks the blueprint approach and restores all three lamps")
+		and spine.hero().health == 2, "Continue picks the blueprint approach and restores only the visited lamps")
 	spine.hero().invulnerability_remaining = 0.0
 	spine.hero().apply_damage(999)
 	await _retry_from_menu(spine.menus)
