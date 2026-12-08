@@ -21,6 +21,12 @@ const BREATH_STREAM_SECONDS := 1.27
 const BREATH_BURN_SECONDS := 2.62
 const AIM_TURN_RATE := 7.0
 const FLANK_RECHECK_SECONDS := 0.15
+const CLOSE_REACTION_SECONDS := 0.12
+const CLOSE_ESCAPE_MARGIN := 4.0
+const CLOSE_ESCAPE_INPUTS: Array[Vector2] = [
+	Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT,
+	Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1),
+]
 const BREATH_FRONT_KEYS: Array[Vector2] = [
 	Vector2(0.0, 18.0), Vector2(0.07, 57.0), Vector2(0.20, 164.0),
 	Vector2(0.38, 387.0), Vector2(0.58, 568.0), Vector2(0.69, 640.0),
@@ -130,10 +136,11 @@ func track(attack: StringName, muzzle: Vector2, target: Vector2, dt: float, pres
 	queue_redraw()
 
 
-func lock_target() -> bool:
+func lock_target(close_warning_seconds := 0.0) -> bool:
 	if _tracking_attack.is_empty():
 		return false
-	return _prepare_warning(_tracking_attack, _tracking_muzzle, aim_axis, _tracking_range)
+	return _prepare_warning(_tracking_attack, _tracking_muzzle, aim_axis, _tracking_range,
+		true, close_warning_seconds)
 
 
 func clear_tracking() -> void:
@@ -167,43 +174,80 @@ func prepare(attack: StringName, muzzle: Vector2, axis: Vector2) -> bool:
 func prepare_demolition(muzzle: Vector2, at: Vector2) -> bool:
 	return _prepare_warning(&"fireball", muzzle, muzzle.direction_to(at), FIREBALL_REACH, false)
 
+
+func close_attack_can_start(attack: StringName, muzzle: Vector2, foot: Vector2, warning_seconds: float,
+		overcharged := false) -> bool:
+	if not foot.is_finite() or warning_seconds <= 0.0:
+		return false
+	var radius_scale := SALVAGE_FIREBALL_SCALE if overcharged else 1.0
+	var range_to_foot := clampf(muzzle.distance_to(foot), 16.0, FIREBALL_REACH)
+	var plan := _warning_plan(attack, muzzle, muzzle.direction_to(foot), range_to_foot, radius_scale, true)
+	return not plan.is_empty() and _close_escape_available(plan, foot, warning_seconds)
+
+
 func _prepare_warning(attack: StringName, muzzle: Vector2, axis: Vector2, fireball_range: float,
-		check_clearance := true) -> bool:
+		check_clearance := true, close_warning_seconds := 0.0) -> bool:
 	clear_tracking()
-	if axis.is_zero_approx() or not axis.is_finite() or not muzzle.is_finite():
+	var close := close_warning_seconds > 0.0
+	var plan := _warning_plan(attack, muzzle, axis, fireball_range, _fireball_scale(), close)
+	if plan.is_empty():
 		return false
-	var bearing := axis.normalized()
-	match attack:
-		&"fireball":
-			if _remaining > 0.0:
-				return false
-			var tip := muzzle + bearing * fireball_range
-			var wall: Dictionary = _room.combat.cast_wall(muzzle, tip)
-			_terminal_wall = wall
-			_terminal = wall.get("position", tip)
-			_terminal_normal = wall.get("normal", Vector2.ZERO)
-			if muzzle.distance_squared_to(_terminal) < 16.0:
-				return false
-			var wing := bearing.orthogonal() * FIREBALL_RADIUS
-			_warning = _clip_to_deck(PackedVector2Array([muzzle - wing, _terminal - wing,
-				_terminal + wing, muzzle + wing]))
-			_warning.append_array(_pool_floor(_terminal, _terminal_normal, _fireball_scale()))
-		&"breath":
-			if _breath_age >= 0.0:
-				return false
-			_warning = _breath_wedge(muzzle, bearing)
-		_:
+	var footprint: Array[PackedVector2Array] = plan.footprint
+	var bearing: Vector2 = plan.axis
+	if check_clearance:
+		var foot: Vector2 = _room.runner.feet.global_position
+		if close and not _close_escape_available(plan, foot, close_warning_seconds):
 			return false
-	if _warning.is_empty() or (check_clearance and not _can_clear_warning(bearing)):
-		_warning.clear()
-		queue_redraw()
-		return false
+		if not close and not _can_clear_warning(bearing, footprint):
+			return false
+	_warning = footprint
+	if attack == &"fireball":
+		_terminal_wall = plan.wall
+		_terminal = plan.terminal
+		_terminal_normal = plan.normal
 	kind = attack
 	_muzzle = muzzle
 	_axis = bearing
 	aim_axis = bearing
 	queue_redraw()
 	return true
+
+
+func _warning_plan(attack: StringName, muzzle: Vector2, axis: Vector2, fireball_range: float,
+		radius_scale: float, close: bool) -> Dictionary:
+	if axis.is_zero_approx() or not axis.is_finite() or not muzzle.is_finite():
+		return {}
+	var bearing := axis.normalized()
+	var plan := {"attack": attack, "muzzle": muzzle, "axis": bearing}
+	var footprint: Array[PackedVector2Array] = []
+	match attack:
+		&"fireball":
+			if _remaining > 0.0:
+				return {}
+			var tip := muzzle + bearing * fireball_range
+			var wall: Dictionary = _room.combat.cast_wall(muzzle, tip)
+			var terminal: Vector2 = wall.get("position", tip)
+			if muzzle.distance_squared_to(terminal) < 16.0:
+				return {}
+			var normal: Vector2 = wall.get("normal", Vector2.ZERO)
+			var pool := _pool_floor(terminal, normal, radius_scale)
+			if close:
+				footprint = _close_fireball_lane(muzzle, terminal)
+			else:
+				var wing := bearing.orthogonal() * FIREBALL_RADIUS
+				footprint = _clip_to_deck(PackedVector2Array([muzzle - wing, terminal - wing,
+					terminal + wing, muzzle + wing]))
+			footprint.append_array(pool)
+			plan.merge({"wall": wall, "terminal": terminal, "normal": normal, "pool": pool,
+				"scale": radius_scale, "flight": muzzle.distance_to(terminal) / FIREBALL_SPEED})
+		&"breath":
+			if _breath_age >= 0.0:
+				return {}
+			footprint = _breath_wedge(muzzle, bearing)
+		_:
+			return {}
+	plan.footprint = footprint
+	return {} if footprint.is_empty() else plan
 
 
 func launch() -> float:
@@ -287,8 +331,7 @@ func _advance_projectile(dt: float) -> void:
 	var wall: Dictionary = _room.combat.cast_wall(from, to)
 	var limit: Vector2 = wall.get("position", to)
 	var foot: Vector2 = _room.runner.feet.global_position
-	var radius := FIREBALL_RADIUS * lerpf(0.16, 1.0, smoothstep(0.0, GROWTH_SECONDS, _flight_age))
-	var contact := _space.contact_fraction(from, limit, radius, foot)
+	var contact := _space.contact_fraction(from, limit, _projectile_radius(_flight_age), foot)
 	if contact >= 0.0 and (wall.is_empty() or contact < 0.999) and _room.combat._inside(foot):
 		var point := from.lerp(limit, contact)
 		if _room.combat.cast_wall(point, foot).is_empty():
@@ -357,9 +400,7 @@ func _advance_breath(dt: float, foot: Vector2) -> void:
 		return
 	var from_mouth := foot - _breath_origin
 	var distance := from_mouth.dot(_breath_axis)
-	if not _breath_hit and _breath_age < BREATH_STREAM_SECONDS \
-			and distance <= maxf(0.0, flame_front - 18.0 * ART_TO_WORLD) \
-			and distance >= _distance_at(BREATH_TAIL_KEYS, _breath_age) - 18.0:
+	if not _breath_hit and _breath_stream_reaches(distance, flame_front, _breath_age):
 		_breath_hit = true
 		_burn_cooldown = float(_room.combat.burn_interval)
 		_room.apply_melee_hit(_room.combat.burn_damage)
@@ -465,6 +506,33 @@ func _breath_wedge(muzzle: Vector2, axis: Vector2) -> Array[PackedVector2Array]:
 	return result
 
 
+func _close_fireball_lane(muzzle: Vector2, terminal: Vector2) -> Array[PackedVector2Array]:
+	# Enclose the same growing collision discs that check the player's feet in flight.
+	var flight := muzzle.distance_to(terminal) / FIREBALL_SPEED
+	var grow_until := minf(flight, GROWTH_SECONDS)
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	var dots := PackedVector2Array()
+	for index in range(9):
+		var age := grow_until * float(index) / 8.0 if index < 8 else flight
+		var center := muzzle.lerp(terminal, age / flight)
+		var radius: float = _projectile_radius(minf(age + tick, flight)) + _room.combat.player_radius
+		for spoke in range(12):
+			dots.append(center + Vector2.from_angle(TAU * float(spoke) / 12.0) * radius / cos(PI / 12.0))
+	var hull := Geometry2D.convex_hull(dots)
+	if hull.size() > 1 and hull[0] == hull[-1]:
+		hull.resize(hull.size() - 1)
+	return _clip_to_deck(hull)
+
+
+func _projectile_radius(age: float) -> float:
+	return FIREBALL_RADIUS * lerpf(0.16, 1.0, smoothstep(0.0, GROWTH_SECONDS, age))
+
+
+func _breath_stream_reaches(distance: float, front: float, age: float) -> bool:
+	return age < BREATH_STREAM_SECONDS and distance <= maxf(0.0, front - 18.0 * ART_TO_WORLD) \
+		and distance >= _distance_at(BREATH_TAIL_KEYS, age) - 18.0
+
+
 func _fireball_scale() -> float:
 	return SALVAGE_FIREBALL_SCALE if fireball_overcharged else 1.0
 
@@ -499,19 +567,140 @@ func _contains(shapes: Array[PackedVector2Array], at: Vector2) -> bool:
 	return false
 
 
-func _can_clear_warning(axis: Vector2) -> bool:
+func _can_clear_warning(axis: Vector2, footprint: Array[PackedVector2Array]) -> bool:
 	var foot: Vector2 = _room.runner.feet.global_position
-	if not _contains(_warning, foot):
+	if not _contains(footprint, foot):
 		return true
 	var side := axis.orthogonal()
 	for direction in [side, -side, axis, -axis]:
 		for distance in [64.0, 103.0, 145.0]:
 			var escape: Vector2 = foot + direction * distance
-			if _contains(_warning, escape) or not _room.combat.body_fits(escape, _room.combat.player_radius):
+			if _contains(footprint, escape) or not _room.combat.body_fits(escape, _room.combat.player_radius):
+				continue
+			if _room.barrage_chase_enabled and _room.runner.test_move(_room.runner.global_transform, escape - foot):
 				continue
 			if _room.combat.cast_wall(foot, escape).is_empty():
 				return true
 	return false
+
+
+func _close_escape_available(plan: Dictionary, foot: Vector2, warning_seconds: float) -> bool:
+	var runner: CharacterBody2D = _room.runner
+	if not _room.runner.controls_enabled or not _room.combat._inside(foot) or _remaining > 0.0:
+		return false
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	var reaction_ticks := ceili(CLOSE_REACTION_SECONDS / tick)
+	var collision := KinematicCollision2D.new()
+	var body_at_reaction := runner.global_transform
+	body_at_reaction.origin += foot - _room.runner.feet.global_position
+	if (runner.test_move(body_at_reaction, Vector2.ZERO, collision, runner.safe_margin, true)
+			and collision.get_travel().length_squared() > CLOSE_ESCAPE_MARGIN * CLOSE_ESCAPE_MARGIN):
+		return false
+	var drift := runner.get_real_velocity() * tick
+	var reaction := foot
+	for index in range(reaction_ticks):
+		var travel := _escape_travel(body_at_reaction, drift, collision)
+		var time := (index + 1) * tick
+		var next := reaction + travel
+		if (not _room.combat._inside(next) or _residual_fire_at(next, time)
+				or _close_attack_hits(plan, reaction, next, time - warning_seconds, tick)):
+			return false
+		body_at_reaction.origin += travel
+		reaction = next
+
+	var footprint: Array[PackedVector2Array] = plan.footprint
+	if _clear_of_close_warning(footprint, reaction):
+		return true
+	var speed: float = _room.runner.move_speed * _room.runner.web_movement_factor()
+	if _room.runner.sprint_window_focused:
+		speed *= _room.runner.sprint_multiplier
+	var pull: Vector2 = _room.runner.encounter_velocity
+	var time_after_fire: float = (float(plan.flight) + POOL_GROWTH_KEYS[-1].x if plan.attack == &"fireball"
+		else BREATH_FRONT_KEYS[-1].x)
+	var ticks := ceili((warning_seconds + time_after_fire) / tick)
+	for action in CLOSE_ESCAPE_INPUTS:
+		var steering: Vector2 = _room.runner.map_movement_direction(action.normalized()) \
+			- pull / maxf(1.0, _room.runner.move_speed)
+		var motion := (steering * speed + pull) * tick
+		var position := reaction
+		var body := body_at_reaction
+		for index in range(reaction_ticks + 1, ticks + 1):
+			var travel := _escape_travel(body, motion, collision)
+			if travel.is_zero_approx():
+				break
+			var next := position + travel
+			var time := index * tick
+			if (not _room.combat._inside(next) or _residual_fire_at(next, time)
+					or _close_attack_hits(plan, position, next, time - warning_seconds, tick)):
+				break
+			if _clear_of_close_warning(footprint, next):
+				return true
+			body.origin += travel
+			position = next
+	return false
+
+
+func _escape_travel(body: Transform2D, motion: Vector2, contact: KinematicCollision2D) -> Vector2:
+	var runner: CharacterBody2D = _room.runner
+	if motion.is_zero_approx() or not runner.test_move(body, motion, contact, runner.safe_margin):
+		return motion
+	var travel := contact.get_travel()
+	var slide := contact.get_remainder().slide(contact.get_normal())
+	body.origin += travel
+	if not slide.is_zero_approx() and runner.test_move(body, slide, contact, runner.safe_margin):
+		slide = contact.get_travel()
+	return travel + slide
+
+
+func _clear_of_close_warning(footprint: Array[PackedVector2Array], at: Vector2) -> bool:
+	if _contains(footprint, at):
+		return false
+	for shape in footprint:
+		for index in shape.size():
+			var nearest := Geometry2D.get_closest_point_to_segment(at, shape[index], shape[(index + 1) % shape.size()])
+			if at.distance_squared_to(nearest) <= CLOSE_ESCAPE_MARGIN * CLOSE_ESCAPE_MARGIN:
+				return false
+	return true
+
+
+func _residual_fire_at(at: Vector2, seconds: float) -> bool:
+	for patch in _ground_fire:
+		if (patch.age + seconds < patch.seconds and _contains(patch.floor, at)
+				and _room.combat.cast_wall(patch.line_origin, at).is_empty()):
+			return true
+	return (_breath_age >= 0.0 and _breath_age + seconds < BREATH_BURN_SECONDS
+		and _contains(_breath_floor, at) and _room.combat.cast_wall(_breath_origin, at).is_empty())
+
+
+func _close_attack_hits(plan: Dictionary, from: Vector2, to: Vector2, age: float, tick: float) -> bool:
+	if age < 0.0:
+		return false
+	var muzzle: Vector2 = plan.muzzle
+	var axis: Vector2 = plan.axis
+	if plan.attack == &"breath":
+		if not _contains(plan.footprint, to) or not _room.combat.cast_wall(muzzle, to).is_empty():
+			return false
+		var reach := (to - muzzle).dot(axis)
+		return (_breath_stream_reaches(reach, _distance_at(BREATH_FRONT_KEYS, age), age)
+			or reach <= _distance_at(BREATH_GROUND_KEYS, age))
+
+	var flight: float = plan.flight
+	if age - tick <= flight:
+		var tail := muzzle + axis * (maxf(0.0, age - tick) * FIREBALL_SPEED)
+		var head := muzzle + axis * (minf(age, flight) * FIREBALL_SPEED)
+		var contact := _space.contact_fraction(tail - from, head - to, _projectile_radius(age), Vector2.ZERO)
+		if contact >= 0.0 and _room.combat.cast_wall(tail.lerp(head, contact), from.lerp(to, contact)).is_empty():
+			return true
+	if age < flight:
+		return false
+	var terminal: Vector2 = plan.terminal
+	var offset := to - terminal
+	var scale: float = plan.scale
+	var blast := (age - tick <= flight and (offset / (BLAST_RADII * scale)).length_squared() <= 1.0)
+	var growth := _distance_at(POOL_GROWTH_KEYS, age - flight) / POOL_RADII.x
+	var burn := (offset / (POOL_RADII * scale)).length_squared() <= growth * growth
+	var line_origin: Vector2 = terminal + plan.normal
+	return (blast or (burn and _contains(plan.pool, to))) and _room.combat.cast_wall(line_origin, to).is_empty()
 
 
 func _draw() -> void:

@@ -49,6 +49,10 @@ const CHASE_SCATTER_STATION_GAP := 76.0
 const BARRAGE_BANK_ROWS := [-108.0, -36.0, 36.0, 108.0]
 const BARRAGE_DECK_MIN_Y := -207.0
 const BARRAGE_DECK_MAX_Y := 197.0
+const BARRAGE_BODY_FRONT := 42.0
+# The planted claws reach 89 px forward in the advance sheets.
+const BARRAGE_HEAD_FRONT := 96.0
+const BARRAGE_HEAD_FOOT_HALF_SPAN := 36.0
 const BARRAGE_HEALTH_PHASES: Array[int] = [BARRAGE.OVERLOAD_HEALTH, BARRAGE.BREACH_HEALTH]
 const CHASE_HEALTH_PHASES: Array[int] = [BARRAGE.CHASE_OVERLOAD_FLOOR, BARRAGE.CHASE_BREACH_FLOOR]
 # Center above the opaque bounds of the last docking frame.
@@ -119,7 +123,10 @@ var barrage_art: BARRAGE_ART
 var barrage_salvage: BARRAGE_SALVAGE
 var barrage_health_bar: Node2D
 var _barrage_health_flash := 0.0
-var _barrage_barrier: CollisionShape2D
+var _barrage_barrier: CollisionPolygon2D
+var barrage_contact_span: Vector2
+var _barrage_perimeter := PackedVector2Array()
+var _barrage_head_band_end := 0.0
 var _barrage_hint := ""
 var _barrage_shutdown: Tween
 var preview_movement_only := false
@@ -456,21 +463,101 @@ func _prepare_barrage() -> void:
 	barrage.durability_changed.connect(_on_barrage_durability_changed)
 	barrage.defeated.connect(_on_barrage_defeated)
 	barrage_art.advance_contact.connect(_on_advance_contact)
+	_prepare_barrage_hull()
 
-	# Reserve the boss footprint during the climb, without blocking entry probes or shots.
-	var wall := StaticBody2D.new()
+
+func _prepare_barrage_hull() -> void:
+	var boundary := map.get_node("Boundaries/Perimeter00/Collision") as CollisionPolygon2D
+	_barrage_perimeter = (second.global_transform.affine_inverse() * boundary.global_transform) * boundary.polygon
+	var first_x := _barrage_origin.x - BARRAGE.ADVANCE_FRONT - BARRAGE.ADVANCE_LINE_HALF_WIDTH
+	if not barrage_stops.is_empty():
+		first_x = barrage_stops[-1].x - BARRAGE.ADVANCE_FRONT - BARRAGE.ADVANCE_LINE_HALF_WIDTH
+	var last_x := _barrage_origin.x + BARRAGE.HULL_REAR
+	var first_span := barrage_deck_edges(first_x)
+	var last_span := barrage_deck_edges(last_x)
+	barrage_contact_span = Vector2(minf(first_span.x, last_span.x), maxf(first_span.y, last_span.y))
+	for vertex in _barrage_perimeter:
+		if vertex.x > first_x and vertex.x < last_x:
+			barrage_contact_span.x = minf(barrage_contact_span.x, vertex.y)
+			barrage_contact_span.y = maxf(barrage_contact_span.y, vertex.y)
+
+	# This layer blocks the player while leaving shots and stage probes clear.
+	var wall := AnimatableBody2D.new()
 	wall.name = "BarrageHull"
+	# The room commits the art, hull and relative player sweep in the same physics step.
+	wall.sync_to_physics = false
 	wall.collision_layer = 32
 	wall.collision_mask = 0
 	wall.position = barrage_position.position
 	second.add_child(wall)
-	_barrage_barrier = CollisionShape2D.new()
+	_barrage_barrier = CollisionPolygon2D.new()
 	_barrage_barrier.disabled = true
-	_barrage_barrier.position.y = (BARRAGE_DECK_MIN_Y + BARRAGE_DECK_MAX_Y) * 0.5
-	var shape := RectangleShape2D.new()
-	shape.size = Vector2(64.0, BARRAGE_DECK_MAX_Y - BARRAGE_DECK_MIN_Y + 52.0)
-	_barrage_barrier.shape = shape
+	var span := barrage_contact_span
+	_barrage_head_band_end = barrage_art.current_axis()[0].y + BARRAGE_HEAD_FOOT_HALF_SPAN
+	if barrage_chase_enabled:
+		_barrage_barrier.polygon = PackedVector2Array([
+			Vector2(-BARRAGE_HEAD_FRONT, span.x), Vector2(BARRAGE.HULL_REAR, span.x),
+			Vector2(BARRAGE.HULL_REAR, span.y), Vector2(-BARRAGE_BODY_FRONT, span.y),
+			Vector2(-BARRAGE_BODY_FRONT, _barrage_head_band_end),
+			Vector2(-BARRAGE_HEAD_FRONT, _barrage_head_band_end),
+		])
+	else:
+		_barrage_barrier.polygon = PackedVector2Array([
+			Vector2(-32.0, span.x), Vector2(BARRAGE.HULL_REAR, span.x),
+			Vector2(BARRAGE.HULL_REAR, span.y), Vector2(-32.0, span.y),
+		])
 	wall.add_child(_barrage_barrier)
+
+
+func barrage_deck_edges(at_x: float) -> Vector2:
+	var span := Vector2(INF, -INF)
+	for i in _barrage_perimeter.size():
+		var a := _barrage_perimeter[i]
+		var b := _barrage_perimeter[(i + 1) % _barrage_perimeter.size()]
+		if at_x < minf(a.x, b.x) or at_x > maxf(a.x, b.x):
+			continue
+		if is_equal_approx(a.x, b.x):
+			span.x = minf(span.x, minf(a.y, b.y))
+			span.y = maxf(span.y, maxf(a.y, b.y))
+		else:
+			var y := lerpf(a.y, b.y, inverse_lerp(a.x, b.x, at_x))
+			span.x = minf(span.x, y)
+			span.y = maxf(span.y, y)
+	return span if span.is_finite() else Vector2(BARRAGE_DECK_MIN_Y, BARRAGE_DECK_MAX_Y)
+
+
+func barrage_deck_strip(near: float, far: float) -> Array[PackedVector2Array]:
+	var top := barrage_contact_span.x - 1.0
+	var bottom := barrage_contact_span.y + 1.0
+	var strip := PackedVector2Array([Vector2(near, top), Vector2(far, top),
+		Vector2(far, bottom), Vector2(near, bottom)])
+	return Geometry2D.intersect_polygons(strip, _barrage_perimeter)
+
+
+func barrage_foot_radius() -> float:
+	var shape := runner.feet.shape as CircleShape2D
+	var scale_factor := runner.feet.global_scale.abs()
+	return shape.radius * maxf(scale_factor.x, scale_factor.y) + runner.safe_margin
+
+
+func barrage_floor_contact(from: Vector2, to: Vector2, enter: float, leave: float) -> float:
+	var start := from.lerp(to, enter)
+	if Geometry2D.is_point_in_polygon(start, _barrage_perimeter):
+		return enter
+	var finish := from.lerp(to, leave)
+	var delta := finish - start
+	var length_squared := delta.length_squared()
+	if is_zero_approx(length_squared):
+		return INF
+	var first := INF
+	for i in _barrage_perimeter.size():
+		var a := _barrage_perimeter[i]
+		var b := _barrage_perimeter[(i + 1) % _barrage_perimeter.size()]
+		var hit: Variant = Geometry2D.segment_intersects_segment(start, finish, a, b)
+		if hit != null:
+			var fraction := (Vector2(hit) - start).dot(delta) / length_squared
+			first = minf(first, lerpf(enter, leave, clampf(fraction, 0.0, 1.0)))
+	return first
 
 
 func _prepare_chase_fixtures() -> void:
@@ -593,8 +680,19 @@ func _place_barrage_health() -> void:
 	barrage_health_bar.global_position = (head + BARRAGE_HEALTH_OFFSET).round()
 
 
-func set_barrage_advancing(active: bool) -> void:
-	_barrage_barrier.set_deferred("disabled", active)
+func _seal_barrage_hull() -> void:
+	_barrage_barrier.set_deferred("disabled", false)
+	if not barrage_chase_enabled:
+		return
+	var foot := second.to_local(runner.feet.global_position)
+	var radius := barrage_foot_radius()
+	var depth := BARRAGE_HEAD_FRONT if foot.y - radius <= _barrage_head_band_end else BARRAGE_BODY_FRONT
+	if foot.x + radius <= barrage_position.position.x - depth:
+		return
+	# A player caught inside the mounting area starts on the playable side.
+	runner.global_position += $Second/BarrageRetry.global_position - runner.feet.global_position
+	runner.velocity = Vector2.ZERO
+	runner.reset_physics_interpolation()
 
 
 func _on_advance_contact(at: Vector2, _claw: int) -> void:
@@ -1296,7 +1394,7 @@ func _resolve_suction_after_move() -> void:
 	if sheltered:
 		stage = Stage.CLIMB
 		if uses_stationary_barrage():
-			_barrage_barrier.set_deferred("disabled", false)
+			_seal_barrage_hull()
 		stage_age = 0.0
 		entry_frame = ENTRY.SUCTION_END + 1
 		entry_time = (entry_frame - 1) / ENTRY.FPS
@@ -1361,6 +1459,7 @@ func _handoff(assembled := false) -> void:
 	handoff_frame = Engine.get_physics_frames()
 	boss._place_sections(false)
 	if uses_stationary_barrage():
+		_seal_barrage_hull()
 		boss.hide()
 		boss.set_physics_process(false)
 		var targets := PackedVector2Array()
