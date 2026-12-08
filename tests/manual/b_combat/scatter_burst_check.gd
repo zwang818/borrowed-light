@@ -20,6 +20,11 @@ func wait_ticks(count: int) -> void:
 		await physics_frame
 
 
+func wait_for_fragment_flight() -> void:
+	var travel_seconds := SHOT.FRAGMENT_RANGE / SHOT.FRAGMENT_SPEED
+	await wait_ticks(ceili(travel_seconds * Engine.physics_ticks_per_second) + 2)
+
+
 func key_input(receiver: Node, key: Key) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = key
@@ -94,7 +99,7 @@ func check_flight() -> void:
 	assert(shot.pellets.size() == 5)
 	for index in range(5):
 		assert(absf(rad_to_deg(axis.angle_to(shot.pellets[index].direction)) - SHOT.ANGLES[index]) < 0.01)
-	await wait_ticks(14)
+	await wait_for_fragment_flight()
 	var blasts := shot.get_children().filter(func(sprite: AnimatedSprite2D) -> bool:
 		return sprite.sprite_frames == SHOT.clips[SHOT.Clip.BLAST].frames
 	)
@@ -118,7 +123,7 @@ func check_first_enemy() -> void:
 	assert(shell_events.size() == 1 and shell_events[0].kind == &"enemy")
 	assert(muzzle.distance_to(shell_events[0].at) < SHOT.SPLIT_DISTANCE)
 	assert(cleaner.health == 3 and shot.pellets.size() == 5)
-	await wait_ticks(14)
+	await wait_for_fragment_flight()
 	assert(hits.size() == 5 and cleaner.health == 2)
 	var on_cleaner := hits.filter(func(hit: Dictionary) -> bool: return hit.actor == cleaner)
 	assert(on_cleaner.size() == 1 and on_cleaner[0].kind == &"enemy")
@@ -205,7 +210,7 @@ func check_reset_and_restrictions() -> void:
 	assert(get_nodes_in_group("b_scatter_flashes").is_empty())
 	var new_shot := await fire()
 	await wait_for_shell()
-	await wait_ticks(14)
+	await wait_for_fragment_flight()
 	assert(hits.size() == 5 and is_instance_valid(new_shot))
 	# The player clock is held for the assay. Advance its cooldown before switching.
 	player.scatter_remaining = 0.0

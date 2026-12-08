@@ -14,7 +14,7 @@ const CLIPS := [
 const HEAVY_SPEED := 520.0
 const SPLIT_DISTANCE := 130.0
 const FRAGMENT_SPEED := 650.0
-const FRAGMENT_RANGE := 128.0
+const FRAGMENT_RANGE := 152.0
 const ANGLES := [-28.0, -14.0, 0.0, 14.0, 28.0]
 # Pixels between the atlas pivot and the front edge of the flight silhouette.
 const FLIGHT_NOSE := [14.0, 0.0, 7.0, 0.0]
