@@ -18,6 +18,7 @@ var tail_seen_on_side := false
 func run() -> void:
 	create_timer(65.0, true, false, true).timeout.connect(func(): quit(1))
 	assert(await open_room())
+	room.preview_remnant_laser = true
 	gun = hero.pulse_gun
 	prior_interval = gun.minimum_shot_interval
 	assert(is_equal_approx(prior_interval, 0.40))
@@ -186,6 +187,7 @@ func _until_tail(stand: Vector2, hp: int, limit: int) -> bool:
 func _tail_review() -> bool:
 	hero.set_physics_process(true)
 	key(KEY_R)
+	assert(await settle_frontal_opening_fixture())
 	assert(await until(func(): return stride.state == stride.State.IDLE, 140))
 	var skills = room.skills
 	var earliest: float = skills.available_at
@@ -234,6 +236,7 @@ func _armor_ranges(retried: bool) -> bool:
 	if retried:
 		hero.set_physics_process(true)
 		key(KEY_R)
+		assert(await settle_frontal_opening_fixture())
 		assert(await until(func(): return stride.state == stride.State.IDLE, 140))
 	_place_live(SCREEN_ROOT, 0, SIDE_PLAYER)
 	stride.debug = false
@@ -297,6 +300,7 @@ func _copper_cases() -> bool:
 	room.camera.force_update_scroll()
 	hero.set_physics_process(true)
 	key(KEY_R)
+	assert(await settle_frontal_opening_fixture())
 	assert(await until(func(): return stride.state == stride.State.IDLE, 140))
 	_place_live(SCREEN_ROOT, 0, SIDE_PLAYER)
 	stride.debug = false
@@ -308,19 +312,19 @@ func _copper_cases() -> bool:
 	_clear_log()
 	display_stage = "铜芯验收开关 · 近距离点射"
 	print("PULSE_TAKE core ", Engine.get_process_frames())
-	assert(await _hit_core(0.0, 1))
+	assert(await _hit_core(0.0, 2))
 	for i in 20:
 		_advance_mouse(core.global_position)
 		await physics_frame
 	display_stage = "铜芯验收开关 · 近距离蓄力"
-	assert(await _hit_core(0.60, 2))
-	display_stage = "近距离露芯 · 扣 2 格"
+	assert(await _hit_core(0.60, 3))
+	display_stage = "近距离露芯 · 扣 3 格"
 	for i in 25:
 		_advance_mouse(core.global_position)
 		await physics_frame
 	print("PULSE_END core ", Engine.get_process_frames())
 	display_stage = "远距离露芯 · 满蓄"
-	assert(await _hit_core(0.80, 1, true))
+	assert(await _hit_core(0.80, 2, true))
 	room.preview_exposed_copper_core = false
 	await frames(20)
 	assert(not core.visible and core.collision_layer == 0)
@@ -400,6 +404,7 @@ func _first_pulse_target(probe: WAVE, space: PhysicsDirectSpaceState2D, reach: f
 func _eye_review() -> bool:
 	hero.set_physics_process(true)
 	key(KEY_R)
+	assert(await settle_frontal_opening_fixture())
 	assert(await until(func(): return stride.state == stride.State.IDLE, 140))
 	_place_live(DEMO_ROOT, 3, DEMO_HERO)
 	stride.debug = false

@@ -1,0 +1,258 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://addons/pixelfx_particles/core/pfx_effect.gd" id="1_effect"]
+[ext_resource type="Shader" path="res://addons/pixelfx_particles/fx/impacts/_rays.gdshader" id="2_rays"]
+[ext_resource type="Shader" path="res://addons/pixelfx_particles/shaders/dither.gdshader" id="3_dither"]
+[ext_resource type="Texture2D" path="res://addons/pixelfx_particles/textures/streak3.png" id="4_streak"]
+[ext_resource type="Texture2D" path="res://addons/pixelfx_particles/textures/dot3.png" id="5_chip"]
+[ext_resource type="Texture2D" path="res://addons/pixelfx_particles/textures/disc4.png" id="6_dust"]
+
+[sub_resource type="Animation" id="Animation_burst"]
+length = 0.31
+tracks/0/type = "value"
+tracks/0/path = NodePath("ContactFlash:material:shader_parameter/scale_len")
+tracks/0/interp = 1
+tracks/0/loop_wrap = false
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.029, 0.068),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [0.6, 1, 1.14]
+}
+tracks/1/type = "value"
+tracks/1/path = NodePath("ContactFlash:material:shader_parameter/scale_w")
+tracks/1/interp = 1
+tracks/1/loop_wrap = false
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.035, 0.069),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [1, 0.79, 0.29]
+}
+tracks/2/type = "value"
+tracks/2/path = NodePath("ContactFlash:modulate:a")
+tracks/2/interp = 1
+tracks/2/loop_wrap = false
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 0.028, 0.072),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [1, 1, 0]
+}
+tracks/3/type = "value"
+tracks/3/path = NodePath("ContactFlash:visible")
+tracks/3/interp = 0
+tracks/3/loop_wrap = false
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 0.072),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
+tracks/4/type = "value"
+tracks/4/path = NodePath("RustRubbleDust:emitting")
+tracks/4/interp = 0
+tracks/4/loop_wrap = false
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 0.025),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [false, true]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_burst"]
+_data = {
+&"fx": SubResource("Animation_burst")
+}
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_contact"]
+resource_local_to_scene = true
+shader = ExtResource("2_rays")
+shader_parameter/size = Vector2(30, 26)
+shader_parameter/rays = PackedVector4Array(-0.21, 11.2, 1.65, 0, -1.18, 8.5, 1.3, 0, 1.21, 7.2, 0.95, 0, 2.78, 3.1, 0.8, 0, 0.56, 6.3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/count = 5.0
+shader_parameter/scale_len = 0.6
+shader_parameter/scale_w = 1.0
+shader_parameter/c_white = Color(1, 0.93, 0.72, 1)
+shader_parameter/c_hi = Color(1, 0.73, 0.37, 1)
+shader_parameter/c_mid = Color(0.89, 0.45, 0.2, 1)
+shader_parameter/c_lo = Color(0.63, 0.29, 0.18, 1)
+shader_parameter/side_hi = Color(0.89, 0.45, 0.2, 1)
+shader_parameter/side_lo = Color(0.63, 0.29, 0.18, 1)
+shader_parameter/diamond = 1.3
+shader_parameter/rim = Color(1, 0.73, 0.37, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dither"]
+shader = ExtResource("3_dither")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_soft"]
+shader = ExtResource("3_dither")
+shader_parameter/translucent = true
+
+[sub_resource type="Gradient" id="Gradient_spark"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.25, 0.49, 0.72)
+colors = PackedColorArray(1, 0.93, 0.72, 1, 1, 0.73, 0.37, 1, 0.89, 0.45, 0.2, 1, 0.63, 0.29, 0.18, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_spark"]
+gradient = SubResource("Gradient_spark")
+
+[sub_resource type="Curve" id="Curve_spark_alpha"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(0.6, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_spark_alpha"]
+curve = SubResource("Curve_spark_alpha")
+
+[sub_resource type="Gradient" id="Gradient_powder"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.27, 0.6)
+colors = PackedColorArray(0.57, 0.39, 0.29, 1, 0.43, 0.32, 0.28, 1, 0.31, 0.24, 0.22, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_powder"]
+gradient = SubResource("Gradient_powder")
+
+[sub_resource type="Curve" id="Curve_powder_alpha"]
+_data = [Vector2(0, 0.45), 0.0, 0.0, 0, 0, Vector2(0.18, 0.69), 0.0, 0.0, 0, 0, Vector2(0.51, 0.4), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[sub_resource type="CurveTexture" id="CurveTexture_powder_alpha"]
+curve = SubResource("Curve_powder_alpha")
+
+[sub_resource type="Curve" id="Curve_powder_scale"]
+_data = [Vector2(0, 0.45), 0.0, 0.0, 0, 0, Vector2(0.28, 0.68), 0.0, 0.0, 0, 0, Vector2(1, 0.98), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_powder_scale"]
+curve = SubResource("Curve_powder_scale")
+
+[sub_resource type="Gradient" id="Gradient_chip"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.32, 0.59)
+colors = PackedColorArray(0.89, 0.45, 0.2, 1, 0.57, 0.39, 0.29, 1, 0.43, 0.35, 0.33, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_chip"]
+gradient = SubResource("Gradient_chip")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_ricochet"]
+lifetime_randomness = 0.26
+particle_flag_align_y = true
+particle_flag_disable_z = true
+direction = Vector3(1, -0.1, 0)
+spread = 72.0
+initial_velocity_min = 58.0
+initial_velocity_max = 109.0
+gravity = Vector3(0, 101, 0)
+damping_min = 34.0
+damping_max = 68.0
+scale_min = 0.72
+scale_max = 1.0
+color_ramp = SubResource("GradientTexture1D_spark")
+alpha_curve = SubResource("CurveTexture_spark_alpha")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_chips"]
+lifetime_randomness = 0.25
+particle_flag_disable_z = true
+direction = Vector3(1, 0, 0)
+spread = 67.0
+initial_velocity_min = 26.0
+initial_velocity_max = 53.0
+angular_velocity_min = -225.0
+angular_velocity_max = 240.0
+gravity = Vector3(0, 100, 0)
+damping_min = 25.0
+damping_max = 45.0
+scale_min = 0.61
+scale_max = 0.97
+color_ramp = SubResource("GradientTexture1D_chip")
+alpha_curve = SubResource("CurveTexture_spark_alpha")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_dust"]
+lifetime_randomness = 0.24
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(1, 2, 0)
+direction = Vector3(0.98, -0.17, 0)
+spread = 42.0
+initial_velocity_min = 20.0
+initial_velocity_max = 36.0
+gravity = Vector3(0, -14, 0)
+damping_min = 30.0
+damping_max = 54.0
+scale_min = 0.83
+scale_max = 1.37
+scale_curve = SubResource("CurveTexture_powder_scale")
+color_ramp = SubResource("GradientTexture1D_powder")
+alpha_curve = SubResource("CurveTexture_powder_alpha")
+
+[node name="SweepImpact" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_effect")
+effect_id = "hauler/sweep_impact"
+source = "src/fx/impacts/hit-spark.js@970f6a183cf1f0c4c46415b634f283ffe71469db"
+duration = 0.31
+fps = 60
+canvas_size = Vector2i(62, 54)
+origin = Vector2i(31, 27)
+bg = "ground"
+palette_extra = PackedColorArray(1, 0.93, 0.72, 1, 1, 0.73, 0.37, 1, 0.89, 0.45, 0.2, 1, 0.63, 0.29, 0.18, 1, 0.57, 0.39, 0.29, 1, 0.43, 0.32, 0.28, 1, 0.31, 0.24, 0.22, 1, 0.43, 0.35, 0.33, 1)
+show_actor = false
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("AnimationLibrary_burst")
+
+[node name="ContactFlash" type="ColorRect" parent="."]
+z_index = 2
+material = SubResource("ShaderMaterial_contact")
+offset_left = -15
+offset_top = -13
+offset_right = 15
+offset_bottom = 13
+mouse_filter = 2
+
+[node name="RicochetSparks" type="GPUParticles2D" parent="."]
+z_index = 2
+material = SubResource("ShaderMaterial_dither")
+position = Vector2(1, 0)
+amount = 6
+texture = ExtResource("4_streak")
+lifetime = 0.18
+explosiveness = 1.0
+seed = 612783
+local_coords = true
+process_material = SubResource("ParticleProcessMaterial_ricochet")
+one_shot = true
+use_fixed_seed = true
+fixed_fps = 60
+visibility_rect = Rect2(-42, -36, 84, 72)
+
+[node name="WallChips" type="GPUParticles2D" parent="."]
+z_index = 2
+material = SubResource("ShaderMaterial_dither")
+position = Vector2(1, 0)
+amount = 3
+texture = ExtResource("5_chip")
+lifetime = 0.23
+explosiveness = 1.0
+seed = 612784
+process_material = SubResource("ParticleProcessMaterial_chips")
+one_shot = true
+use_fixed_seed = true
+fixed_fps = 60
+visibility_rect = Rect2(-42, -36, 84, 72)
+
+[node name="RustRubbleDust" type="GPUParticles2D" parent="."]
+z_index = 1
+material = SubResource("ShaderMaterial_soft")
+position = Vector2(2, 0)
+emitting = false
+amount = 3
+texture = ExtResource("6_dust")
+lifetime = 0.22
+explosiveness = 0.9
+seed = 612785
+process_material = SubResource("ParticleProcessMaterial_dust")
+one_shot = true
+use_fixed_seed = true
+fixed_fps = 60
+visibility_rect = Rect2(-42, -36, 84, 72)

@@ -1152,6 +1152,7 @@ func _present_terminal_input(token: int) -> void:
 	interaction_sheet.present(token, {
 		"title": "EXIT MAINTENANCE", "category": "BL / SERVICE CONSOLE",
 		"summary": "POWER: ONLINE\nEXIT LOCK: ENGAGED\nAUTH: ENTER 4-DIGIT ACCESS CODE",
+		"code_hint": "口令前段在图纸台，后段在小制造室的操作台。\n按 Esc 退出终端，可回去查看记录。",
 		"confirm": "Enter", "input_mode": "terminal_code", "center_card": true})
 
 func _submit_terminal_code(token: int, code: String) -> void:

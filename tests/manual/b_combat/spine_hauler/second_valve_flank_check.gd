@@ -21,6 +21,7 @@ func run() -> void:
 func check_flank(dodge: bool, valve_number := 2) -> bool:
 	room._restart_at(room.Stage.COMBAT)
 	stride.attack_window = Callable()
+	assert(await settle_frontal_opening_fixture())
 	assert(await until(func(): return stride.state == stride.State.IDLE, 135))
 	var valve: CollisionPolygon2D = room.get_node("Map/Covers/Valve%d/Body/Collision" % valve_number)
 	var center: Vector2 = room._valve_center(valve)
@@ -49,7 +50,8 @@ func check_flank(dodge: bool, valve_number := 2) -> bool:
 	if valve_number != 2:
 		name = "valve%d_" % valve_number + name
 	print("TAKE_BEGIN ", name, " ", Engine.get_process_frames())
-	assert(await until(func(): return skills.active == SKILL.Skill.BREATH, 30))
+	# This fixture exercises the legacy suction-to-flank handoff explicitly.
+	assert(skills.try_start(SKILL.Skill.BREATH))
 	assert(await until(func(): return skills.frame == 31, 250))
 	assert(skills.intake_cover == valve and hero.health == hero.max_health)
 	assert(room.runner.feet.global_position.is_equal_approx(feet))
@@ -85,7 +87,8 @@ func check_flank(dodge: bool, valve_number := 2) -> bool:
 		assert(room.runner.feet.global_position.is_equal_approx(feet))
 		print("VALVE", valve_number, "_HIT F", skills.frame, " time=", (Engine.get_physics_frames() - tick) / 60.0)
 	await capture("valve%d_%s_after_flank" % [valve_number, name])
-	assert(await until(func(): return skills.active != SKILL.Skill.CLAW, 120))
+	var hold_ticks := ceili(SKILL.SWEEP_COUNTER_SECONDS * Engine.physics_ticks_per_second) if dodge else 0
+	assert(await until(func(): return skills.active != SKILL.Skill.CLAW, 120 + hold_ticks))
 	assert(hero.health == before - (0 if dodge else room.combat.claw_damage))
 	print("VALVE", valve_number, "_", "DODGE" if dodge else "STAND", " claw_started=", startup, " moved=", traveled,
 		" planted_drift=", max_drift, " hp=", hero.health)

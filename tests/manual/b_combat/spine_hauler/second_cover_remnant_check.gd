@@ -11,6 +11,7 @@ var observed_skill := 0
 func run() -> void:
 	create_timer(85.0, true, false, true).timeout.connect(func(): quit(1))
 	assert(await open_room())
+	room.preview_remnant_laser = true
 	stride = room.stride
 	mechanism = stride.cover_pivot
 	turret = room.skills.remnant

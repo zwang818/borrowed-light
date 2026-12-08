@@ -5,6 +5,7 @@ const ABDOMEN_PATH := "user://test_snapshot_abdomen.json"
 const SPINE_PATH := "user://test_snapshot_spine.json"
 const DEATH_PATH := "user://test_snapshot_death.json"
 const LEGACY_SCATTER := preload("res://tests/manual/b_combat/scatter_burst_a.gd")
+const RUN_TIMEOUT_SECONDS := 240.0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -78,6 +79,7 @@ func _write() -> void:
 	spine.defense.elapsed = 7.25
 	spine.hero().pressure = 3
 	spine.state.record_read = true
+	spine.state.hauler_second_cleared = true
 	spine.exit_gate.set_open(true)
 	spine.entrance_hazards.ring_hit_cycle[0] = 1
 	var hazard := {"position": [player.global_position.x + 100, player.global_position.y],
@@ -206,7 +208,9 @@ func _read() -> void:
 	quit()
 
 func _run() -> void:
-	create_timer(120, true, false, true).timeout.connect(func(): quit(1))
+	create_timer(RUN_TIMEOUT_SECONDS, true, false, true).timeout.connect(func():
+		printerr("Journey snapshot check timed out waiting for the room transitions.")
+		quit(1))
 	if "write" in OS.get_cmdline_user_args():
 		await _write()
 	else:

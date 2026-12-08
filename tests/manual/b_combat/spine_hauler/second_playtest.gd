@@ -1,6 +1,7 @@
 extends "playtest.gd"
-## Upper-deck review checkpoint. One articulated body is driven by the pipe path
-## until it can be handed to the same shell, damage and attack controllers.
+## Upper-deck encounter with the authored climb and fixed gun-bank fight.
+
+signal story_defeated(broken_valves: int)
 
 const SENTRY := preload("res://scenes/enemies/sentry/sentry.tscn")
 const FLOATING := preload("res://tests/manual/b_combat/floating_sentry.gd")
@@ -10,10 +11,27 @@ const SENTRY_HEADS := preload("res://tests/manual/b_combat/art/sentry/head_16dir
 const IMPACT := preload("res://tests/manual/b_combat/audio/enemy_hit.wav")
 const SUCTION := preload("art/second_encounter/suction/intake_wind.wav")
 const INTAKE_CAPTURE := preload("suction_capture.gd")
+const SENTRY_WRECK_INTAKE := preload("sentry_wreck_intake.gd")
+const SENTRY_INTAKE_VFX := preload("sentry_intake_vfx.gd")
+const SENTRY_INTAKE_CLANG := preload("res://assets/audio/mechanicals/02_shell_hit.wav")
+const SENTRY_INTAKE_VENT := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
+const SENTRY_INTAKE_TAIL := 0.40
 const MENUS := preload("res://scenes/gameplay/game_menus.gd")
 const CLAW_STRIDE := preload("claw_stride.gd")
+const PHASE_ONE_PALETTE := preload("phase_one_palette.tres")
+const SCATTER_STATION := preload("second_scatter_station.gd")
+const BARRAGE := preload("second_barrage.gd")
+const BARRAGE_ART := preload("second_barrage_art.gd")
+const BARRAGE_SALVAGE := preload("second_barrage_salvage.gd")
+const BOSS_HEALTH_BAR := preload("res://scenes/enemies/boss_health_bar.gd")
+const BARRAGE_RETRY_KEY := KEY_P
+const DEPLOY_SERVO := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
+const DEPLOY_LATCH := preload("res://assets/audio/mechanicals/01_connector_seat.wav")
+const CRAWL_GRIP := preload("res://assets/audio/mechanicals/02_gripper_extend.wav")
+const SIEGE_SERVO := preload("res://assets/audio/mechanicals/04_compressor_spinup.wav")
 const SPLIT_LAYERS := preload("art/second_encounter/split/hauler_split_layers.gd")
 const VALVE2_WRECK := preload("second_valve2_wreck.gd")
+const CHASE_VALVE_ART := preload("second_barrage_valve_art.gd")
 const SENTRY_MARKERS := [&"ExitSentry", &"Sentry03", &"Sentry04", &"Sentry05", &"Sentry06"]
 const ENTRY := preload("heavy_entry_art.gd")
 const INTAKE_ON_REFERENCE := Vector2(756, 646)
@@ -26,27 +44,59 @@ const TURN_CLEARANCE := 64.0
 const TURN_END := 1136.0
 const CLAW_HITSTOP_SCALE := 0.05
 const CLAW_HITSTOP_SECONDS := 0.07
+const SCATTER_REFILL_SECONDS := 1.6
+const CHASE_SCATTER_STATION_GAP := 76.0
+const BARRAGE_BANK_ROWS := [-108.0, -36.0, 36.0, 108.0]
+const BARRAGE_DECK_MIN_Y := -207.0
+const BARRAGE_DECK_MAX_Y := 197.0
+const BARRAGE_HEALTH_PHASES: Array[int] = [BARRAGE.OVERLOAD_HEALTH, BARRAGE.BREACH_HEALTH]
+const CHASE_HEALTH_PHASES: Array[int] = [BARRAGE.CHASE_OVERLOAD_FLOOR, BARRAGE.CHASE_BREACH_FLOOR]
+# Center above the opaque bounds of the last docking frame.
+const BARRAGE_HEALTH_OFFSET := Vector2(-19, -105)
+const BARRAGE_HEALTH_SCALE := 1.5
+# Leave clearance for the raised forearm silhouette through the rear turn and docking.
+const BARRAGE_GATE_OFFSET := 224.0
 
 enum Stage { SENTRIES, SUCTION, CLIMB, COMBAT, COMPLETE, INTAKE_CAPTURE }
 
 @export var maximum_pull := 136.0
 @export_range(0.5, 1.0, 0.01) var boss_size_ratio := 0.91
 @export var preview_legacy_combat := false
+@export var phase_one_pixel_palette := false
+@export var stationary_barrage := false
+@export var barrage_chase_enabled := false
 @export var preview_exposed_copper_core := false
+@export var preview_remnant_laser := false
+@export var preview_hide_boss_health := false
 @export_range(1.5, 6.0, 0.1) var battle_suction_seconds := 3.0
 @export_range(70.0, 250.0, 1.0) var crawl_stop_distance := 158.0
 @export_range(95.0, 320.0, 1.0) var crawl_start_distance := 202.0
 
 @onready var second: Node2D = $Second
-@onready var runner: PULL_PLAYER = $Actors/Player
 @onready var combat: COMBAT = $Second/Combat
 @onready var lip: Marker2D = $Second/SteelLip
 @onready var entry: ENTRY = $EntryArt
 @onready var world_actors: Node2D = $WorldActors
 @onready var body_layers := SPLIT_LAYERS.new()
+@onready var barrage_position: Marker2D = $Second/BarragePosition
+@onready var scatter_stations: Array[SCATTER_STATION] = [
+	$Second/Valve3ScatterStation, $Second/Valve4ScatterStation,
+]
 
+var runner: PULL_PLAYER
+var story_active := false
+var _story_bound := false
+var _story_sentries: Array[Node2D] = []
+var _story_player_callback: Callable
+var _story_player_mask: int
+var _story_camera_smoothing := false
+var _story_camera_speed := 0.0
 var stage := Stage.SENTRIES
 var stage_age := 0.0
+var _trial_logging := false
+var _trial_state := ""
+var _refilling_station: SCATTER_STATION
+var _refill_elapsed := 0.0
 var entry_time := 0.0
 var entry_frame := 0
 var sheltered := false
@@ -58,14 +108,33 @@ var scrap_layer := Node2D.new()
 var sound := AudioStreamPlayer2D.new()
 var suction_sound := AudioStreamPlayer2D.new()
 var capture_art := INTAKE_CAPTURE.new()
-var death_menu := MENUS.new()
+var sentry_wreck_intake: SENTRY_WRECK_INTAKE
+var sentry_intake_vfx: SENTRY_INTAKE_VFX
+var _sentry_intake_hits: AudioStreamPlayer2D
+var death_menu: MENUS
 var stride := CLAW_STRIDE.new()
 var skills := preload("second_skills.gd").new()
+var barrage: BARRAGE
+var barrage_art: BARRAGE_ART
+var barrage_salvage: BARRAGE_SALVAGE
+var barrage_health_bar: Node2D
+var _barrage_health_flash := 0.0
+var _barrage_barrier: CollisionShape2D
+var _barrage_hint := ""
+var _barrage_shutdown: Tween
 var preview_movement_only := false
 var preview_low_sweep_valve := false
 var live_ids: Dictionary = {}
 var wrecks: Array[Dictionary] = []
 var covers: Array[CollisionPolygon2D] = []
+signal chase_valve_broken(index: int, at: Vector2)
+signal chase_valve_hit(index: int, remaining: int, at: Vector2)
+const CHASE_VALVE_MAX_HEALTH := 3
+const CHASE_VALVE_NAMES := ["Valve3", "Valve4", "Valve2", "Valve1"]
+var chase_valves: Array[CollisionPolygon2D] = []
+var barrage_stops := PackedVector2Array()
+var _chase_fixtures: Array[Dictionary] = []
+var _barrage_origin := Vector2.ZERO
 var valve2_broken := false
 var valve2_impact := Vector2.INF
 var _valve2: CollisionPolygon2D
@@ -92,33 +161,62 @@ var _melee_death_callback := Callable()
 var _melee_saved_scale := 1.0
 var _melee_hitstop_due_us := 0
 var _melee_death_due_us := 0
+var _core_shake_axis := Vector2.ZERO
+var _core_shake_left := 0.0
 
 
 func _enter_tree() -> void:
+	if _story_bound:
+		return
 	super._enter_tree()
 	if preview_legacy_combat:
 		return
+	_configure_deck($Map, true)
+
+
+func prepare_story_map(story_map: Node2D) -> void:
+	_configure_deck(story_map, false)
+
+
+func bind_story(story_map: Node2D, player: PULL_PLAYER, story_camera: Camera2D,
+		story_exit: Node2D, story_menus: MENUS, scatter_capacity: int) -> void:
+	_story_bound = true
+	map = story_map
+	hero = player
+	camera = story_camera
+	exit_door = story_exit
+	death_menu = story_menus
+	starting_pressure = scatter_capacity
+
+
+func _configure_deck(deck_map: Node2D, move_exit: bool) -> void:
 	$Second/Combat/FarLine.position.x = TURN_END
-	var deck_to_map: Transform2D = $Map.transform.affine_inverse() * $Second.transform
+	var deck_to_map: Transform2D = deck_map.transform.affine_inverse() * $Second.transform
 	if preview_low_sweep_valve:
 		_add_low_valve(deck_to_map * Vector2(680.0, -16.0))
-	var door := $Map/Markers/Door as Node2D
-	var door_at: Vector2 = deck_to_map.affine_inverse() * door.position
-	door_at.x = TURN_END + 24.0
-	door.position = deck_to_map * door_at
+	var door := deck_map.get_node("Markers/Door") as Node2D
+	if move_exit:
+		var door_at: Vector2 = deck_to_map.affine_inverse() * door.position
+		door_at.x = $Second/BarragePosition.position.x + BARRAGE_GATE_OFFSET if uses_stationary_barrage() else TURN_END + 24.0
+		door.position = deck_to_map * door_at
+	if uses_stationary_barrage():
+		door.footprint.y = 472.0
+		var valve3_offset := Vector2(426.0, 0.0)
+		deck_map.get_node("Covers/Valve3").position += deck_to_map.basis_xform(valve3_offset)
+		$Second/Valve3ScatterStation.position += valve3_offset
 	for name: String in ["SpineSegment05", "SpineSegment06"]:
-		var deck := get_node("Map/Floors/" + name)
+		var deck := deck_map.get_node("Floors/" + name)
 		var top := deck.get_node("Top") as Polygon2D
 		var underside := deck.get_node("Volume/Underside") as Polygon2D
 		top.polygon = _wider_deck(top.polygon, deck_to_map)
 		underside.polygon = _wider_deck(underside.polygon, deck_to_map, 20.0)
 		for line: Line2D in [top.get_node("Rim")] + top.get_node("Ribs").get_children():
 			line.points = _wider_deck(line.points, deck_to_map)
-	var boundary := get_node("Map/Boundaries/Perimeter00/Collision") as CollisionPolygon2D
+	var boundary := deck_map.get_node("Boundaries/Perimeter00/Collision") as CollisionPolygon2D
 	boundary.polygon = _wider_deck(boundary.polygon, deck_to_map)
 	var outline := boundary.polygon.duplicate()
 	outline.append(outline[0])
-	$Map/BoundaryDebug/Perimeter00.points = outline
+	deck_map.get_node("BoundaryDebug/Perimeter00").points = outline
 
 
 func _add_low_valve(at: Vector2) -> void:
@@ -153,23 +251,30 @@ func _wider_deck(points: PackedVector2Array, deck_to_map: Transform2D, depth := 
 
 
 func _ready() -> void:
+	if not _story_bound:
+		_bind_preview_nodes()
+	runner = hero as PULL_PLAYER
 	# Scale the entry about the steel lip so both grips stay on its line.
 	var grip_center: Vector2 = GRIP_FEEDBACK[0].lerp(GRIP_FEEDBACK[1], 0.5)
 	var deck_anchor := _reference_to_world(grip_center)
 	entry.scale *= boss_size_ratio
 	entry.global_position += deck_anchor - _reference_to_world(grip_center)
 	process_physics_priority = -10
-	camera.position_smoothing_enabled = true
-	camera.position_smoothing_speed = 7.0
 	for container in [sentries, enemy_shots, scrap_layer, sound, suction_sound, capture_art, stride, skills]:
 		add_child(container)
-	death_menu.name = "DeathMenu"
-	$HUD.add_child(death_menu)
-	runner.protocol_after_move = _resolve_suction_after_move
+	if not _story_bound:
+		camera.position_smoothing_enabled = true
+		camera.position_smoothing_speed = 7.0
+		death_menu = MENUS.new()
+		death_menu.name = "DeathMenu"
+		if uses_stationary_barrage():
+			_set_death_retry_shortcut()
+		$HUD.add_child(death_menu)
+		runner.protocol_after_move = _after_runner_move
+		death_menu.retry_requested.connect(_retry_checkpoint)
+		death_menu.title_requested.connect(_return_home)
 	stride.opening_finished.connect(_refresh_hud)
 	hero.died.connect(_on_hero_died)
-	death_menu.retry_requested.connect(_retry_checkpoint)
-	death_menu.title_requested.connect(_return_home)
 	scrap_layer.z_index = 4
 	scrap_layer.draw.connect(_draw_scrap_and_dust)
 	scrap_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -185,14 +290,488 @@ func _ready() -> void:
 	if preview_low_sweep_valve and not preview_legacy_combat:
 		covers.insert(3, map.get_node("Covers/LowSweepValve/Body/Collision"))
 	if not preview_legacy_combat:
+		if phase_one_pixel_palette:
+			entry.material = PHASE_ONE_PALETTE
+			stride.art.use_phase_one_palette = true
+			skills.art.use_phase_one_palette = true
 		_prepare_sorted_actors()
 		_prepare_breakable_valve2()
+		if uses_stationary_barrage():
+			_prepare_barrage()
+		if not chase_valves.is_empty():
+			_prepare_sentry_intake()
+	if _story_bound:
+		boss.hide()
+		boss.set_physics_process(false)
+		_build_hud()
+		combat_text.hide()
+		controls_text.hide()
+		shortcuts_text.hide()
+		panel.hide()
+		barrage_position.hide()
+		for station in scatter_stations:
+			station.hide()
+		return
 	await super._ready()
 
 
+func _set_death_retry_shortcut() -> void:
+	var retry_event := InputEventKey.new()
+	retry_event.physical_keycode = BARRAGE_RETRY_KEY
+	death_menu.death_retry_shortcut = Shortcut.new()
+	death_menu.death_retry_shortcut.events = [retry_event]
+
+
+func story_trigger_reached(world_position: Vector2) -> bool:
+	return second.to_local(world_position).x >= $Second/Spawn.position.x
+
+
+func story_checkpoint_spawn() -> Vector2:
+	return second.to_global(second.to_local(chase_valve_center(0)) + Vector2(-82.0, 0.0))
+
+
+func owns_story_checkpoint() -> bool:
+	return story_active and stage == Stage.COMBAT
+
+
+func begin_story(roster: Array[Node2D], resume_checkpoint := false) -> void:
+	if not _story_bound or story_active or stage == Stage.COMPLETE:
+		return
+	_story_sentries = roster.duplicate()
+	_story_player_callback = runner.protocol_after_move
+	_story_player_mask = runner.collision_mask
+	_story_camera_smoothing = camera.position_smoothing_enabled
+	_story_camera_speed = camera.position_smoothing_speed
+	story_active = true
+	ready_for_input = true
+	runner.protocol_after_move = _after_runner_move
+	runner.collision_mask |= 32
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 7.0
+	panel.show()
+	barrage_position.show()
+	for station in scatter_stations:
+		station.show()
+	if resume_checkpoint:
+		_restart_at(Stage.COMBAT, true)
+	else:
+		_restart_at(Stage.SENTRIES, false, true)
+
+
+func retry_story() -> void:
+	if story_active:
+		_retry_checkpoint()
+
+
+func show_story_victory(broken_valves: int) -> void:
+	stage = Stage.COMPLETE
+	exit_door.set_open(true)
+	for index in mini(broken_valves, _chase_fixtures.size()):
+		var fixture := _chase_fixtures[index]
+		fixture.health = 0
+		fixture.visual.hide()
+		fixture.occluder.hide()
+		fixture.art.hide()
+		_sync_chase_valve.call_deferred(index)
+
+
+func _release_story_control() -> void:
+	story_active = false
+	ready_for_input = false
+	panel.hide()
+	barrage_position.hide()
+	for station in scatter_stations:
+		station.hide()
+	runner.protocol_after_move = _story_player_callback
+	runner.collision_mask = _story_player_mask
+	camera.position_smoothing_enabled = _story_camera_smoothing
+	camera.position_smoothing_speed = _story_camera_speed
+
+
+func uses_stationary_barrage() -> bool:
+	return stationary_barrage and not preview_legacy_combat and not preview_movement_only
+
+
+func _prepare_sentry_intake() -> void:
+	sentry_wreck_intake = SENTRY_WRECK_INTAKE.new()
+	sentry_wreck_intake.name = &"SentryWreckIntake"
+	sentry_wreck_intake.z_index = 6
+	add_child(sentry_wreck_intake)
+	sentry_wreck_intake.piece_entered.connect(_on_sentry_piece_entered)
+	sentry_intake_vfx = SENTRY_INTAKE_VFX.new()
+	sentry_intake_vfx.name = &"SentryIntakeEffects"
+	sentry_intake_vfx.z_index = 7
+	sentry_intake_vfx.hide()
+	add_child(sentry_intake_vfx)
+	sentry_intake_vfx.pressure_released.connect(_on_sentry_intake_release)
+	_sentry_intake_hits = AudioStreamPlayer2D.new()
+	_sentry_intake_hits.stream = SENTRY_INTAKE_CLANG
+	_sentry_intake_hits.max_polyphony = 4
+	_sentry_intake_hits.max_distance = 1300
+	add_child(_sentry_intake_hits)
+
+
+func _prepare_barrage() -> void:
+	_barrage_origin = barrage_position.position
+	if barrage_chase_enabled:
+		_prepare_chase_fixtures()
+		_prepare_chase_scatter_stations()
+	barrage = BARRAGE.new()
+	barrage.name = "Barrage"
+	barrage.z_index = 5
+	add_child(barrage)
+	barrage_art = BARRAGE_ART.new()
+	barrage_art.name = "BarrageArt"
+	barrage_art.z_index = 9
+	second.add_child(barrage_art)
+	var banks := PackedVector2Array()
+	for row: float in BARRAGE_BANK_ROWS:
+		banks.append(barrage_position.position + Vector2(0.0, row))
+	barrage_art.configure(banks, BARRAGE_DECK_MIN_Y, BARRAGE_DECK_MAX_Y)
+	barrage_art.hide()
+	if barrage_chase_enabled:
+		barrage_salvage = BARRAGE_SALVAGE.new()
+		barrage_salvage.name = &"BarrageSalvage"
+		add_child(barrage_salvage)
+		barrage_salvage.configure(second, barrage_art)
+		barrage_salvage.intake_started.connect(_on_salvage_intake_started)
+		barrage_salvage.intake_completed.connect(barrage.complete_salvage_intake)
+		barrage.salvage_charge_changed.connect(_refresh_salvage_lamps)
+	barrage_health_bar = Node2D.new()
+	barrage_health_bar.name = &"BarrageHealth"
+	barrage_health_bar.top_level = true
+	barrage_health_bar.z_as_relative = false
+	barrage_health_bar.z_index = 21
+	barrage_health_bar.hide()
+	barrage_health_bar.draw.connect(_draw_barrage_health)
+	add_child(barrage_health_bar)
+	barrage_position.draw.connect(_draw_barrage_rails)
+	barrage_position.queue_redraw()
+	barrage_art.claw_planted.connect(func(at: Vector2):
+		_play_at(CRAWL_GRIP, second.to_global(at), -13.0, 0.84))
+	barrage.bank_changed.connect(barrage_art.set_bank_state)
+	barrage.chase_core_changed.connect(barrage_art.set_chase_core_health)
+	barrage.phase_changed.connect(_on_barrage_phase_changed)
+	barrage.deployment_advanced.connect(_present_barrage_deployment)
+	barrage.durability_changed.connect(_on_barrage_durability_changed)
+	barrage.defeated.connect(_on_barrage_defeated)
+	barrage_art.advance_contact.connect(_on_advance_contact)
+
+	# Reserve the boss footprint during the climb, without blocking entry probes or shots.
+	var wall := StaticBody2D.new()
+	wall.name = "BarrageHull"
+	wall.collision_layer = 32
+	wall.collision_mask = 0
+	wall.position = barrage_position.position
+	second.add_child(wall)
+	_barrage_barrier = CollisionShape2D.new()
+	_barrage_barrier.disabled = true
+	_barrage_barrier.position.y = (BARRAGE_DECK_MIN_Y + BARRAGE_DECK_MAX_Y) * 0.5
+	var shape := RectangleShape2D.new()
+	shape.size = Vector2(64.0, BARRAGE_DECK_MAX_Y - BARRAGE_DECK_MIN_Y + 52.0)
+	_barrage_barrier.shape = shape
+	wall.add_child(_barrage_barrier)
+
+
+func _prepare_chase_fixtures() -> void:
+	for name: String in CHASE_VALVE_NAMES:
+		var fixture := map.get_node("Covers/" + name)
+		var body := fixture.get_node("Body") as StaticBody2D
+		var cover := body.get_node("Collision") as CollisionPolygon2D
+		chase_valves.append(cover)
+		var visual := valve_art(name)
+		var occluder := fixture.get_node("Occluder") as LightOccluder2D
+		var art := CHASE_VALVE_ART.new()
+		art.name = &"DamageAtlas"
+		visual.get_parent().add_child(art)
+		art.global_transform = Transform2D(0.0, visual.global_position)
+		art.break_impact.connect(_on_chase_valve_break_impact)
+		_chase_fixtures.append({"body": body, "layer": body.collision_layer, "mask": body.collision_mask,
+			"disabled": cover.disabled, "visual": visual, "occluder": occluder, "shadow": occluder.visible,
+			"art": art, "health": CHASE_VALVE_MAX_HEALTH, "projectiles": {}})
+
+	# Measure from the row once so its front keeps the same gap at each stop.
+	var row_offset := _barrage_origin.x - second.to_local(chase_valve_center(0)).x
+	barrage_stops.append(_barrage_origin)
+	for index in range(1, chase_valves.size()):
+		var reference_x := second.to_local(chase_valve_center(index)).x
+		barrage_stops.append(Vector2(reference_x + row_offset, _barrage_origin.y))
+	var final_reference := second.to_local($Second/BarrageChase/FinalArena.global_position)
+	barrage_stops.append(Vector2(final_reference.x + row_offset, _barrage_origin.y))
+
+
+func _prepare_chase_scatter_stations() -> void:
+	for index in chase_valves.size():
+		var station_name := "%sScatterStation" % CHASE_VALVE_NAMES[index]
+		var station := second.get_node_or_null(station_name) as SCATTER_STATION
+		if station == null:
+			station = SCATTER_STATION.new()
+			station.name = station_name
+			station.z_index = scatter_stations[0].z_index
+			second.add_child(station)
+			scatter_stations.append(station)
+		var valve_at := second.to_local(chase_valve_center(index))
+		station.position = valve_at + Vector2.LEFT * CHASE_SCATTER_STATION_GAP
+
+
+func chase_valve_center(index: int) -> Vector2:
+	return _valve_center(chase_valves[index])
+
+
+func chase_valve_health(index: int) -> int:
+	return int(_chase_fixtures[index].health) if index >= 0 and index < _chase_fixtures.size() else 0
+
+
+func chase_valve_clip(index: int) -> StringName:
+	return _chase_fixtures[index].art.clip if index >= 0 and index < _chase_fixtures.size() else &""
+
+
+func damage_chase_valve(index: int, wall: Dictionary, at: Vector2, projectile_id: int = 0) -> bool:
+	if stage != Stage.COMBAT or barrage == null or index != barrage.chase_segment or chase_valve_health(index) == 0:
+		return false
+	var fixture := _chase_fixtures[index]
+	var body: StaticBody2D = fixture.body
+	if wall.get("collider") != body and wall.get("rid", RID()) != body.get_rid():
+		return false
+	var impact_id := projectile_id if projectile_id != 0 else int(wall.get("projectile_id", 0))
+	if impact_id != 0:
+		if fixture.projectiles.has(impact_id):
+			return false
+		fixture.projectiles[impact_id] = true
+	var remaining := chase_valve_health(index) - 1
+	fixture.health = remaining
+	fixture.visual.hide()
+	fixture.art.take_hit(remaining, at)
+	if remaining == 0:
+		fixture.occluder.hide()
+		_sync_chase_valve.call_deferred(index)
+		barrage_salvage.register_wreck(index, fixture.art.global_position)
+	chase_valve_hit.emit(index, remaining, at)
+	if remaining == 0:
+		chase_valve_broken.emit(index, at)
+	return remaining == 0
+
+
+func _on_chase_valve_break_impact(at: Vector2) -> void:
+	if stage == Stage.COMBAT:
+		_play_at(IMPACT, at, -5.0, 0.78)
+		impact_shake = maxf(impact_shake, 0.17)
+
+
+func _on_salvage_intake_started(index: int) -> void:
+	_chase_fixtures[index].art.hide()
+	_play_at(CRAWL_GRIP, _chase_fixtures[index].art.global_position, -11.0, 0.72)
+
+
+func _refresh_salvage_lamps(_remaining: int) -> void:
+	if is_instance_valid(barrage_salvage):
+		barrage_salvage.set_salvage_charge(barrage.salvage_charge > 0 and not get_tree().paused
+			and barrage.state not in [&"idle", &"done", &"breach_deploy", &"siege_deploy"])
+
+
+func _sync_chase_valve(index: int) -> void:
+	var fixture := _chase_fixtures[index]
+	var broken := chase_valve_health(index) == 0
+	fixture.body.collision_layer = 0 if broken else fixture.layer
+	fixture.body.collision_mask = 0 if broken else fixture.mask
+	chase_valves[index].disabled = broken or bool(fixture.disabled)
+	skills.space.invalidate_cover(chase_valves[index])
+	stride.terrain.invalidate_cover(chase_valves[index])
+
+
+func present_barrage_advance(at: Vector2, seconds: float, travel: float) -> void:
+	barrage_position.position = at
+	barrage_art.position = at - _barrage_origin
+	_barrage_barrier.get_parent().position = at
+	barrage.update_mount_points()
+	barrage_art.present_advance(seconds, travel)
+	_place_barrage_health()
+
+
+func _place_barrage_health() -> void:
+	var head := barrage_art.to_global(barrage_art.current_axis()[0])
+	barrage_health_bar.global_position = (head + BARRAGE_HEALTH_OFFSET).round()
+
+
+func set_barrage_advancing(active: bool) -> void:
+	_barrage_barrier.set_deferred("disabled", active)
+
+
+func _on_advance_contact(at: Vector2, _claw: int) -> void:
+	barrage._spawn_fx("armor_ricochet", at, Vector2.UP)
+	_play_at(CRAWL_GRIP, at, -9.0, 0.82)
+	impact_shake = 0.10
+
+
+func _draw_barrage_health() -> void:
+	var phase_breaks := CHASE_HEALTH_PHASES if barrage_chase_enabled else BARRAGE_HEALTH_PHASES
+	var final_phase := barrage.pattern == &"charge" if barrage_chase_enabled else barrage.health <= BARRAGE.OVERLOAD_HEALTH
+	BOSS_HEALTH_BAR.draw_pips(barrage_health_bar, Vector2.ZERO, barrage.maximum_health,
+		barrage.health, phase_breaks, BARRAGE_HEALTH_SCALE, final_phase,
+		_barrage_health_flash / BOSS_HEALTH_BAR.FLASH_SECONDS)
+
+
+func _on_barrage_durability_changed(before: int, after: int, maximum: int) -> void:
+	var threshold := barrage.chase_body_floor() if barrage_chase_enabled else BARRAGE.OVERLOAD_HEALTH
+	if before > threshold and after <= threshold and (barrage_chase_enabled or after > 0):
+		_barrage_health_flash = BOSS_HEALTH_BAR.FLASH_SECONDS
+		if barrage_chase_enabled and barrage.state == &"rest":
+			_barrage_hint = "机体血量锁定 · 等主炮打完，铜芯才会开放"
+	barrage_health_bar.queue_redraw()
+	_trace_trial_damage(before, after, maximum)
+
+
+func _draw_barrage_rails() -> void:
+	# Recessed guides give each arriving carriage a visible destination.
+	for row: float in BARRAGE_BANK_ROWS:
+		for side: float in [-1.0, 1.0]:
+			var slot := Vector2(-5.0, row + side * 19.0)
+			var rear := Vector2(BARRAGE_ART.REAR_DOCK_OFFSET, slot.y)
+			barrage_position.draw_line(slot, rear, Color("#49332f"), 3.0)
+			barrage_position.draw_line(slot + Vector2.DOWN, rear + Vector2.DOWN, Color("#866b59"), 1.0)
+			barrage_position.draw_rect(Rect2(rear - Vector2(3, 3), Vector2(6, 6)), Color("#56433a"))
+			barrage_position.draw_line(rear - Vector2(2, 0), rear + Vector2(2, 0), Color("#aa8157"), 2.0)
+
+
+func _on_barrage_phase_changed(kind: StringName, mode: StringName, opened: int) -> void:
+	_refresh_salvage_lamps(barrage.salvage_charge)
+	barrage_art.set_chase_core_health(barrage.chase_core_health if barrage_chase_enabled else -1)
+	barrage_art.set_barrage_state(kind, mode, opened)
+	barrage_health_bar.visible = (not preview_hide_boss_health and (barrage_chase_enabled or barrage.health > 0)
+		and kind not in [&"idle", &"crawl_to_mount", &"assembly", &"done"])
+	if barrage_health_bar.visible:
+		_place_barrage_health()
+		barrage_health_bar.queue_redraw()
+	else:
+		_barrage_health_flash = 0.0
+	match kind:
+		&"advance_warning": _barrage_hint = "炮阵松锁 · 沿甲板向入口撤离"
+		&"advance": _barrage_hint = "整排推进 · 加速离开红线"
+		&"advance_lock": _barrage_hint = "刹停落锁 · 准备反击"
+		&"laser_gap": _barrage_hint = "第一拍已过 · 准备换线"
+		&"laser_residue": _barrage_hint = "甲板余弧 · 从断口横穿"
+		&"rest":
+			_barrage_hint = "主炮冷却 · 可攻击机体" if barrage_chase_enabled else ""
+			if barrage_chase_enabled and barrage.health == barrage.chase_body_floor():
+				_barrage_hint = "机体血量锁定 · 等主炮打完，铜芯才会开放"
+		&"crawl_to_mount":
+			_barrage_hint = "双爪撑地 · 节间缓冲环伸展"
+			barrage_art.begin_crawl(PackedVector2Array([
+				second.to_local(_reference_to_world(ENTRY_HEAD_FOOT)),
+				second.to_local(_reference_to_world(ENTRY_TAIL_FOOT)),
+			]))
+			barrage_art.modulate.a = 0.0
+		&"assembly":
+			_barrage_hint = "双爪就位 · 炮组依次落锁"
+			barrage_art.begin_docked_assembly()
+			_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.87)
+		&"breach_deploy":
+			_barrage_hint = "全炮位换装 · 翻盾破障炮"
+			barrage_art.begin_breach()
+			_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.77)
+		&"siege_deploy":
+			_barrage_hint = "全炮位升轨 · 过载主炮展开"
+			barrage_art.begin_siege()
+			_play_at(SIEGE_SERVO, barrage_position.global_position, -4.5, 0.83)
+		&"approach", &"idle": _barrage_hint = "接近炮阵 · 留意地面红线"
+		&"aim":
+			if mode == &"lock":
+				_barrage_hint = "重炮追踪 · 点射锁扣或用散射"
+			else:
+				_barrage_hint = "炮群追踪 · 点射亮芯可打断" if opened >= 0 else "炮群追踪 · 留意锁线"
+		&"warning":
+			_barrage_hint = "重炮锁定阀体 · 准备撤到下一段" if barrage.demolishing else "炮线已锁 · 横移避开红线"
+		&"firing":
+			match mode:
+				&"lock": _barrage_hint = "翻盾破障炮 · 四炮齐射" if barrage_chase_enabled else "翻盾破障炮 · 重弹离膛"
+				&"charge": _barrage_hint = "过载升轨主炮 · 四束激光齐射" if barrage_chase_enabled else "过载升轨主炮 · 三束激光齐射"
+				_: _barrage_hint = "低位三联扫射"
+		&"locks": _barrage_hint = "双锁亮起 · 点射逐个打断或用散射"
+		&"vent": _barrage_hint = "枪口泄压 · 找亮起的货厢"
+		&"open":
+			_barrage_hint = "铜芯开放 · 击碎铜芯进入下一形态" if barrage_chase_enabled else "铜芯开放 · 靠近点射扣一格"
+			if barrage_chase_enabled and mode == &"charge":
+				_barrage_hint = "铜芯开放 · 击碎最后的铜芯即可开闸"
+		&"interrupted": _barrage_hint = "铜芯命中 · 本轮扫射取消"
+		&"charge":
+			if barrage_chase_enabled and barrage._laser_beat == 1:
+				_barrage_hint = "第二拍已锁 · 避开亮线和余弧" if barrage.aim_locked else "第二拍换线 · 移到空档"
+			else:
+				_barrage_hint = "激光已锁 · 打断双锁可取消" if barrage.aim_locked else "主炮追踪 · 点射锁扣或用散射"
+		&"head_aim":
+			_barrage_hint = "机首瞄准掩体侧边 · 准备换位" if barrage.pressuring_cover else "机首追踪 · 移动带开瞄准线"
+		&"head_warning":
+			if barrage.demolishing:
+				_barrage_hint = "火球锁定阀体 · 准备撤到下一段"
+			else:
+				_barrage_hint = "吐息已锁 · 横移避开红区" if barrage.head_attack_kind == &"breath" else "火球落点已锁 · 离开红圈"
+		&"head_attack":
+			_barrage_hint = "机首吐息 · 避开推进的火线" if barrage.head_attack_kind == &"breath" else "机首火球 · 留意爆炸后地火"
+		_: _barrage_hint = ""
+	if _trial_logging:
+		_log_trial("barrage %s / %s core=%d" % [kind, mode, opened])
+
+
+func _present_barrage_deployment(kind: StringName, progress: float) -> void:
+	if kind == &"crawl_to_mount":
+		if progress <= 0.0:
+			return
+		if entry.visible:
+			entry.hide()
+			barrage_art.modulate.a = 1.0
+			_play_at(DEPLOY_SERVO, second.to_global(barrage_art.current_axis()[0]), -8.0, 0.94)
+		var extension_seconds := BARRAGE.LANDING_EXTENSION_SECONDS
+		var seconds := progress * barrage.duration
+		if seconds < extension_seconds:
+			barrage_art.present_landing_extension(seconds / extension_seconds)
+		else:
+			if barrage_art.landing_extension_progress < 1.0:
+				_barrage_hint = "清运机正在爬向闸门前的装配位"
+			barrage_art.present_crawl((seconds - extension_seconds) / BARRAGE.CRAWL_TO_MOUNT_SECONDS)
+		return
+	elif kind == &"assembly":
+		barrage_art.present_assembly(progress)
+	elif kind == &"breach_deploy":
+		barrage_art.present_breach(progress)
+	else:
+		barrage_art.present_siege(progress)
+	if progress >= 1.0:
+		_play_at(DEPLOY_LATCH, barrage_position.global_position, -3.0, 0.84)
+		impact_shake = 0.12
+
+
+func _on_barrage_defeated() -> void:
+	if stage != Stage.COMBAT:
+		return
+	stage = Stage.COMPLETE
+	if is_instance_valid(barrage_salvage):
+		barrage_salvage.reset()
+	barrage_art.end_advance()
+	barrage_art.set_emissions(PackedInt32Array(), PackedInt32Array())
+	barrage_position.remove_from_group("combat_enemies")
+	_barrage_barrier.set_deferred("disabled", true)
+	combat.set_seals(false)
+	impact_shake = 0.23
+	_barrage_shutdown = create_tween()
+	_barrage_shutdown.tween_property(barrage_art, "modulate:a", 0.0, 0.55)
+	_barrage_shutdown.tween_callback(barrage_art.hide)
+	if _story_bound:
+		_release_story_control()
+		exit_door.unlock()
+		var broken_valves := 0
+		for fixture in _chase_fixtures:
+			if fixture.health <= 0:
+				fixture.art.reset()
+				broken_valves += 1
+		story_defeated.emit(broken_valves)
+	else:
+		exit_door.set_open(true)
+
+
 func _prepare_sorted_actors() -> void:
-	runner.reparent(world_actors)
-	runner.z_index = 0
+	if not _story_bound:
+		runner.reparent(world_actors)
+		runner.z_index = 0
 	var rig := $WorldActors/Hauler as Node2D
 	rig.add_child(body_layers)
 	body_layers.configure([rig.get_node("Head"), rig.get_node("Segment_1"), rig.get_node("Segment_2"), rig.get_node("Tail")])
@@ -256,6 +835,9 @@ func _prepare_breakable_valve2() -> void:
 
 
 func cover_is_live(cover: CollisionPolygon2D) -> bool:
+	var index := chase_valves.find(cover)
+	if index >= 0:
+		return chase_valve_health(index) > 0 and not bool(_chase_fixtures[index].disabled)
 	return is_instance_valid(cover) and not cover.disabled and (cover != _valve2 or not valve2_broken)
 
 
@@ -326,9 +908,37 @@ func restart(_gate_battle: bool) -> void:
 	_restart_at(Stage.SENTRIES)
 
 
-func _restart_at(checkpoint: Stage) -> void:
+func _restart_at(checkpoint: Stage, assembled := false, preserve_player := false) -> void:
+	assembled = assembled and not chase_valves.is_empty()
+	if _trial_logging:
+		_trial_state = ""
+		_log_trial("restart %s" % Stage.keys()[checkpoint])
 	_restore_breakable_valve2()
 	_clear_melee_feedback()
+	if barrage != null:
+		barrage.reset()
+		if barrage_chase_enabled:
+			barrage_salvage.reset()
+			barrage_position.position = _barrage_origin
+			barrage_art.position = Vector2.ZERO
+			barrage_art.end_advance()
+			_barrage_barrier.get_parent().position = _barrage_origin
+			for index in _chase_fixtures.size():
+				var fixture := _chase_fixtures[index]
+				fixture.health = CHASE_VALVE_MAX_HEALTH
+				fixture.projectiles.clear()
+				fixture.visual.show()
+				fixture.occluder.visible = fixture.shadow
+				fixture.art.reset()
+				_sync_chase_valve.call_deferred(index)
+		if barrage_position.is_in_group("combat_enemies"):
+			barrage_position.remove_from_group("combat_enemies")
+		if _barrage_shutdown != null:
+			_barrage_shutdown.kill()
+			_barrage_shutdown = null
+		barrage_art.modulate.a = 1.0
+		barrage_art.hide()
+		_barrage_barrier.set_deferred("disabled", checkpoint != Stage.COMBAT)
 	if not preview_legacy_combat:
 		body_layers.hide_layers()
 	stride.body_chain.reset()
@@ -340,6 +950,11 @@ func _restart_at(checkpoint: Stage) -> void:
 	skills.reset()
 	stride.reset()
 	suction_sound.stop()
+	if sentry_wreck_intake != null:
+		sentry_wreck_intake.reset()
+		sentry_intake_vfx.reset()
+		sentry_intake_vfx.hide()
+		_sentry_intake_hits.stop()
 	for parent in [sentries, enemy_shots]:
 		for child in parent.get_children():
 			parent.remove_child(child)
@@ -357,6 +972,7 @@ func _restart_at(checkpoint: Stage) -> void:
 	runner.encounter_velocity = Vector2.ZERO
 	sheltered = false
 	entry.hide()
+	entry.modulate.a = 1.0
 	entry_frame = 0
 	entry_time = 0.0
 	handoff_frame = -1
@@ -366,26 +982,39 @@ func _restart_at(checkpoint: Stage) -> void:
 	live_ids.clear()
 	if checkpoint == Stage.SENTRIES:
 		wrecks.clear()
-	_spawn_sentries(checkpoint != Stage.SENTRIES)
+	elif checkpoint == Stage.SUCTION and sentry_wreck_intake != null:
+		for snapshot in wrecks:
+			sentry_wreck_intake.add_wreck(snapshot)
+	if _story_bound:
+		_prepare_story_sentries(checkpoint != Stage.SENTRIES, not preserve_player)
+	else:
+		_spawn_sentries(checkpoint != Stage.SENTRIES)
 	var spawn: Vector2 = $Second/Spawn.global_position
 	if checkpoint == Stage.SUCTION:
 		spawn = suction_location
 	elif checkpoint == Stage.COMBAT:
-		spawn = $Second/CombatRetry.global_position
-	hero.restore_player(spawn, hero.max_health, [&"pulse_gun"])
-	hero.scatter_unlocked = true
-	hero.pressure_limited = true
-	hero.pressure = starting_pressure
-	hero.selected_mode = hero.AttackMode.LASER
-	if checkpoint == Stage.SUCTION:
+		spawn = $Second/BarrageRetry.global_position if uses_stationary_barrage() else $Second/CombatRetry.global_position
+		if assembled and barrage_chase_enabled:
+			spawn = story_checkpoint_spawn()
+	if not preserve_player:
+		hero.restore_player(spawn, hero.max_health, [&"pulse_gun"])
+		hero.scatter_unlocked = true
+		hero.pressure_limited = true
+		hero.pressure = starting_pressure
+		hero.selected_mode = hero.AttackMode.LASER
+		if _story_bound:
+			hero.pressure_changed.emit(hero.pressure)
+	_reset_scatter_refill()
+	if checkpoint == Stage.SUCTION or (checkpoint == Stage.SENTRIES and _story_bound and live_ids.is_empty()):
 		_begin_suction()
 	elif checkpoint == Stage.COMBAT:
 		_prepare_arrival()
-		intake = _reference_to_world(INTAKE_ON_REFERENCE)
-		entry_frame = ENTRY.BATTLE_READY
-		entry.show_frame(ENTRY.BATTLE_READY)
-		entry.show()
-		_handoff()
+		if not assembled:
+			intake = _reference_to_world(INTAKE_ON_REFERENCE)
+			entry_frame = ENTRY.BATTLE_READY
+			entry.show_frame(ENTRY.BATTLE_READY)
+			entry.show()
+		_handoff(assembled)
 	camera.offset = Vector2.ZERO
 	shake_left = 0.0
 	impact_shake = 0.0
@@ -394,7 +1023,36 @@ func _restart_at(checkpoint: Stage) -> void:
 	_refresh_hud()
 
 
+func _prepare_story_sentries(cleared: bool, reset_sentries: bool) -> void:
+	for unit in _story_sentries:
+		if not is_instance_valid(unit):
+			continue
+		var snapshot: Dictionary = unit.get_combat_state()
+		if cleared:
+			if snapshot.health != 0:
+				snapshot.health = 0
+				snapshot.alive = false
+				unit.restore_combat_state(snapshot)
+			unit.hide()
+			continue
+		if reset_sentries:
+			snapshot.health = unit.max_health
+			snapshot.alive = true
+			unit.restore_combat_state(snapshot)
+			unit.show()
+		unit.configure(hero, _sentry_visible, enemy_shots)
+		if unit.health == 0:
+			_record_sentry_wreck(unit.entity_id, unit)
+			continue
+		live_ids[unit.entity_id] = true
+		var on_defeated := _sentry_defeated.bind(unit)
+		if not unit.died.is_connected(on_defeated):
+			unit.died.connect(on_defeated)
+
+
 func _spawn_sentries(cleared: bool) -> void:
+	if cleared and sentry_wreck_intake != null:
+		return
 	for marker_name in SENTRY_MARKERS:
 		var marker: Marker2D = map.get_node("Markers/" + marker_name)
 		var unit = SENTRY.instantiate()
@@ -420,11 +1078,37 @@ func _sentry_visible(unit: Node2D) -> bool:
 func _sentry_defeated(entity_id: StringName, unit: Node2D) -> void:
 	if stage != Stage.SENTRIES or not live_ids.erase(entity_id):
 		return
-	var at := unit.global_position
-	wrecks.append({"at": at, "angle": unit.rotation})
-	unit.model.head.hide()
+	_record_sentry_wreck(entity_id, unit)
 	if live_ids.is_empty() and not hero.is_dead:
 		_begin_suction()
+
+
+func _record_sentry_wreck(entity_id: StringName, unit: Node2D) -> void:
+	var snapshot := {"entity_id": entity_id, "at": unit.global_position, "angle": unit.global_rotation}
+	if sentry_wreck_intake == null:
+		unit.model.head.hide()
+	else:
+		var head: Sprite2D = unit.model.head
+		var tile := head.texture.get_size() / Vector2(head.hframes, head.vframes)
+		snapshot.head_region = Rect2(Vector2(head.frame_coords) * tile, tile)
+		snapshot.head_angle = unit.model.aim_angle
+		unit.hide()
+		sentry_wreck_intake.add_wreck(snapshot)
+	wrecks.append(snapshot)
+
+
+func _on_sentry_piece_entered(_entity_id: StringName, _piece_id: StringName, at: Vector2, inbound: Vector2,
+		mass: float) -> void:
+	sentry_intake_vfx.piece_entered(at, inbound, mass)
+	if mass >= 0.72:
+		_sentry_intake_hits.global_position = at
+		_sentry_intake_hits.volume_db = lerpf(-16.0, -10.0, mass)
+		_sentry_intake_hits.pitch_scale = lerpf(1.09, 0.79, mass)
+		_sentry_intake_hits.play()
+
+
+func _on_sentry_intake_release(at: Vector2, _clip_time: float) -> void:
+	_play_at(SENTRY_INTAKE_VENT, at, -12.0, 0.87)
 
 
 func _begin_suction() -> void:
@@ -439,6 +1123,11 @@ func _begin_suction() -> void:
 	entry.show()
 	suction_sound.global_position = intake
 	suction_sound.play()
+	if sentry_wreck_intake != null:
+		sentry_wreck_intake.begin(self, intake)
+		sentry_intake_vfx.setup({"intake": intake, "deck": second, "piles": wrecks, "room": self})
+		sentry_intake_vfx.show()
+	dust.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 24373
 	var inlet_x := second.to_local(intake).x
@@ -495,18 +1184,28 @@ func _physics_process(dt: float) -> void:
 		Stage.SUCTION:
 			_advance_suction(dt)
 		Stage.CLIMB:
+			_advance_sentry_intake_tail()
 			_advance_entry(dt)
 		Stage.INTAKE_CAPTURE:
+			_advance_sentry_intake_tail()
 			if capture_art.advance(dt):
 				suction_sound.stop()
 				runner.finish_intake_capture()
 				_refresh_hud()
-				death_menu.show_death(true, "重试将回到预警开始时")
+				var hint := "重试将回到预警开始时"
+				if not _story_bound and uses_stationary_barrage():
+					hint = "按 P 回到预警开始时"
+				death_menu.show_death(true, hint)
 		Stage.COMBAT:
-			if preview_movement_only:
+			if uses_stationary_barrage():
+				barrage.advance(dt)
+				barrage_art.set_emissions(barrage.warning_banks(), barrage.firing_banks(), barrage.shot_lanes)
+			elif preview_movement_only:
 				stride.advance(dt)
 			elif not preview_legacy_combat:
 				skills.advance(dt)
+				if _trial_logging:
+					_trace_trial_state()
 				if stage == Stage.COMPLETE:
 					body_layers.hide_layers()
 			elif combat.state == combat.Step.DONE:
@@ -518,6 +1217,9 @@ func _advance_suction(dt: float) -> void:
 	stage_age = minf(stage_age, SUCTION_SECONDS)
 	entry_frame = mini(ENTRY.SUCTION_END, 1 + floori(ENTRY.SUCTION_END * stage_age / SUCTION_SECONDS))
 	entry.show_frame(entry_frame)
+	if sentry_wreck_intake != null:
+		sentry_wreck_intake.sample(stage_age)
+		sentry_intake_vfx.sample(stage_age)
 	var foot := runner.feet.global_position
 	sheltered = _cover_blocks(intake, foot)
 	if sheltered:
@@ -529,7 +1231,56 @@ func _advance_suction(dt: float) -> void:
 	runner.encounter_velocity = pull
 
 
+func _advance_sentry_intake_tail() -> void:
+	if sentry_intake_vfx == null or not sentry_intake_vfx.visible:
+		return
+	sentry_intake_vfx.sample(SUCTION_SECONDS + minf(stage_age, SENTRY_INTAKE_TAIL))
+	if stage_age >= SENTRY_INTAKE_TAIL:
+		sentry_intake_vfx.reset()
+		sentry_intake_vfx.hide()
+
+
+func _after_runner_move() -> void:
+	_resolve_suction_after_move()
+	_update_scatter_refill(get_physics_process_delta_time())
+
+
+func _update_scatter_refill(dt: float) -> void:
+	var nearby: SCATTER_STATION
+	if not runner.is_dead and runner.controls_enabled and runner.scatter_unlocked and runner.pressure < starting_pressure:
+		for station in scatter_stations:
+			if station.USE_RECT.has_point(station.to_local(runner.feet.global_position)):
+				nearby = station
+				break
+	if nearby != _refilling_station:
+		_refilling_station = nearby
+		_refill_elapsed = 0.0
+	if _refilling_station != null:
+		_refill_elapsed += dt
+		if _refill_elapsed + 0.000001 >= SCATTER_REFILL_SECONDS:
+			runner.pressure = starting_pressure
+			_reset_scatter_refill()
+			runner.pressure_changed.emit(runner.pressure)
+			return
+	_update_scatter_station_display()
+
+
+func _reset_scatter_refill() -> void:
+	_refilling_station = null
+	_refill_elapsed = 0.0
+	_update_scatter_station_display()
+
+
+func _update_scatter_station_display() -> void:
+	var fraction := float(runner.pressure) / maxf(1.0, starting_pressure)
+	for station in scatter_stations:
+		station.set_pressure(fraction, _refill_elapsed / SCATTER_REFILL_SECONDS if station == _refilling_station else -1.0)
+
+
 func _resolve_suction_after_move() -> void:
+	if stage == Stage.COMBAT and uses_stationary_barrage():
+		barrage.after_player_move()
+		return
 	if stage == Stage.COMBAT and not preview_legacy_combat and not preview_movement_only and not hero.is_dead:
 		skills.after_player_move()
 		return
@@ -544,6 +1295,8 @@ func _resolve_suction_after_move() -> void:
 	_clear_pull()
 	if sheltered:
 		stage = Stage.CLIMB
+		if uses_stationary_barrage():
+			_barrage_barrier.set_deferred("disabled", false)
 		stage_age = 0.0
 		entry_frame = ENTRY.SUCTION_END + 1
 		entry_time = (entry_frame - 1) / ENTRY.FPS
@@ -600,13 +1353,27 @@ func _tail_landed() -> bool:
 	return second.to_local(rear).y < lip.position.y - tail.radius and combat.body_fits(rear, 9.0 * boss_size_ratio)
 
 
-func _handoff() -> void:
+func _handoff(assembled := false) -> void:
 	suction_sound.stop()
 	runner.encounter_velocity = Vector2.ZERO
 	stage = Stage.COMBAT
 	stage_age = 0.0
 	handoff_frame = Engine.get_physics_frames()
 	boss._place_sections(false)
+	if uses_stationary_barrage():
+		boss.hide()
+		boss.set_physics_process(false)
+		var targets := PackedVector2Array()
+		for row: float in BARRAGE_BANK_ROWS:
+			targets.append(second.to_global(barrage_position.position + Vector2(-30.0, row)))
+		barrage_art.show()
+		barrage_position.add_to_group("combat_enemies")
+		if assembled:
+			barrage_art.begin_docked_assembly()
+			barrage_art.present_assembly(1.0)
+		barrage.begin(self, targets, assembled)
+		impact_shake = 0.0 if assembled else 0.22
+		return
 	if not preview_legacy_combat:
 		_apply_deck_pulse()
 		boss.hide()
@@ -656,7 +1423,7 @@ func _resume_after_claw(route: Curve2D) -> void:
 func _draw_scrap_and_dust() -> void:
 	if stage not in [Stage.SENTRIES, Stage.SUCTION]:
 		return
-	for i in wrecks.size():
+	for i in (wrecks.size() if sentry_wreck_intake == null else 0):
 		var at: Vector2 = wrecks[i].at
 		var travel := 0.0
 		if stage == Stage.SUCTION:
@@ -728,6 +1495,15 @@ func _update_camera() -> void:
 			smoothstep(ENTRY.BODY_PULL, ENTRY.BATTLE_READY, float(entry_frame)))
 		focus = hero.global_position.lerp(head, 0.39)
 		zoom = minf(camera_zoom, 570.0 / maxf(650.0, hero.global_position.distance_to(head)))
+		if stage == Stage.SUCTION and sentry_wreck_intake != null:
+			var frame := Rect2(hero.global_position, Vector2.ZERO).expand(intake)
+			for at in sentry_wreck_intake.framing_points():
+				frame = frame.expand(at)
+			frame = frame.grow_individual(108, 92, 76, 79)
+			var fit := get_viewport_rect().size / frame.size
+			var weight := 1.0 - smoothstep(3.4, 4.85, stage_age)
+			focus = focus.lerp(frame.get_center(), weight)
+			zoom = lerpf(zoom, minf(zoom, minf(fit.x, fit.y)), weight)
 	elif stage == Stage.INTAKE_CAPTURE or (stage == Stage.COMBAT and skills.capturing):
 		var body := capture_art.global_position
 		var opening := intake if stage == Stage.INTAKE_CAPTURE else skills.mouth_world
@@ -735,19 +1511,45 @@ func _update_camera() -> void:
 		var fit := get_viewport_rect().size / span
 		focus = body.lerp(opening, 0.5)
 		zoom = minf(camera_zoom, minf(fit.x, fit.y))
+	elif stage == Stage.COMBAT and uses_stationary_barrage():
+		if barrage.state in [&"advance_warning", &"advance", &"advance_lock"]:
+			var retreat := hero.global_position - second.global_transform.x.normalized() * 160.0
+			var frame := Rect2(hero.global_position, Vector2.ZERO).expand(retreat)
+			for part: Vector2 in barrage_art.current_axis():
+				frame = frame.expand(barrage_art.to_global(part))
+			frame = frame.grow_individual(92, 126, 104, 84)
+			var fit := get_viewport_rect().size / frame.size
+			focus = frame.get_center()
+			zoom = minf(camera_zoom, minf(fit.x, fit.y))
+		elif barrage.state in [&"crawl_to_mount", &"assembly"]:
+			var frame := Rect2(hero.global_position, Vector2.ZERO)
+			for part: Vector2 in barrage_art.current_axis():
+				frame = frame.expand(second.to_global(part))
+			frame = frame.grow_individual(96, 100, 86, 66)
+			var fit := get_viewport_rect().size / frame.size
+			focus = frame.get_center()
+			zoom = minf(camera_zoom, minf(fit.x, fit.y))
+		else:
+			focus = hero.global_position + (barrage_position.global_position - hero.global_position).limit_length(420.0) * 0.45
 	camera.position = focus
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, minf(1.0, get_process_delta_time() * 6.0))
 
 
 func _refresh_hud() -> void:
 	story_text.text = "回流清运机 · 哨机甲板"
+	action_text.visible = uses_stationary_barrage() or not (_trial_logging and stage == Stage.COMBAT and not hero.is_dead and not stride.debug)
 	var opening := stage == Stage.COMBAT and stride.opening_active
+	var hp := barrage.health if uses_stationary_barrage() else combat.health
+	var maximum := barrage.maximum_health if uses_stationary_barrage() else combat.combat_health
 	combat_text.text = "小一 %d/%d · %s" % [hero.health, hero.max_health,
-		"回流清运机 %d/%d" % [combat.health, combat.combat_health] if stage == Stage.COMBAT else "哨机余数 %d" % live_ids.size()]
-	if opening:
+		"回流清运机 %d/%d" % [hp, maximum] if stage in [Stage.COMBAT, Stage.COMPLETE] else "哨机余数 %d" % live_ids.size()]
+	if opening or (stage == Stage.COMBAT and (preview_hide_boss_health or uses_stationary_barrage())):
 		combat_text.text = "小一 %d/%d" % [hero.health, hero.max_health]
 	elif stage == Stage.COMBAT and preview_movement_only:
 		combat_text.text = "小一 %d/%d · 双爪移动演练" % [hero.health, hero.max_health]
+	combat_text.text += " · 散射压力 %d/%d" % [hero.pressure, starting_pressure]
+	if _refilling_station != null:
+		combat_text.text += " · 补压 %d%%" % int(_refill_elapsed / SCATTER_REFILL_SECONDS * 100.0)
 	match stage:
 		Stage.SENTRIES: action_text.text = "清理甲板哨机"
 		Stage.SUCTION:
@@ -758,7 +1560,9 @@ func _refresh_hud() -> void:
 		Stage.CLIMB:
 			action_text.text = "机身逐节登台" if entry_frame >= ENTRY.BODY_PULL else "双爪扣沿"
 		Stage.COMBAT:
-			if preview_movement_only:
+			if uses_stationary_barrage():
+				action_text.text = _barrage_hint
+			elif preview_movement_only:
 				action_text.text = stride.debug_line() if stride.debug else "留意爪尖与钢板接缝"
 			elif opening:
 				action_text.text = "双爪撑身" if stride.state in [stride.State.LANDING, stride.State.RISE] else "开局让位 · 等待双爪落稳"
@@ -766,6 +1570,12 @@ func _refresh_hud() -> void:
 					action_text.text += " · " + stride.debug_line()
 			elif not preview_legacy_combat:
 				action_text.text = "越阀横扫" if skills.over_valve else skills.LABELS[skills.active]
+				match skills.counter_kind:
+					&"opening": action_text.text = "货厢泄压"
+					&"sweep": action_text.text = "爪齿扣住甲板"
+					&"dash": action_text.text = "双爪撑地刹停"
+					&"valve2": action_text.text = "阀体破裂 · 机身停稳"
+					&"kneel": action_text.text = "前爪失力"
 				if stride.debug:
 					action_text.text = stride.debug_line() if skills.active == skills.Skill.NONE else skills.debug_line()
 				if skills.capturing:
@@ -776,39 +1586,95 @@ func _refresh_hud() -> void:
 				action_text.text = "尾段正在收回甲板"
 			else:
 				action_text.text = "回流清运机已登台"
-		Stage.COMPLETE: action_text.text = "回流清运机已停机"
+		Stage.COMPLETE: action_text.text = "炮阵断电 · 出口开启" if uses_stationary_barrage() else "回流清运机已停机"
+	var retry_hint := "从死亡菜单重试"
+	if not _story_bound:
+		retry_hint = "P 从检查点重置" if uses_stationary_barrage() else "R 从检查点重试"
 	if hero.is_dead:
-		action_text.text = "信号中断" if stage == Stage.INTAKE_CAPTURE else "小一停止行动 · R 从检查点重试"
+		action_text.text = "信号中断" if stage == Stage.INTAKE_CAPTURE else "小一停止行动 · " + retry_hint
 	controls_text.text = "WASD 移动 · 左键攻击 · 1/2 切换"
-	shortcuts_text.text = "R 从检查点重试 · F9 跳到 Boss"
-	if stage == Stage.COMBAT and not preview_legacy_combat:
+	shortcuts_text.text = retry_hint
+	if uses_stationary_barrage():
+		controls_text.text = "WASD 移动 · 左键攻击"
+		shortcuts_text.text = "1 脉冲 · 2 散射 · R 速切 · " + retry_hint
+	if stage == Stage.COMBAT and not preview_legacy_combat and not uses_stationary_barrage():
 		shortcuts_text.text += " · O 爪尖调试"
+	if _story_bound:
+		if stage == Stage.SENTRIES and not hero.is_dead:
+			action_text.text = "清理甲板哨机 · 剩余 %d" % live_ids.size()
+		if _refilling_station != null:
+			action_text.text += " · 补压 %d%%" % int(_refill_elapsed / SCATTER_REFILL_SECONDS * 100.0)
 
 
 func _draw_floor_cues() -> void:
 	pass
 
 
+func _input(event: InputEvent) -> void:
+	if (not _story_bound and ready_for_input and uses_stationary_barrage() and event is InputEventKey
+			and event.pressed and not event.echo and event.physical_keycode == BARRAGE_RETRY_KEY):
+		get_viewport().set_input_as_handled()
+		_retry_checkpoint()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not ready_for_input or not (event is InputEventKey and event.pressed and not event.echo):
+	if _story_bound or not ready_for_input or not (event is InputEventKey and event.pressed and not event.echo):
 		return
-	if event.physical_keycode == KEY_R:
+	if event.physical_keycode == KEY_F9 and not preview_legacy_combat and not preview_movement_only:
+		_start_combat_trial()
+		get_viewport().set_input_as_handled()
+	elif event.physical_keycode == KEY_R and not uses_stationary_barrage():
 		_retry_checkpoint()
 		get_viewport().set_input_as_handled()
-	elif event.physical_keycode == KEY_F9 and not preview_legacy_combat:
-		_restart_at(Stage.COMBAT)
-		get_viewport().set_input_as_handled()
-	elif event.physical_keycode == KEY_O and not preview_legacy_combat:
+	elif event.physical_keycode == KEY_O and not preview_legacy_combat and not uses_stationary_barrage():
 		stride.debug = not stride.debug
 		stride.queue_redraw()
 		get_viewport().set_input_as_handled()
 
 
+func _start_combat_trial() -> void:
+	if not _trial_logging:
+		_trial_logging = true
+		hero.pulse_gun.wave_resolved.connect(_trace_trial_pulse)
+		combat.durability_changed.connect(_trace_trial_damage)
+		combat.scatter_contact.connect(func(at: Vector2, _normal: Vector2, damage: int):
+			_log_trial("scatter shell at=%s damage=%d" % [at, damage]))
+		stride.first_visible_reply.connect(func(_ticks: int, seconds: float, motion: String):
+			_log_trial("reply %s %.3fs" % [motion, seconds]))
+		stride.reply_budget_missed.connect(func(_ticks: int, seconds: float):
+			_log_trial("late_reply %.3fs" % seconds))
+	stride.debug = false
+	_restart_at(Stage.COMBAT)
+
+
+func _log_trial(event: String) -> void:
+	print("HAULER_TRIAL ", Engine.get_physics_frames(), " ", event)
+
+
+func _trace_trial_state() -> void:
+	var state := "%s %s %s" % [stride.State.keys()[stride.state], skills.Skill.keys()[skills.active], skills.counter_kind]
+	if state != _trial_state:
+		_trial_state = state
+		_log_trial("state %s" % state)
+
+
+func _trace_trial_damage(before: int, after: int, _maximum: int) -> void:
+	if _trial_logging:
+		_log_trial("durability %d -> %d" % [before, after])
+
+
+func _trace_trial_pulse(kind: StringName, _at: Vector2, actor: Node2D, damage: int) -> void:
+	var target: String = actor.name if is_instance_valid(actor) else str(kind)
+	_log_trial("pulse %s damage=%d" % [target, damage])
+
+
 func _retry_checkpoint() -> void:
 	var checkpoint := Stage.COMBAT if stage == Stage.COMBAT else Stage.SENTRIES
+	if stage == Stage.COMPLETE and uses_stationary_barrage():
+		checkpoint = Stage.COMBAT
 	if stage in [Stage.SUCTION, Stage.CLIMB, Stage.INTAKE_CAPTURE]:
 		checkpoint = Stage.SUCTION
-	_restart_at(checkpoint)
+	_restart_at(checkpoint, checkpoint == Stage.COMBAT and not chase_valves.is_empty())
 
 
 # 新增。两个计时器从同一命中拍开始，真实时间彼此独立。
@@ -828,15 +1694,7 @@ func apply_melee_hit(amount: int, force_lethal := false, impact := Callable()) -
 		return false
 	if impact.is_valid():
 		impact.call()
-	_melee_hitstop_due_us = impact_time_us + roundi(CLAW_HITSTOP_SECONDS * 1000000.0)
-	if _melee_hitstop_timer == null:
-		_melee_saved_scale = Engine.time_scale
-		_melee_hitstop_timer = get_tree().create_timer(CLAW_HITSTOP_SECONDS, true, false, true)
-		_melee_hitstop_callback = _finish_melee_hitstop.bind(transaction)
-		_melee_hitstop_timer.timeout.connect(_melee_hitstop_callback, CONNECT_ONE_SHOT)
-	else:
-		_melee_hitstop_timer.time_left = CLAW_HITSTOP_SECONDS
-	Engine.time_scale = CLAW_HITSTOP_SCALE
+	_begin_impact_stop(impact_time_us, CLAW_HITSTOP_SECONDS)
 	if hero.is_dead and _melee_death_timer == null:
 		_melee_death_due_us = impact_time_us + 400000
 		_melee_death_timer = get_tree().create_timer(0.4, true, false, true)
@@ -845,8 +1703,55 @@ func apply_melee_hit(amount: int, force_lethal := false, impact := Callable()) -
 	return true
 
 
+func play_core_hitstop(normal: Vector2) -> void:
+	_begin_impact_stop(Time.get_ticks_usec(), 0.060)
+	_core_shake_axis = -normal.normalized() if not normal.is_zero_approx() else Vector2.DOWN
+	_core_shake_left = 0.12
+
+
+func _process(dt: float) -> void:
+	if _story_bound and not story_active:
+		return
+	super._process(dt)
+	if stage == Stage.COMBAT and barrage_chase_enabled and is_instance_valid(barrage) and barrage.state == &"advance":
+		var progress := clampf(barrage.elapsed / barrage.duration, 0.0, 1.0)
+		var envelope := sin(PI * progress)
+		camera.offset += Vector2(sin(barrage.elapsed * 69.0) * 0.75, sin(barrage.elapsed * 92.0) * 1.35) * envelope
+	if _barrage_health_flash > 0.0:
+		_barrage_health_flash = maxf(0.0, _barrage_health_flash - dt)
+		barrage_health_bar.queue_redraw()
+	if _core_shake_left > 0.0 and ready_for_input:
+		var fraction := _core_shake_left / 0.12
+		camera.offset += _core_shake_axis * (3.5 / camera.zoom.x) * fraction * cos((1.0 - fraction) * TAU)
+		_core_shake_left = maxf(0.0, _core_shake_left - dt)
+
+
+func _begin_impact_stop(at_us: int, seconds: float) -> void:
+	# Both directions of damage share one time-scale owner, including simultaneous hits.
+	_melee_hitstop_due_us = maxi(_melee_hitstop_due_us, at_us + roundi(seconds * 1000000.0))
+	var remaining := maxf(0.000001, (_melee_hitstop_due_us - Time.get_ticks_usec()) / 1000000.0)
+	if _melee_hitstop_timer == null:
+		_melee_saved_scale = Engine.time_scale
+		_melee_hitstop_timer = get_tree().create_timer(remaining, true, false, true)
+		_melee_hitstop_callback = _finish_melee_hitstop.bind(_melee_feedback_epoch)
+		_melee_hitstop_timer.timeout.connect(_melee_hitstop_callback, CONNECT_ONE_SHOT)
+	else:
+		_melee_hitstop_timer.time_left = remaining
+	Engine.time_scale = CLAW_HITSTOP_SCALE
+
+
 # 替换现有 died 信号入口。环境非近战死亡仍走现有结算。
 func _on_hero_died() -> void:
+	if _story_bound and not story_active:
+		return
+	_reset_scatter_refill()
+	if stage == Stage.COMBAT and uses_stationary_barrage():
+		barrage.cancel()
+		if is_instance_valid(barrage_salvage):
+			barrage_salvage.reset()
+		barrage_art.set_emissions(PackedInt32Array(), PackedInt32Array())
+	elif stage == Stage.COMBAT and not preview_legacy_combat:
+		skills.cancel_counter()
 	if _applying_melee or _melee_death_timer != null or death_menu.page == MENUS.Page.DEATH:
 		return
 	_on_deck_death()
@@ -890,6 +1795,7 @@ func _finish_melee_death(transaction: int) -> void:
 # 新增。离场、重试或主动取消，在复活玩家或切换场景前调用。
 func _clear_melee_feedback() -> void:
 	_melee_feedback_epoch += 1
+	_core_shake_left = 0.0
 	_applying_melee = false
 	if _melee_hitstop_timer != null:
 		if _melee_hitstop_timer.timeout.is_connected(_melee_hitstop_callback):
@@ -907,10 +1813,30 @@ func _clear_melee_feedback() -> void:
 
 func _on_deck_death() -> void:
 	if stage == Stage.COMBAT and not preview_legacy_combat:
-		skills.remnant.cancel_shot()
+		if not uses_stationary_barrage():
+			skills.remnant.cancel_shot()
 		suction_sound.stop()
 		_clear_pull()
-		death_menu.show_death(true, "重试将回到甲板接战时")
+		var hint := "重试将回到甲板接战时"
+		if not _story_bound and uses_stationary_barrage():
+			hint = "按 P 回到甲板接战时"
+		death_menu.show_death(true, hint)
+	elif _story_bound and stage != Stage.INTAKE_CAPTURE:
+		suction_sound.stop()
+		_clear_pull()
+		var hint := "重试将回到哨机甲板入口" if stage == Stage.SENTRIES else "重试将回到预警开始时"
+		death_menu.show_death(true, hint)
+
+
+func _notification(what: int) -> void:
+	if not is_instance_valid(barrage_salvage) or stage != Stage.COMBAT:
+		return
+	if what == NOTIFICATION_PAUSED and not hero.is_dead:
+		barrage.pause_round()
+		barrage_art.set_emissions(PackedInt32Array(), PackedInt32Array())
+		_refresh_salvage_lamps(barrage.salvage_charge)
+	elif what == NOTIFICATION_UNPAUSED:
+		_refresh_salvage_lamps(barrage.salvage_charge)
 
 
 func _return_home() -> void:
@@ -921,5 +1847,7 @@ func _return_home() -> void:
 
 
 func _exit_tree() -> void:
+	if story_active:
+		_release_story_control()
 	_clear_melee_feedback()
 	_restore_deck_pulse()

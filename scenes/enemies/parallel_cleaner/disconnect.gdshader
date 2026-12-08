@@ -6,6 +6,7 @@ uniform float left_drop = 0.0;
 uniform float right_drop = 0.0;
 uniform float claw_tuck : hint_range(0.0, 1.0) = 0.0;
 uniform float power_loss : hint_range(0.0, 1.0) = 0.0;
+uniform float standby_glow : hint_range(0.0, 1.0) = 0.0;
 uniform float foot_line = 0.8243;
 uniform bool mirrored = false;
 varying vec4 tint;
@@ -37,6 +38,10 @@ void fragment() {
 	float gray = dot(metal.rgb, vec3(0.30, 0.59, 0.11));
 	vec3 offline = mix(metal.rgb, vec3(gray), 0.83) * (0.67 - 0.55 * red_lamp);
 	metal.rgb = mix(metal.rgb, offline, power_loss);
+	// Red light washes over the folded shell and intensifies the built-in lamps.
+	vec3 red_metal = metal.rgb * vec3(1.0, 0.66, 0.62) + vec3(0.38, 0.045, 0.025) * (0.55 + gray * 0.45);
+	metal.rgb = mix(metal.rgb, red_metal, standby_glow * 0.82);
+	metal.rgb = mix(metal.rgb, vec3(1.0, 0.18, 0.10), standby_glow * red_lamp * 0.85);
 	metal.a *= step(source.x, 1.0) * step(0.0, source.y) * step(source.y, 1.0);
 	COLOR = metal * tint;
 }

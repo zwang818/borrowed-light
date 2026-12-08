@@ -5,6 +5,9 @@ const INPUT := preload("res://scenes/gameplay/input_bindings.gd")
 const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
 const AMMO_DISPLAY := preload("res://scenes/gameplay/scatter_ammo_display.gd")
 const CHECKPOINT_BEACON := preload("res://scenes/gameplay/checkpoint_beacon.gd")
+const HAULER_FIRST := preload("res://scenes/gameplay/spine_hauler_first.gd")
+const HAULER_SECOND := preload("res://tests/manual/b_combat/spine_hauler/second_playtest.gd")
+const HAULER_SECOND_SCENE := preload("res://tests/manual/b_combat/spine_hauler/spine_hauler_second_encounter.tscn")
 const CHECKPOINT_MARKERS := {
 	FLOW.SERVICE_CHECKPOINT: &"ServiceExit",
 	FLOW.PATROL_CHECKPOINT: &"PatrolApproach",
@@ -57,6 +60,10 @@ var protocol_draft_stop := 0
 var defense
 var signals
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
+var hauler_first: HAULER_FIRST
+var hauler_second: HAULER_SECOND
+var hauler_second_roster: Array[Node2D] = []
+var resume_hauler_second_combat := false
 var protocol_rail
 var demo_cleaner
 var patrol_guards: Array[CharacterBody2D] = []
@@ -107,8 +114,11 @@ func _enter_tree() -> void:
 	if tree_installed: return # A cancelled transactional transfer reattaches this room.
 	tree_installed = true
 	super._enter_tree()
-	$SpawnPoints/PlayerSpawn/Player.set_script(preload("res://scenes/gameplay/spine_flow_player.gd"))
+	$SpawnPoints/PlayerSpawn/Player.set_script(preload("res://tests/manual/b_combat/spine_hauler/second_player.gd"))
 	$SpawnPoints/CleanerSpawn/Cleaner.set_script(preload("res://scenes/gameplay/spine_patrol_demo.gd"))
+	hauler_second = HAULER_SECOND_SCENE.instantiate()
+	hauler_second.name = "HaulerSecondEncounter"
+	hauler_second.prepare_story_map($Map)
 
 func _ready() -> void:
 	# The base creates menus during _ready: establish the real save owner first.
@@ -126,7 +136,8 @@ func _ready() -> void:
 	entrance_hazards.process_mode = Node.PROCESS_MODE_DISABLED
 	entrance_hazards.hide()
 	if isolate_progress: save_path = ""
-	state = FLOW.sanitize(transfer_payload.get("state",save_data.get("spine_flow",{})))
+	var saved_flow: Variant = transfer_payload.get("state", save_data.get("spine_flow", {}))
+	state = FLOW.sanitize(saved_flow)
 	if transfer_payload.is_empty() and not save_data.has("spine_flow") and save_data.get("scatter_unlocked",false):
 		state.scatter_blueprint = true
 		state.assembled = true
@@ -196,6 +207,12 @@ func _ready() -> void:
 	_setup_top_notices(hud)
 	_setup_pressure_panel()
 	_setup_checkpoints()
+	hauler_first = HAULER_FIRST.new()
+	hauler_first.name = "HaulerFirstEncounter"
+	add_child(hauler_first)
+	hauler_first.configure(map, hero())
+	hauler_first.finished.connect(_on_hauler_first_finished)
+	_setup_hauler_second()
 	if resume_at_checkpoint:
 		var spawn := _retry_spawn()
 		if pending_live_snapshot.is_empty():
@@ -217,13 +234,29 @@ func _ready() -> void:
 			state.receipt_learned = true
 			hero().global_position = anchor("ScatterReturnEntry")
 	baseline_exit = exit_gate.is_open
+	var saved_exit: Dictionary = pending_live_snapshot.get("room", {}).get("story_gates", {}).get("p2_exit_door", {})
+	var legacy_flow: bool = not (saved_flow is Dictionary and saved_flow.has("hauler_second_cleared"))
+	if legacy_flow and state.assembled and (baseline_exit or saved_exit.get("open", false) == true
+			or saved_exit.get("opening", false) == true):
+		state.hauler_second_cleared = true
 	if not pending_live_snapshot.is_empty():
 		_apply_live_snapshot(pending_live_snapshot)
 		pending_live_snapshot = {}
+	if _hauler_second_done():
+		_restore_hauler_second_victory()
+	elif exit_gate.is_open or exit_gate.opening or baseline_exit:
+		# Bring incomplete journeys back to the approach if their old spawn is beyond the gate.
+		if exit_gate.to_local(hero().global_position).x >= -exit_gate.size.x:
+			hero().global_position = hauler_second.get_node("Second/Spawn").global_position
+			hero().reset_physics_interpolation()
+		baseline_exit = false
+		exit_gate.set_open(false)
 	protocol_rail.set_powered(state.receipt_learned)
 	hero().protocol_after_move = _after_player_move
 	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
 	story_ready = true
+	if resume_hauler_second_combat and not _hauler_second_done():
+		_begin_hauler_second(true)
 	_after_player_move()
 	entry_ready = true
 	_update_camera()
@@ -236,6 +269,54 @@ func _ready() -> void:
 	if not defer_entry_save and not save_path.is_empty() and transfer_payload.is_empty():
 		_save_progress(false)
 	if not get_tree().root.has_node("EntryLoading"): on_entry_revealed()
+
+func _setup_hauler_second() -> void:
+	hauler_second.bind_story(map, hero(), $Camera2D, exit_gate, menus, state.capacity)
+	hauler_second.story_defeated.connect(_on_hauler_second_defeated)
+	add_child(hauler_second)
+	# Put the existing player and encounter fixtures in one Y-sort without moving the player node.
+	y_sort_enabled = true
+	$SpawnPoints.y_sort_enabled = true
+	$SpawnPoints/PlayerSpawn.y_sort_enabled = true
+	hauler_second.y_sort_enabled = true
+	for marker_name: StringName in HAULER_SECOND.SENTRY_MARKERS:
+		var marker := map.get_node(NodePath("Markers/" + String(marker_name)))
+		for unit in enemies:
+			if unit.entity_id == marker.object_id:
+				hauler_second_roster.append(unit)
+				break
+
+func _hauler_second_done() -> bool:
+	return state.hauler_second_cleared or state.completed
+
+func _begin_hauler_second(resume_combat := false) -> void:
+	refill_time = -1.0
+	hero().set_protocol_active(false)
+	hauler_second.begin_story(hauler_second_roster, resume_combat)
+
+func _mark_hauler_second_roster_cleared() -> void:
+	for sentry in hauler_second_roster:
+		var snapshot: Dictionary = sentry.get_combat_state()
+		snapshot.health = 0
+		snapshot.alive = false
+		if sentry.health > 0:
+			sentry.restore_combat_state(snapshot)
+		sentry.hide()
+		baselines[enemies.find(sentry)] = {"position": sentry.global_position, "state": snapshot}
+
+func _restore_hauler_second_victory() -> void:
+	_mark_hauler_second_roster_cleared()
+	baseline_exit = true
+	hauler_second.show_story_victory(state.hauler_second_valves)
+
+func _on_hauler_second_defeated(broken_valves: int) -> void:
+	state.hauler_second_cleared = true
+	state.hauler_second_valves = broken_valves
+	baseline_exit = true
+	_mark_hauler_second_roster_cleared()
+	$Camera2D.offset = Vector2.ZERO
+	if _save_progress(false):
+		_show_status_message("回流清运机已停机。前往胸腔闸门。")
 
 func _spawn_gate_sentry() -> void:
 	var unit = preload("res://scenes/enemies/sentry/sentry.tscn").instantiate()
@@ -286,8 +367,12 @@ func _sentry_on_screen(enemy: Node2D) -> bool:
 	return super._sentry_on_screen(enemy) and _line_clear(hero().global_position,enemy.global_position)
 
 func _cleaner_on_screen(enemy: Node2D) -> bool:
-	return (story_ready and guard_alerted and patrol_intro == null and super._cleaner_on_screen(enemy)
+	return (story_ready and guard_alerted and patrol_intro == null
+		and not _hauler_first_owns_deck(enemy.global_position) and super._cleaner_on_screen(enemy)
 		and _line_clear(hero().global_position,enemy.global_position))
+
+func _hauler_first_owns_deck(at: Vector2) -> bool:
+	return is_instance_valid(hauler_first) and hauler_first.active and hauler_first.contains(at)
 
 func _in_guard_patrol_area(position: Vector2) -> bool:
 	# The reservation follows the inner edges of the two deck bands.
@@ -297,6 +382,8 @@ func _line_clear(from: Vector2, to: Vector2) -> bool:
 	return get_world_2d().direct_space_state.intersect_ray(PhysicsRayQueryParameters2D.create(from,to,1)).is_empty()
 
 func _update_camera() -> void:
+	if is_instance_valid(hauler_second) and hauler_second.story_active:
+		return
 	super._update_camera()
 	if hatch_camera_weight > 0.0:
 		var target := interaction_points["MaintenanceHatch"].global_position
@@ -324,6 +411,7 @@ func _frame_camera(bounds: Rect2, weight: float, zoom_limit: float) -> void:
 func _process(delta: float) -> void:
 	if not story_ready: return
 	_update_camera()
+	hauler_first.apply_camera($Camera2D, delta)
 	health_display.set_health(hero().health,hero().max_health)
 	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
 	hero().modulate = Color(0.62,0.83,0.92,0.82) if hero().has_protocol else Color.WHITE
@@ -337,12 +425,18 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not story_ready: return
 	guard_patrol_time = fposmod(guard_patrol_time + delta, GUARD_PATROL_CYCLE)
-	if hero().is_dead or busy: return
+	if hero().is_dead or busy or hauler_second.story_active: return
 	if hero().controls_enabled:
 		for id in checkpoint_beacons:
 			if id == FLOW.SERVICE_CHECKPOINT and not state.hatch_open: continue
 			checkpoint_beacons[id].check_contact(hero().global_position, id != state.checkpoint)
-		if patrol_reminder_pending or (not patrol_intro_seen and not state.receipt_learned):
+		if state.hatch_open and not state.hauler_first_cleared and hauler_first.try_begin():
+			hero().pulse_gun.cancel()
+		if state.assembled and not hauler_first.active and not _hauler_second_done() \
+				and hauler_second.story_trigger_reached(hero().global_position):
+			_begin_hauler_second()
+			return
+		if not hauler_first.active and (patrol_reminder_pending or (not patrol_intro_seen and not state.receipt_learned)):
 			_update_patrol_notice()
 	if not record_cued and hero().global_position.distance_to(map.get_node("RouteWaypoints/RecordRoute/Point00").global_position) < 110:
 		record_cued = true
@@ -367,7 +461,7 @@ func _physics_process(delta: float) -> void:
 	var at_thorax_exit: bool = hero().global_position.distance_to(anchor("ThoraxEntry")) < 76
 	if not at_thorax_exit:
 		thorax_exit_retry_blocked = false
-	elif exit_gate.is_open and not thorax_exit_retry_blocked:
+	elif _hauler_second_done() and exit_gate.is_open and not thorax_exit_retry_blocked:
 		_finish_level()
 
 func _setup_top_notices(hud: CanvasLayer) -> void:
@@ -511,10 +605,14 @@ func _activate_checkpoint(id: String) -> void:
 	beacon.activated = true
 	_show_status_message("存档点已保存")
 
+func _on_hauler_first_finished() -> void:
+	state.hauler_first_cleared = true
+	_save_progress(false)
+
 func _test_protocol_active() -> bool:
 	# Read the regional boundary at the player's current position, including the crossing frame.
 	return story_ready and state.receipt_learned and not hero().is_dead \
-		and not protocol_suspended and _in_protocol_area(hero().global_position)
+		and not hauler_second.story_active and not protocol_suspended and _in_protocol_area(hero().global_position)
 
 func _after_player_move() -> void:
 	_sync_protocol()
@@ -630,7 +728,8 @@ func _interaction_candidates() -> Dictionary:
 	return candidates
 
 func _can_interact() -> bool:
-	return story_ready and not get_tree().paused and not busy and not hero().is_dead and hero().controls_enabled
+	return story_ready and not get_tree().paused and not busy and not hero().is_dead \
+		and hero().controls_enabled and not hauler_first.active and not hauler_second.story_active
 
 func _nearest_interaction(origin: Vector2, candidates: Dictionary) -> String:
 	var nearest := ""
@@ -644,7 +743,7 @@ func _nearest_interaction(origin: Vector2, candidates: Dictionary) -> String:
 
 func _update_interaction_prompts() -> void:
 	var origin: Vector2 = hero().global_position
-	var candidates := _interaction_candidates()
+	var candidates := {} if hauler_first.active or hauler_second.story_active else _interaction_candidates()
 	var nearest := _nearest_interaction(origin, candidates) if _can_interact() else ""
 	for key in interaction_points:
 		var point := interaction_points[key]
@@ -663,6 +762,10 @@ func _show_status_message(message: String, seconds := 2.5) -> void:
 
 func _update_status(delta: float) -> void:
 	status_message_left = maxf(0.0, status_message_left - delta)
+	if hauler_first.active:
+		status_notice.visible = not hero().is_dead
+		status_label.text = hauler_first.status_text()
+		return
 	var showing_patrol := patrol_intro != null or patrol_guide.visible
 	var lines: Array[String] = []
 	if not showing_patrol and hero().has_protocol and refill_time < 0.0:
@@ -729,6 +832,8 @@ func _interact(key: String) -> void:
 		"ExitTerminal":
 			if not state.assembled:
 				_talk("胸腔接头",["神明|胸腔的接口需要你的双臂模块。先把右臂带回来，小一。"],func(): pass)
+			elif not _hauler_second_done():
+				_talk("胸腔接头",["神明|回流清运机锁住了闸门。切断炮阵供能，闸门才会开启。"],func(): pass)
 			else:
 				_talk("胸腔接头",["神明|沿着这些管线走，小一。我在更深的地方。"],func(): exit_gate.unlock())
 	_update_interaction_prompts()
@@ -823,7 +928,7 @@ func _transfer_at_reader(destination_key: String) -> void:
 		menus.unlock_achievement("spine_quiet_transfer")
 
 func _on_player_died() -> void:
-	if death_pending: return
+	if death_pending or (is_instance_valid(hauler_second) and hauler_second.story_active): return
 	_stop_hatch_preview()
 	_stop_patrol_intro()
 	if story_ready:
@@ -911,6 +1016,9 @@ func _stop_hatch_preview() -> void:
 	$Camera2D.force_update_scroll()
 
 func _retry() -> void:
+	if is_instance_valid(hauler_second) and hauler_second.story_active:
+		hauler_second.retry_story()
+		return
 	_stop_hatch_preview()
 	_stop_patrol_intro()
 	busy = false
@@ -924,6 +1032,9 @@ func _retry() -> void:
 	guard_alerted = false
 	guard_patrol_time = 0.0
 	menus.close_and_resume()
+	var interrupted_hauler := hauler_first.active
+	if not state.hauler_first_cleared:
+		hauler_first.reset()
 	for unit in enemies:
 		if unit is CharacterBody2D:
 			unit.home = unit.get_meta("story_patrol_home", unit.home)
@@ -936,7 +1047,9 @@ func _retry() -> void:
 	hero().pressure = state.ammo
 	hero().scatter_unlocked = state.assembled
 	hero().set_protocol_active(false)
-	hero().global_position = _retry_spawn()
+	var spawn := hauler_first.retry_position() if interrupted_hauler and state.checkpoint == "entry" else _retry_spawn()
+	hero().global_position = spawn
+	$Camera2D.offset = Vector2.ZERO
 	exit_gate.set_open(baseline_exit)
 	_door("p2_defense_isolation_gate").set_open(false)
 	map.set_service_passage_state(map.ServicePassage.OPEN if state.hatch_open else (map.ServicePassage.REVEALED if state.first_fall else map.ServicePassage.CONCEALED))
@@ -1043,7 +1156,8 @@ func _capture_room_snapshot(player: Node2D) -> Dictionary:
 	snapshot.room["story_runtime"] = {"protocol_suspended": protocol_suspended,
 		"record_cued": record_cued, "patrol_intro_seen": patrol_intro_seen, "patrol_reminder_pending": patrol_reminder_pending,
 		"demo_loop_time": demo_cleaner.loop_time,
-		"guard_patrol_time": guard_patrol_time, "guard_formation": GUARD_FORMATION_VERSION, "guard_alerted": guard_alerted}
+		"guard_patrol_time": guard_patrol_time, "guard_formation": GUARD_FORMATION_VERSION, "guard_alerted": guard_alerted,
+		"hauler_first_active": hauler_first.active, "hauler_second_combat": hauler_second.owns_story_checkpoint()}
 	return snapshot
 
 func _partition_overlaps(actor: Node2D, position: Vector2, include_far_side := false) -> bool:
@@ -1079,6 +1193,14 @@ func _update_saved_guard_positions(snapshot: Dictionary, runtime: Dictionary, ol
 
 func _apply_live_snapshot(snapshot: Dictionary) -> void:
 	var runtime: Dictionary = snapshot.room.get("story_runtime",{})
+	resume_hauler_second_combat = state.assembled and not _hauler_second_done() \
+		and runtime.get("hauler_second_combat", false) == true
+	if resume_hauler_second_combat:
+		snapshot = JOURNEY.SNAPSHOT.with_player_spawn(snapshot, hauler_second.story_checkpoint_spawn())
+		snapshot.projectiles = []
+	if not state.hauler_first_cleared and runtime.get("hauler_first_active", false) == true:
+		snapshot = JOURNEY.SNAPSHOT.with_player_spawn(snapshot, hauler_first.retry_position())
+		snapshot.projectiles = []
 	var patrol_time: Variant = runtime.get("guard_patrol_time", 0.0)
 	guard_patrol_time = fposmod(float(patrol_time), GUARD_PATROL_CYCLE) if JOURNEY.SNAPSHOT.number(patrol_time) else 0.0
 	var partition: Dictionary = snapshot.room.get("story_gates", {}).get("p2_authorized_door", {})
@@ -1127,7 +1249,7 @@ func on_entry_revealed() -> void:
 		menus.show_death(state.checkpoint != "entry")
 
 func _finish_level() -> void:
-	if busy: return
+	if busy or not _hauler_second_done(): return
 	var completed_before: bool = state.completed
 	state.completed = true
 	if not _save_progress(false):

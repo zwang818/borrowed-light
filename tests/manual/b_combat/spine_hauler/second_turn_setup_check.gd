@@ -42,6 +42,7 @@ func run() -> void:
 	var last_shuffle_tick := -1
 	var turn_tick := -1
 	var handed_off := false
+	var crossing_feet := Vector2.INF
 	var max_pin_drift := 0.0
 	for tick in 1050:
 		if stride.state in [stride.State.SHUFFLE, stride.State.TURN]:
@@ -57,6 +58,19 @@ func run() -> void:
 			var invalid := plan.duplicate()
 			invalid.at = Vector2(plan.at) + Vector2(20, 0) * stride.pixel_scale
 			assert(not stride.next_turn_segment_clear(invalid, feet), "A stale root joined the turn")
+			if not crossing_feet.is_finite():
+				# Cross the tracking sector at F12 while leaving the committed
+				# segment physically clear; the planted claws must still hand off.
+				for sector in 8:
+					var point: Vector2 = stride._head() + Vector2.from_angle(sector * PI / 4.0) * 108.0
+					if (sector == plan.wanted or not room.combat._inside(point)
+							or not room.combat.body_fits(point, room.combat.player_radius)):
+						continue
+					hero.global_position = point
+					if stride._opening_player_clearance(point, stride._section_positions()) > 0.0 and stride.next_turn_segment_clear(plan, point):
+						crossing_feet = point
+						break
+				assert(crossing_feet.is_finite(), "Fixture requires a safe change of bearing")
 		if turn_tick < 0 and stride.state == stride.State.TURN and stride.clip == "turn/SW_S" and stride.frame == 0:
 			assert(left_end.size() == 6)
 			var turn_start: PackedVector2Array = stride.art.visible_tips[0] + stride.art.visible_tips[1]
@@ -64,10 +78,12 @@ func run() -> void:
 				assert(left_end[toe].distance_to(turn_start[toe]) <= stride.pixel_scale)
 			turn_tick = tick
 			assert(turn_tick == last_shuffle_tick + 1)
+			assert(crossing_feet.is_finite() and room.runner.feet.global_position.is_equal_approx(crossing_feet))
+			hero.global_position = feet
 		if turn_tick >= 0 and (room.skills.active == room.skills.Skill.CLAW or stride.state == stride.State.WALK):
 			handed_off = true
 			break
-		assert(room.runner.feet.global_position.is_equal_approx(feet))
+		assert(room.runner.feet.global_position.is_equal_approx(crossing_feet if crossing_feet.is_finite() and turn_tick < 0 else feet))
 		await physics_frame
 
 	assert(turn_tick >= 0 and handed_off and max_pin_drift <= 1.0)

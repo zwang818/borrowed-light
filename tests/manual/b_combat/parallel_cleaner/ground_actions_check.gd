@@ -363,8 +363,11 @@ func run() -> void:
 	room.player.invulnerability_remaining = 0.0
 	room.player.apply_damage(room.player.max_health)
 	assert(paused and boss.leftover_silk.is_empty() and room.camera.offset == room.shake_base)
-	var retry: Button = room.game_menus.find_children("*", "Button", true, false).filter(func(button: Button): return button.text == "重试")[0]
+	var menus = room.game_menus
+	assert(await until(func(): return menus.recovery_phase == menus.RecoveryPhase.WAITING))
+	var retry: Button = menus.find_children("*", "Button", true, false).filter(func(button: Button): return button.text == "重试")[0]
 	retry.pressed.emit()
+	assert(await until(func(): return menus.recovery_phase == menus.RecoveryPhase.IDLE))
 	assert(not paused and not is_instance_valid(room.boss) and room.camera.offset == room.shake_base)
 	room.queue_free()
 	await process_frame

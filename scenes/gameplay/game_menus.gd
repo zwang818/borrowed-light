@@ -46,6 +46,7 @@ var achievement_progress: Dictionary = {}
 var page: Page = Page.CLOSED
 var death_at_checkpoint := false
 var death_retry_hint := ""
+var death_retry_shortcut: Shortcut
 var recovery_player: CharacterBody2D
 var recovery_phase := RecoveryPhase.IDLE
 var _recovery_revision := 0
@@ -339,7 +340,7 @@ func _show_page(next_page: Page) -> void:
 			_label("信号中断", 34, Color(0.96, 0.9, 0.73))
 			var default_hint := "重试将回到存档点" if death_at_checkpoint else "重试将回到本房间入口"
 			_label(death_retry_hint if not death_retry_hint.is_empty() else default_hint, 16, Color(0.65, 0.75, 0.77))
-			_button("重试", _request_retry)
+			_button("重试", _request_retry, death_retry_shortcut)
 			_button("返回首页", func(): title_requested.emit())
 	var first_button := _content.find_children("*", "Button", false, false)
 	if not first_button.is_empty():
@@ -465,9 +466,10 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	return label
 
 
-func _button(text: String, callback: Callable) -> void:
+func _button(text: String, callback: Callable, shortcut: Shortcut = null) -> void:
 	var button := Button.new()
 	button.text = text
+	button.shortcut = shortcut
 	button.custom_minimum_size.y = 44
 	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_color", Color(0.9, 0.94, 0.91))

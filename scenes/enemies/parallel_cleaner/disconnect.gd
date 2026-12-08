@@ -9,13 +9,16 @@ const STRUT := preload("res://assets/audio/mechanicals/disconnect_strut.wav")
 const CHASSIS := preload("res://assets/audio/mechanicals/disconnect_chassis.wav")
 const RELAY := preload("res://assets/audio/mechanicals/01_servo_warning.wav")
 const LATCH := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
+const TENSION_AUDIO := preload("res://assets/audio/mechanicals/disconnect_steel_strain.wav")
+const SNAP_AUDIO := preload("res://assets/audio/mechanicals/disconnect_steel_release.wav")
+const TENSION_AT := 0.62
 const HITSTOP := 0.06
 const KNEEL := 0.21
-const PULL := 0.57
-const UNPLUG := 0.66
-const SLAM := 0.84
+const PULL := 1.58
+const UNPLUG := 1.82
+const SLAM := 2.00
 const VICTORY_AT := SLAM + 0.20
-const END := 1.30
+const END := 2.46
 const LEFT_PORT := Vector2(76, 55)
 const RIGHT_PORT := Vector2(135, 54)
 # These must match the deformation of the upper armor in disconnect.gdshader.
@@ -34,13 +37,14 @@ var prior_speed := 1.0
 var struck_pose: Sprite2D
 var hit_at := Vector2.INF
 var socket_left := true
-var socket_assigned := false
 var left_drop := 0.0
 var right_drop := 0.0
 var foot_line := 0.0
 var reaches_from := Vector2.ZERO
 var shoulder := Vector2.ZERO
 var body_shift := Vector2.ZERO
+var body_compression := 1.0
+var tension_audio: AudioStreamPlayer
 var approach_offset := Vector2.ZERO
 var standby_audio: AudioStreamPlayer
 var execution_time := 0.0:
@@ -94,12 +98,12 @@ func configure(texture: Texture2D, anchor: Vector2, art_scale: float, mirrored: 
 
 func set_stand(world_position: Vector2) -> void:
 	socket_left = to_local(world_position).x < 0.0
-	socket_assigned = true
 	fixture.show()
 	fixture.queue_redraw()
 
 
 func leave_wreck() -> void:
+	fold.set_shader_parameter("standby_glow", 0.0)
 	_set_fold(0.55, 0.51, 1.0)
 	shell.show()
 	fixture.show()
@@ -116,10 +120,12 @@ func wait_at_socket(original: Sprite2D) -> void:
 	execution_time = 0.0
 	clock = KNEEL
 	ready_to_unplug = true
+	fold.set_shader_parameter("standby_glow", 1.0)
 	struck_pose.hide()
 	shell.show()
 	details.show()
 	_stop_relay()
+	_stop_tension_audio()
 	set_process(true)
 
 
@@ -169,6 +175,7 @@ func _process(delta: float) -> void:
 	if ready_to_unplug:
 		var twitch := pow(maxf(0.0, sin((clock - KNEEL) * 11.0)), 3.0)
 		_set_fold(0.42, 0.02 - twitch * 0.036, 0.0)
+		fold.set_shader_parameter("standby_glow", _standby_pulse())
 		if int((clock - KNEEL) / 1.65) > int((previous - KNEEL) / 1.65):
 			standby_audio = _sound(RELAY, -23.0)
 	else:
@@ -179,6 +186,7 @@ func _process(delta: float) -> void:
 
 func execute(feet: Vector2, arm_root: Vector2, step_in: Vector2) -> void:
 	ready_to_unplug = false
+	fold.set_shader_parameter("standby_glow", 0.0)
 	reaches_from = to_local(feet)
 	shoulder = to_local(arm_root)
 	approach_offset = step_in
@@ -188,24 +196,44 @@ func execute(feet: Vector2, arm_root: Vector2, step_in: Vector2) -> void:
 	animation.play(&"unplug")
 
 
+func _pulse(time: float, start: float, peak: float, hold: float, finish: float) -> float:
+	return smoothstep(start, peak, time) * (1.0 - smoothstep(hold, finish, time))
+
+
+func _strain(time: float) -> float:
+	var first := 0.77 * _pulse(time, 0.37, 0.54, 0.63, 0.73)
+	var contest := 0.85 * _pulse(time, 0.65, 0.91, 1.00, 1.13)
+	var pull := _pulse(time, 1.10, 1.68, UNPLUG, UNPLUG + 0.03)
+	return maxf(first, maxf(contest, pull))
+
+
 func _animate_execution(previous: float, time: float) -> void:
-	var brace := (smoothstep(0.15, 0.32, time) - smoothstep(0.35, PULL, time)) * 0.09
-	brace += smoothstep(PULL, UNPLUG, time) * 0.13
-	var shift := -5.0 * smoothstep(0.03, 0.20, time)
-	shift += 3.0 * (smoothstep(0.21, 0.32, time) - smoothstep(0.35, 0.47, time))
-	shift += 13.0 * smoothstep(PULL, 0.77, time)
+	var force := _strain(time)
+	var tension := _pulse(time, 0.48, 0.65, UNPLUG, UNPLUG + 0.04)
+	var brace := 0.14 * force + 0.03 * tension
+	var lean_in := _pulse(time, 0.10, 0.31, 0.37, 0.54)
+	var pull_back := 6.5 * force + 2.0 * tension
+	var recoil := _pulse(time, UNPLUG, UNPLUG + 0.065, UNPLUG + 0.09, SLAM)
+	var foot_slip := _pulse(time, 0.88, 1.01, 1.70, SLAM) * 2.7
+	var shiver := sin(time * 51.0) * 0.48 * force * tension
 	var away := _pull_direction()
-	body_shift = approach_offset * (1.0 - smoothstep(0.0, 0.14, time))
-	body_shift += Vector2(away.x, 0.3 * away.y) * shift
+	body_compression = 1.0 - 0.105 * force - 0.028 * tension + 0.018 * recoil
+	var step_time := clampf(approach_offset.length() / 220.0, 0.21, 0.31)
+	body_shift = approach_offset * (1.0 - smoothstep(0.0, step_time, time))
+	body_shift += away * (pull_back - 4.0 * lean_in + 16.0 * recoil + foot_slip + shiver)
+	body_shift.y += 1.5 * force + 1.8 * recoil
+
 	var fall := ease(clampf((time - UNPLUG) / (SLAM - UNPLUG), 0.0, 1.0), 2.5)
-	var rebound := smoothstep(SLAM, 0.88, time) - smoothstep(0.88, 0.97, time)
+	var rebound := _pulse(time, SLAM, SLAM + 0.04, SLAM + 0.04, SLAM + 0.13)
 	_set_fold(0.42 + 0.13 * fall - 0.023 * rebound, 0.02 - brace + 0.62 * fall - 0.05 * rebound, float(time >= UNPLUG))
-	if previous < 0.30 and time >= 0.30:
-		_sound(LATCH, -17.0)
-	if previous < UNPLUG and time >= UNPLUG:
+	if previous < 0.36 and time >= 0.36:
+		_sound(LATCH, -18.0)
+	if previous < TENSION_AT and time >= TENSION_AT:
 		_stop_relay()
-		_sound(LATCH, -3.0)
-		_sound(CONTACT, -7.0)
+		tension_audio = _sound(TENSION_AUDIO, 0.0)
+	if previous < UNPLUG and time >= UNPLUG:
+		_stop_tension_audio()
+		_sound(SNAP_AUDIO, 0.0)
 	if previous < SLAM and time >= SLAM:
 		_sound(CHASSIS, -2.0)
 		chassis_landed.emit()
@@ -255,32 +283,34 @@ func _plug_tip(port: Vector2) -> Vector2:
 		return port
 	var time := execution_time
 	var away := _pull_direction()
-	var loosen := smoothstep(0.19, 0.32, time) - smoothstep(0.35, 0.46, time)
-	var tip := port + away * (2.5 * loosen + 4.0 * smoothstep(PULL, UNPLUG, time))
+	var jam := smoothstep(0.91, 1.00, time) * (1.0 - smoothstep(UNPLUG, SLAM, time))
+	var tight := 1.2 * _strain(time) + 6.0 * jam + 3.0 * smoothstep(PULL, UNPLUG, time)
+	var tip := port + away * tight
 	if time >= UNPLUG:
-		var pull := smoothstep(UNPLUG, 0.79, time)
-		tip += away * (4.0 + 17.0 * pull) + Vector2(0.0, lerpf(-3.0, 7.0, pull))
+		var recoil := smoothstep(UNPLUG, UNPLUG + 0.075, time)
+		tip += away * (3.0 + 20.0 * recoil)
+		tip.y += lerpf(-3.0, 9.0, recoil)
 	return tip
+
+
+func _standby_pulse() -> float:
+	return pow(0.5 + 0.5 * cos((clock - KNEEL) * TAU / 1.05), 2.0)
 
 
 func _draw_fixture() -> void:
 	var port := _armor_point(_socket_pixel()).round()
 	var powered := ready_to_unplug or (executing and execution_time < UNPLUG)
-	var pulse := 0.0
-	if ready_to_unplug and socket_assigned:
-		pulse = pow(0.5 + 0.5 * cos((clock - KNEEL) * TAU / 0.86), 2.0)
-		fixture.draw_circle(port, 14.0, Color(1.0, 0.58, 0.28, 0.05 + pulse * 0.12))
-		fixture.draw_circle(port, 9.0, Color(1.0, 0.70, 0.41, 0.08 + pulse * 0.20))
-		fixture.draw_arc(port, 8.0 + 5.0 * (1.0 - pulse), 0.0, TAU, 24, Color(1.0, 0.78, 0.47, pulse * 0.65), 1.0, true)
 
 	var bezel := Color("8c7e68") if powered else Color("4d5048")
 	fixture.draw_rect(Rect2(port - Vector2(6, 4), Vector2(12, 8)), Color("181b1a"))
 	fixture.draw_rect(Rect2(port - Vector2(5, 3), Vector2(10, 6)), bezel, false, 1)
 	fixture.draw_rect(Rect2(port - Vector2(3, 2), Vector2(6, 4)), Color("090d0e"))
 	if powered:
-		var lamp := Color("d47538").lerp(Color("fff0ad"), 0.18 + 0.82 * pulse)
+		var lamp := Color("d9914b")
+		if ready_to_unplug:
+			lamp = Color("672126").lerp(Color("ff6654"), _standby_pulse())
 		fixture.draw_rect(Rect2(port + Vector2(-2, -2), Vector2(4, 3)), lamp)
-		fixture.draw_rect(Rect2(port + Vector2(-1, -2), Vector2(2, 1)), Color("fff0b8"))
+		fixture.draw_rect(Rect2(port + Vector2(-1, -2), Vector2(2, 1)), lamp.lightened(0.24))
 
 
 func _draw_details() -> void:
@@ -301,19 +331,21 @@ func _draw_details() -> void:
 		var pixel := _socket_pixel()
 		var inboard := 1.0 if pixel == LEFT_PORT else -1.0
 		var cable_start := _armor_point(pixel + Vector2(inboard * 9.0, -6.0)).round()
-		var bend := (cable_start + tip) * 0.5 + Vector2(0, 1.0 if not unplugged else 8.0)
+		var slack := lerpf(6.0, 0.5, _strain(time)) if not unplugged else 12.0
+		var whip := 0.0 if not unplugged else sin((time - UNPLUG) * 39.0) * 5.0 * (1.0 - smoothstep(UNPLUG, SLAM, time))
+		var bend := (cable_start + tip) * 0.5 + Vector2(0, slack + whip)
 		var cable := PackedVector2Array([cable_start, bend.round(), tip.round()])
 		details.draw_polyline(cable, Color("1a191b"), 3)
 		details.draw_polyline(cable, Color("906e4e"), 1)
-		if time < 0.18 or unplugged:
+		if time < 0.36 or time > 0.95:
 			details.draw_rect(Rect2(tip.round() - Vector2(3, 2), Vector2(6, 4)), Color("2b2825"))
 			details.draw_rect(Rect2(tip.round() - Vector2(2, 1), Vector2(4, 1)), Color("dcaa68"))
 
 	if time < SLAM:
 		var rest := reaches_from + body_shift + Vector2(away.x * -8.0, -14.0)
-		var hand := rest.lerp(tip, smoothstep(0.03, 0.18, time)).round()
-		var shoulder_now := shoulder + body_shift
-		var elbow := shoulder_now.lerp(hand, 0.53) + Vector2(0, lerpf(8.0, 2.0, smoothstep(PULL, UNPLUG, time)))
+		var hand := rest.lerp(tip, smoothstep(0.12, 0.36, time)).round()
+		var shoulder_now := reaches_from + (shoulder - reaches_from) * Vector2(1.0, body_compression) + body_shift
+		var elbow := shoulder_now.lerp(hand, 0.55) + Vector2(0, lerpf(10.0, 2.0, _strain(time)))
 		var arm := PackedVector2Array([shoulder_now.round(), elbow.round(), hand])
 		details.draw_polyline(arm, Color("282325"), 8)
 		details.draw_line(arm[0], arm[1], Color("b88d68"), 5)
@@ -322,8 +354,27 @@ func _draw_details() -> void:
 		details.draw_rect(Rect2(arm[1] - Vector2(2, 2), Vector2(4, 4)), Color("694d3a"))
 		details.draw_rect(Rect2(hand - Vector2(3, 2), Vector2(6, 5)), Color("5c493a"))
 		details.draw_rect(Rect2(hand - Vector2(2, 2), Vector2(4, 2)), Color("e0bd91"))
+		if time >= 0.93 and not unplugged:
+			_draw_socket_arc(port, tip, time)
+		var scuff := 0.72 * _pulse(time, 0.91, 1.00, 1.03, 1.19) + _pulse(time, UNPLUG, UNPLUG + 0.05, UNPLUG + 0.07, SLAM)
+		if scuff > 0.02:
+			for i in 5:
+				var at := reaches_from + away * (3.0 + 14.0 * scuff + i * 2.2) + Vector2(0, (i % 3 - 1) * 2.0)
+				details.draw_rect(Rect2(at.round(), Vector2(3, 1)), Color(0.69, 0.60, 0.45, scuff * (0.72 - i * 0.095)))
+
 	if unplugged and time < UNPLUG + 0.14:
 		_draw_glint(port, (time - UNPLUG) / 0.14, 1.45)
+
+
+func _draw_socket_arc(port: Vector2, tip: Vector2, time: float) -> void:
+	var power := _pulse(time, 0.93, 0.99, 1.02, 1.07) + _pulse(time, 1.30, 1.39, 1.45, 1.55)
+	power += _pulse(time, 1.67, 1.74, 1.77, UNPLUG)
+	if power < 0.10:
+		return
+	var path := PackedVector2Array([port, port.lerp(tip, 0.32) + Vector2(0, -3), tip.lerp(port, 0.32) + Vector2(0, 2), tip])
+	details.draw_polyline(path, Color(0.36, 0.73, 1.0, power * 0.5), 3)
+	details.draw_polyline(path, Color(0.83, 0.96, 1.0, power), 1)
+	details.draw_rect(Rect2(port + Vector2(2, -7.0 - 3.0 * power), Vector2(2, 2)), Color(0.89, 0.97, 1.0, power))
 
 
 func _draw_glint(at: Vector2, age: float, size: float) -> void:
@@ -341,6 +392,13 @@ func _stop_relay() -> void:
 		standby_audio.stop()
 		standby_audio.queue_free()
 		standby_audio = null
+
+
+func _stop_tension_audio() -> void:
+	if is_instance_valid(tension_audio):
+		tension_audio.stop()
+		tension_audio.queue_free()
+		tension_audio = null
 
 
 func _sound(stream: AudioStream, db: float) -> AudioStreamPlayer:

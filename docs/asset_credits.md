@@ -65,7 +65,9 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 
 运行资源和测试房共用 `assets/sprites/enemies/parallel_cleaner/`。Boss 身体动作来自团队的项目素材包，PixelFX 图集、帧数据和原许可随素材保存。[来源与许可索引](../tests/manual/b_combat/parallel_cleaner/README.md#素材来源)
 
-「并联断开」使用原并联清扫者机身图和现有 Noto Sans SC 字体。最后一击、支腿落点、机身砸地和胜利收束音为项目原创合成。待拔电伺服声和插头卡扣声使用项目内已有的机械音试听素材，适用范围见[音效声明](../assets/audio/mechanicals/README.md)。[合成音说明](../assets/audio/README.md#并联断开)
+吐丝收线、短夹、宽扫、重砸、抓投和半血清场使用 `assets/audio/parallel_cleaner/` 中本项目原创合成的 22 段声音，无第三方录音或采样。[战斗音效说明](../assets/audio/README.md#并联清扫者战斗音效)
+
+「并联断开」使用原并联清扫者机身图和现有 Noto Sans SC 字体。最后一击、支腿落点、机身砸地、拔电拉扯与松脱和胜利收束音为项目原创合成。待拔电伺服声和插头卡扣声使用项目内已有的机械音试听素材，适用范围见[音效声明](../assets/audio/mechanicals/README.md)。[合成音说明](../assets/audio/README.md#并联断开)
 
 ## 定向脉冲、分裂散射与脊柱入口防线
 
@@ -80,5 +82,7 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 ## 回流清运机灰盒
 
 团队提供的机身、登台、爬行、小碎步、转身和技能序列以图集和逐帧挂点存放在 `tests/manual/b_combat/spine_hauler/art/`。运行场景与动作参考场景共用源文件。[二次遭遇来源](../tests/manual/b_combat/spine_hauler/art/second_encounter/NOTICE.md)、[技能来源](../tests/manual/b_combat/spine_hauler/art/second_encounter/skills/NOTICE.md)、[初遇来源](../tests/manual/b_combat/spine_hauler/art/first_fight/NOTICE.md)和目录内的许可随资源交付。课程项目以外单独分发动作用图时，需核对对应素材声明。
+
+正式脊柱与 Valve2 灰盒共用 `art/long_claw_turret/` 的项目长爪模型出帧和推进动画、`art/valve_damage/` 的三次受击图集，以及 `art/stationary_barrage_fx/` 的炮口、弹道和撞击粒子。入场残骸用原哨机贴图实时组装。炮阵所用 PixelFX 运行依赖随项目保留上游修订和 MIT 许可。 [炮阵与阀体素材来源](../tests/manual/b_combat/spine_hauler/README.md#哨机甲板四阀追击) · [PixelFX 许可](../addons/pixelfx_particles/LICENSE)
 
 新增的 PixelFX 依赖包括火球、落地尘环、气流箭头和速度尾迹，沿用仓库所附 [上游版本](../addons/pixelfx_particles/UPSTREAM.txt)与 [MIT 许可](../addons/pixelfx_particles/LICENSE)。

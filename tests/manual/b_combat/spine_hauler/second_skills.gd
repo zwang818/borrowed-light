@@ -28,6 +28,11 @@ const DASH_LIFT_EPS := 1.2
 const COOLDOWNS := [0.0, 1.90, 12.8, 3.45, 2.40, 3.25]
 const BETWEEN_ATTACKS := 0.32
 const DECISION_INTERVAL := 0.10
+const SWEEP_COUNTER_SECONDS := 1.75
+const DASH_COUNTER_SECONDS := 1.85
+const VALVE_COUNTER_SECONDS := 2.2
+const KNEEL_SECONDS := 1.1
+const COUNTER_LEAD_SECONDS := 0.25
 const BATTLE_PULL_SCALE := 0.80
 const COPPER_PULSE_LAYER := 1 << 10
 
@@ -55,16 +60,165 @@ class VisibleShell extends AnimatableBody2D:
 	func receive_scatter_hit(amount: int, burst: int) -> void:
 		fight.hit_shell(self, amount, burst)
 
-class CopperCore extends VisibleShell:
-	func take_directional_pulse_contact(amount: int, _shooter: Node2D, at: Vector2, normal: Vector2) -> int:
-		return fight.hit_pulse_contact(self, amount, at, normal, true)
+	func receive_scatter_contact(amount: int, burst: int, at: Vector2, normal: Vector2) -> void:
+		fight.hit_scatter_contact(self, amount, burst, at, normal)
 
-	func _draw() -> void:
-		draw_rect(Rect2(-8, -6, 16, 12), Color("#362423"))
-		draw_rect(Rect2(-6, -4, 12, 8), Color("#805135"))
+class CopperCore extends VisibleShell:
+	const LATCH := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
+	const VENT := preload("art/second_encounter/suction/intake_wind.wav")
+	const MOTOR := preload("res://assets/audio/mechanicals/04_compressor_spinup.wav")
+	const RECOIL_TIME := 0.12
+	const OPEN_SPEED := 15.0
+	const GUIDE_TIME := 0.25
+
+	var cover: Node2D
+	var latch_audio: AudioStreamPlayer2D
+	var vent_audio: AudioStreamPlayer2D
+	var motor_audio: AudioStreamPlayer2D
+	var guide_left := 0.0
+	var motor_cut_left := 0.0
+	var lid_open := 0.0
+	var was_exposed := false
+	var glare := 0.0
+	var recoil_left := 0.0
+	var recoil_axis := Vector2.ZERO
+	var recoil_pixels := 0.0
+	var recoiling_shell: Sprite2D
+	var shell_base := Vector2.ZERO
+	var shell_written := Vector2.ZERO
+
+	func take_directional_pulse_contact(amount: int, _shooter: Node2D, at: Vector2, normal: Vector2) -> int:
+		if amount <= 0:
+			return 0
+		var skills := get_parent()
+		var heavy: bool = amount > 1 and skills.counter_kind != &"kneel"
+		var dealt: int = fight.hit_pulse_contact(self, 2 if heavy else 1, at, normal, true)
+		if heavy and dealt > 0 and fight.health > 0:
+			skills.begin_kneel()
+		return dealt
+
+	func impact_visual(normal: Vector2, heavy: bool) -> void:
+		glare = 1.0 if heavy else 0.65
+		if heavy and is_instance_valid(motor_audio):
+			motor_audio.stop()
+			motor_cut_left = 0.35
+		recoil_left = RECOIL_TIME
+		recoil_axis = -normal.normalized() if not normal.is_zero_approx() else Vector2.DOWN
+		recoil_pixels = 3.0 if heavy else 2.0
+		if is_instance_valid(cover):
+			cover.queue_redraw()
+
+	func begin_open_cue() -> void:
+		if not is_instance_valid(cover):
+			return
+		guide_left = GUIDE_TIME
+		latch_audio.play()
+		vent_audio.play(1.4)
+		cover.queue_redraw()
+
+	func update_visual(dt: float, exposed: bool, live := true, shell_source: Sprite2D = null) -> void:
+		_restore_shell_art()
+		if not live:
+			if is_instance_valid(cover):
+				cover.hide()
+				latch_audio.stop()
+				vent_audio.stop()
+				motor_audio.stop()
+			guide_left = 0.0
+			motor_cut_left = 0.0
+			lid_open = 0.0
+			was_exposed = false
+			glare = 0.0
+			recoil_left = 0.0
+			return
+		if not is_instance_valid(cover):
+			var room: Node = get_parent().room
+			var anchor := room.get_node_or_null("WorldActors/Hauler/Segment_1") as Node2D
+			if anchor == null:
+				return
+			cover = Node2D.new()
+			cover.name = "CopperCoreCover"
+			# Draw with the cargo section so foreground valves also occlude the lid.
+			anchor.add_child(cover)
+			cover.draw.connect(_draw_cover)
+			latch_audio = AudioStreamPlayer2D.new()
+			latch_audio.stream = LATCH
+			latch_audio.volume_db = -3.0
+			latch_audio.pitch_scale = 1.18
+			cover.add_child(latch_audio)
+			vent_audio = AudioStreamPlayer2D.new()
+			vent_audio.stream = VENT
+			vent_audio.pitch_scale = 1.45
+			vent_audio.volume_db = -11.0
+			cover.add_child(vent_audio)
+			motor_audio = AudioStreamPlayer2D.new()
+			var loop := MOTOR.duplicate() as AudioStreamWAV
+			loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			loop.loop_begin = roundi(loop.mix_rate * 0.46)
+			loop.loop_end = roundi(loop.mix_rate * 0.68)
+			motor_audio.stream = loop
+			motor_audio.volume_db = -18.0
+			cover.add_child(motor_audio)
+		guide_left = maxf(0.0, guide_left - dt)
+		motor_cut_left = maxf(0.0, motor_cut_left - dt)
+		if guide_left <= 0.0:
+			vent_audio.stop()
+		var target_open := 1.0 if exposed else (0.12 if guide_left > 0.0 else 0.0)
+		lid_open = move_toward(lid_open, target_open, OPEN_SPEED * dt)
+		if exposed and not was_exposed:
+			lid_open = maxf(0.5, lid_open)
+		if exposed and motor_cut_left <= 0.0 and not motor_audio.playing:
+			motor_audio.play()
+		elif not exposed:
+			motor_audio.stop()
+		was_exposed = exposed
+		glare = move_toward(glare, 0.0, 11.0 * dt)
+		recoil_left = maxf(recoil_left - dt, 0.0)
+		var recoil := recoil_axis * roundf(recoil_pixels * recoil_left / RECOIL_TIME) * global_transform.x.length()
+		cover.global_transform = global_transform.translated(recoil)
+		cover.show()
+		cover.queue_redraw()
+		if shell_source != null and not recoil.is_zero_approx():
+			var shell := cover.get_parent().get_node_or_null("CargoSprite") as Sprite2D
+			if is_instance_valid(shell) and shell.visible:
+				shell_base = shell_source.position + shell_source.offset
+				shell_written = shell_base + shell.global_transform.affine_inverse().basis_xform(recoil)
+				shell.offset = shell_written
+				recoiling_shell = shell
+
+	func _restore_shell_art() -> void:
+		# The split renderer may already have applied a new atlas cell's offset.
+		if is_instance_valid(recoiling_shell) and recoiling_shell.offset == shell_written:
+			recoiling_shell.offset = shell_base
+		recoiling_shell = null
+
+	func _draw_cover() -> void:
+		if guide_left > 0.0:
+			var start := cover.to_local(get_parent().hurtboxes[0].global_position)
+			var progress := 1.0 - guide_left / GUIDE_TIME
+			for i in 3:
+				var along := clampf(progress * 1.3 - i * 0.09, 0.0, 1.0)
+				var tip := start.lerp(Vector2.ZERO, along)
+				cover.draw_line(tip, tip + start.normalized() * 5.0,
+					Color(1.0, 0.77, 0.42, 1.0 - i * 0.25), 2.0)
+		cover.draw_rect(Rect2(-9, -5, 18, 10), Color("#272122"))
+		cover.draw_rect(Rect2(-7, -6, 14, 12), Color("#272122"))
+		cover.draw_rect(Rect2(-6, -4, 12, 8), Color("#87492a"))
+		var coil := Color("#f4a249").lerp(Color("#ffedc4"), glare) if was_exposed else Color("#6b493d")
+		var left: float = get_parent().counter_remaining
+		if was_exposed and get_parent().counter_kind in [&"dash", &"sweep", &"valve2"] and left < 0.35:
+			coil = coil.lerp(Color.WHITE, 0.75 * absf(sin(left * 33.0)))
+		var highlight := Color("#ffe1a3") if was_exposed else Color("#a16744")
 		for x in [-4, 0, 4]:
-			draw_rect(Rect2(x - 1, -3, 2, 6), Color("#df9b57"))
-			draw_rect(Rect2(x - 1, -3, 2, 2), Color("#ffe0a0"))
+			cover.draw_rect(Rect2(x - 1, -3, 2, 6), coil)
+			cover.draw_rect(Rect2(x - 1, -3, 2, 2), highlight)
+		var top := -6.0 - roundf(7.0 * lid_open)
+		var depth := 12.0 - roundf(7.0 * lid_open)
+		cover.draw_rect(Rect2(-8, top, 16, depth), Color("#554d4c"))
+		cover.draw_rect(Rect2(-7, top + 1, 14, 1), Color("#9a8a7c"))
+		cover.draw_rect(Rect2(-8, top + depth - 2, 16, 2), Color("#383135"))
+		cover.draw_rect(Rect2(-6, top + 2, 2, 2), Color("#aa886c"))
+		cover.draw_rect(Rect2(4, top + 2, 2, 2), Color("#aa886c"))
 
 class ClawHurtbox extends VisibleShell:
 	# Radii in source pixels for the upper arm, forearm, palm and three hooks.
@@ -115,6 +269,13 @@ var hurtboxes: Array[VisibleShell] = []
 var claw_hurtboxes: Array[ClawHurtbox] = []
 var copper_core := CopperCore.new()
 var active := Skill.NONE
+var counter_kind: StringName = &""
+var counter_remaining := 0.0
+var counter_lead_remaining := 0.0
+var counter_resolved := false
+var counter_mount := Vector2.ZERO
+var kneel_side := 0
+var followup_spent := false
 var last_skill := Skill.NONE
 var next_time := PackedFloat64Array([0, 0, 0, 0, 0, 0])
 var clock := 0.0
@@ -227,6 +388,8 @@ func begin(owner_room) -> void:
 	copper_core.fight = room.combat
 	if not room.combat.durability_changed.is_connected(remnant.durability_changed):
 		room.combat.durability_changed.connect(remnant.durability_changed)
+	if not room.combat.durability_changed.is_connected(_on_followup_damage):
+		room.combat.durability_changed.connect(_on_followup_damage)
 	if not room.stride.opening_finished.is_connected(_release_combat):
 		room.stride.opening_finished.connect(_release_combat)
 	if hurtboxes.is_empty():
@@ -279,6 +442,8 @@ func _add_weapon_target(target: VisibleShell) -> void:
 
 func reset() -> void:
 	combat_released = false
+	cancel_counter()
+	counter_mount = Vector2.ZERO
 	_clear_melee_plan()
 	supported_pose.clear()
 	dash_safe_root = Vector2.INF
@@ -312,8 +477,6 @@ func reset() -> void:
 		body.set_hittable(false)
 	for claw in claw_hurtboxes:
 		claw.set_hittable(false)
-	copper_core.set_hittable(false)
-	copper_core.hide()
 	active = Skill.NONE
 	last_skill = Skill.NONE
 	next_time.fill(0.0)
@@ -358,6 +521,18 @@ func advance(dt: float) -> void:
 	var target_inside: bool = room.combat._inside(room.runner.feet.global_position)
 	if active == Skill.NONE:
 		room.stride.advance(dt, target_inside)
+	elif counter_lead_remaining > 0.0:
+		counter_lead_remaining = maxf(0.0, counter_lead_remaining - dt)
+		if counter_lead_remaining <= 0.000001:
+			counter_lead_remaining = 0.0
+			_open_counter()
+	elif counter_remaining > 0.0:
+		counter_remaining -= dt
+		if counter_kind == &"kneel":
+			_present_kneel()
+		if counter_remaining <= 0.000001:
+			counter_remaining = 0.0
+			counter_kind = &""
 	else:
 		_advance_action(dt)
 	if not combat_released:
@@ -368,8 +543,8 @@ func advance(dt: float) -> void:
 		var ordinary: bool = active == Skill.NONE and room.stride.state not in [
 			room.stride.State.OFF, room.stride.State.LANDING, room.stride.State.RISE]
 		remnant.advance(dt, visible_art, ordinary,
-			active in [Skill.BREATH, Skill.DASH] or room.hero.is_dead or not target_inside)
-	_sync_hurtboxes()
+			counter_kind == &"kneel" or active in [Skill.BREATH, Skill.DASH] or room.hero.is_dead or not target_inside)
+	_sync_hurtboxes(false, dt)
 	mouth_fx.queue_redraw()
 	queue_redraw()
 
@@ -424,29 +599,23 @@ func try_start(only := Skill.NONE, preview := false, melee_only := false) -> boo
 		body = room.stride._hull("idle", heading, 0, world)
 	var distance := body[0].distance_to(target)
 	var ahead := axis.dot(body[0].direction_to(target))
-	var start_mouth := _world() * ART.socket(assets.sockets("breath", heading, 20).mouth)
-	var candidates: Array[Skill] = []
-	if ahead > 0.52 and distance >= 142.0 and distance <= 620.0:
-		# Within sprint reach a clear floor line takes priority over ranged fire.
-		if distance <= 285.0:
-			candidates.append(Skill.DASH)
-		if sees_player:
-			candidates.append(Skill.FIRE)
-	if ahead >= 0.0 and distance >= 106.0 and distance <= 560.0:
-		candidates.append(Skill.BREATH)
-	if last_skill in candidates:
-		candidates.erase(last_skill)
-		candidates.append(last_skill)
-	for candidate in candidates:
-		if (only != Skill.NONE and candidate != only) or clock < next_time[candidate]:
-			continue
-		if not _legal_start(candidate, body, target, start_mouth):
-			continue
-		if preview:
-			return true
-		_start(candidate, target)
-		return true
-	return false
+	var candidate: Skill = Skill.DASH if only == Skill.NONE else only
+	match candidate:
+		Skill.DASH:
+			if ahead <= 0.52 or distance < 142.0 or distance > 285.0:
+				return false
+		Skill.FIRE:
+			if not sees_player or ahead <= 0.52 or distance < 142.0 or distance > 620.0:
+				return false
+		Skill.BREATH:
+			if ahead < 0.0 or distance < 106.0 or distance > 560.0:
+				return false
+	var dash_path: Array[Dictionary] = []
+	if clock < next_time[candidate] or not _legal_start(candidate, body, target, dash_path):
+		return false
+	if not preview:
+		_start(candidate, target, [], null, {}, dash_path)
+	return true
 
 
 func _query_melee(world: Transform2D, body: PackedVector2Array, target: Vector2, only: Skill, preview: bool) -> Dictionary:
@@ -569,21 +738,12 @@ func _melee_plan(world: Transform2D, sector: int, body: PackedVector2Array, targ
 			if not crossing.is_empty():
 				crossing.skill = Skill.CLAW
 				return crossing
-	var forward := Vector2.from_angle(sector * PI / 4.0 + world.get_rotation())
-	var order := [Skill.CLAW, Skill.TAIL] if forward.dot(target - body[3]) >= 0.0 else [Skill.TAIL, Skill.CLAW]
-	for candidate: Skill in order:
-		if when < next_time[candidate] or (only != Skill.NONE and candidate != only):
-			continue
-		if candidate == Skill.CLAW:
-			var plan := _claw_plan(world, sector, body, target, pins, right_pins)
-			if not plan.is_empty():
-				return plan
-			continue
+		return _claw_plan(world, sector, body, target, pins, right_pins)
+	if only == Skill.TAIL and when >= next_time[Skill.TAIL]:
 		var zone := space.tail_zone(assets, sector, world, body[4])
-		if not zone.any(func(polygon): return Geometry2D.is_point_in_polygon(target, polygon)):
-			continue
-		if _start_fits(candidate, body, sector, world):
-			return {"skill": candidate, "zone": zone}
+		if (zone.any(func(polygon): return Geometry2D.is_point_in_polygon(target, polygon))
+				and _start_fits(Skill.TAIL, body, sector, world)):
+			return {"skill": Skill.TAIL, "zone": zone}
 	return {}
 
 
@@ -597,21 +757,18 @@ func _start_fits(candidate: Skill, body: PackedVector2Array, sector: int, world:
 	return space.first_body_wall(body, first).is_empty()
 
 
-func _legal_start(candidate: Skill, body: PackedVector2Array, target: Vector2, start_mouth: Vector2) -> bool:
+func _legal_start(candidate: Skill, body: PackedVector2Array, target: Vector2, dash_path: Array[Dictionary]) -> bool:
 	if not combat_released or not _start_fits(candidate, body, heading, _world()):
 		return false
 	match candidate:
 		Skill.BREATH:
+			var start_mouth := _world() * ART.socket(assets.sockets("breath", heading, 20).mouth)
 			var combat_pull: float = room.maximum_pull * BATTLE_PULL_SCALE
 			var budget: float = (room.runner.move_speed - combat_pull * 0.63) * (room.battle_suction_seconds - 0.50)
 			shelter = space.shelter_route(start_mouth, budget)
 			return not shelter.is_empty()
 		Skill.DASH:
 			var first := _world() * ART.sections_from_pose(assets.sockets("dash", heading, 1))
-			var offset := axis * 112.0
-			var far := PackedVector2Array()
-			for at in first:
-				far.append(at + offset)
 			var dash_pose := assets.sockets("dash", heading, 25)
 			var finish: Vector2 = _world() * ART.socket(dash_pose.head_ground)
 			finish += _world().basis_xform(ART.socket(dash_pose.root) + ART.socket(assets.sockets("dash", heading, 17).root))
@@ -619,17 +776,15 @@ func _legal_start(candidate: Skill, body: PackedVector2Array, target: Vector2, s
 					or absf(axis.cross(target - first[0])) > room.boss.parts[0].radius + 20.0
 					or not _dash_brake_fits(origin)):
 				return false
-			var lane_wall := space.first_body_wall(first, far)
-			if lane_wall.is_empty():
-				return room.stride._hull_fits(far, false)
-			if not room.is_breakable_valve2_wall(lane_wall):
-				return false
-			var rows := _dash_trajectory(_dash_repeat_count(target, body[0]))
-			if rows.is_empty():
-				return false
-			var stop: Dictionary = rows.back()
-			return (_dash_contact_reached(stop.wall, stop.fraction, stop.motion)
-				and room.is_breakable_valve2_wall(stop.wall))
+			dash_path.assign(_dash_trajectory(_dash_repeat_count(target, body[0])))
+			for row in dash_path:
+				var touches_wall := _dash_contact_reached(row.wall, row.fraction, row.motion)
+				if (touches_wall and room.is_breakable_valve2_wall(row.wall)
+						and room.is_breakable_valve2_wall(room.combat.cast_wall(body[0], target))):
+					return true
+				if not _dash_first_contact(row.before, row.hit_end, target, target, row.fraction, touches_wall).is_empty():
+					return true
+			return false
 		Skill.FIRE:
 			var mouth := _fire_mouth()
 			return room.combat.cast_wall(mouth, mouth.lerp(target, 0.38)).is_empty()
@@ -637,7 +792,7 @@ func _legal_start(candidate: Skill, body: PackedVector2Array, target: Vector2, s
 
 
 func _start(skill: Skill, target: Vector2, melee_zone: Array[PackedVector2Array] = [],
-		crossing: CollisionPolygon2D = null, claw_plan := {}) -> void:
+		crossing: CollisionPolygon2D = null, claw_plan := {}, dash_path: Array[Dictionary] = []) -> void:
 	if not combat_released:
 		return
 	_clear_melee_plan()
@@ -645,6 +800,7 @@ func _start(skill: Skill, target: Vector2, melee_zone: Array[PackedVector2Array]
 	if skill in [Skill.BREATH, Skill.DASH]:
 		remnant.cancel_shot()
 	active = skill
+	counter_resolved = false
 	sweep_valve = crossing
 	over_valve = crossing != null
 	sweep_feet = target
@@ -683,7 +839,7 @@ func _start(skill: Skill, target: Vector2, melee_zone: Array[PackedVector2Array]
 	locked_zone.clear()
 	if skill == Skill.DASH:
 		_lock_dash_support()
-		_plan_dash(target)
+		_plan_dash(target, dash_path)
 	elif skill in [Skill.CLAW, Skill.TAIL]:
 		locked_zone = melee_zone
 	elif skill == Skill.FIRE:
@@ -693,9 +849,9 @@ func _start(skill: Skill, target: Vector2, melee_zone: Array[PackedVector2Array]
 	_present()
 
 
-func _plan_dash(target: Vector2) -> void:
+func _plan_dash(target: Vector2, path: Array[Dictionary]) -> void:
 	dash_repeats = _dash_repeat_count(target, hull[0])
-	dash_rows = _dash_trajectory(dash_repeats)
+	dash_rows = path
 	dash_start = _dash_motion_cell(origin, assets.sockets("dash", heading, DASH_FIRST_HIT - 1))[0]
 	dash_end = dash_start
 	dash_safe_root = origin
@@ -912,7 +1068,9 @@ func _advance_action(dt: float) -> void:
 			dash_repeats -= 1
 			next = DASH_FIRST_HIT
 		_step(next)
-		if rebound_from > 0:
+		if active == Skill.NONE or rebound_from > 0:
+			return
+		if active == Skill.DASH and frame >= DASH_BRAKE_FRAME and _try_open_counter():
 			return
 		seconds = _frame_seconds(base)
 
@@ -1026,6 +1184,8 @@ func _advance_valve_sweep(dt: float) -> void:
 		if landed:
 			accumulator = 0.0
 			return
+		if frame > VALVE_SWEEP.LAST_HIT and _try_open_counter():
+			return
 
 
 func _advance_claw(dt: float) -> void:
@@ -1041,6 +1201,8 @@ func _advance_claw(dt: float) -> void:
 			return
 		if last_melee_hit.get("frame", -1) == next:
 			accumulator = 0.0
+			return
+		if frame > CLAW_SWEEP.LAST_HIT and _try_open_counter():
 			return
 
 
@@ -1090,6 +1252,8 @@ func _claw_blocked(wall: Dictionary, next: int, fraction: float) -> void:
 	_copper(wall.point, wall.normal.angle())
 	rebound_from = frame
 	rebound_age = -0.10
+	if next >= (VALVE_SWEEP.FIRST_HIT if over_valve else CLAW_SWEEP.FIRST_HIT):
+		_try_open_counter()
 
 
 func _advance_rebound(dt: float) -> void:
@@ -1101,6 +1265,9 @@ func _advance_rebound(dt: float) -> void:
 		frame = rewind
 		pose = _claw_pose(frame)
 		_present()
+		var first_hit := VALVE_SWEEP.FIRST_HIT if over_valve else CLAW_SWEEP.FIRST_HIT
+		if int(last_claw_contact.get("frame", 0)) >= first_hit and _try_open_counter():
+			return
 	if rebound_age >= (rebound_from - 1) / 31.0 + 0.13:
 		_resume()
 
@@ -1346,6 +1513,126 @@ func _copper(at: Vector2, angle: float) -> void:
 	room._play_at(room.IMPACT, at, -4.0, 0.81)
 
 
+func _try_open_counter() -> bool:
+	if counter_resolved or room.hero.is_dead:
+		return false
+	var broke_valve: bool = active == Skill.DASH and dash_stop.get("valve2_broken", false)
+	# The sweep/hull test records a contact even if immunity blocked its damage.
+	if spent and not broke_valve:
+		counter_resolved = true
+		return false
+	var world := art.global_transform
+	if not room.stride._hull_fits(hull, false):
+		return false
+	for side: String in ART.SIDES:
+		var hand: Dictionary = pose[side]
+		var contacts := PackedVector2Array()
+		for tip: Array in hand.get("ground_tips", hand.tips):
+			contacts.append(world * ART.socket(tip))
+		if not room.stride._feet_fit(contacts, world.origin):
+			return false
+	var mount := _counter_mount_for_dodge()
+	if not mount.is_finite():
+		return false
+	counter_mount = mount
+	counter_resolved = true
+	counter_kind = &"opening"
+	counter_lead_remaining = COUNTER_LEAD_SECONDS
+	accumulator = 0.0
+	_clear_ground_warning()
+	_sync_hurtboxes(true)
+	copper_core.begin_open_cue()
+	return true
+
+
+func _open_counter() -> void:
+	if active == Skill.DASH and dash_stop.get("valve2_broken", false):
+		counter_kind = &"valve2"
+		counter_remaining = VALVE_COUNTER_SECONDS
+	elif active == Skill.DASH:
+		counter_kind = &"dash"
+		counter_remaining = DASH_COUNTER_SECONDS
+	else:
+		counter_kind = &"sweep"
+		counter_remaining = SWEEP_COUNTER_SECONDS
+
+
+func _counter_mount_for_dodge() -> Vector2:
+	var rail := _cargo_rail(art)
+	var across := rail.orthogonal()
+	var center: Vector2 = hull[3]
+	var shooter: Vector2 = room.runner.feet.global_position
+	var bearing := center.direction_to(shooter)
+	var side := 1.0 if across.dot(bearing) >= 0.0 else -1.0
+	var radius: float = room.boss.parts[3].radius
+	var along := clampf(rail.dot(bearing), -0.72, 0.72) * radius
+	var fallback := Vector2.INF
+	for distance: float in [1.0, 0.83]:
+		for station: float in [along, 0.0, -along]:
+			var mount := Vector2(station, side * distance * radius)
+			var socket := center + rail * mount.x + across * mount.y
+			if not room.combat.body_fits(socket, 4.0 * art.global_scale.x):
+				continue
+			if not fallback.is_finite():
+				fallback = mount
+			# A real wall or another part may screen a particular side hatch.
+			# Check the outside lip the incoming shot meets first.
+			var lip := socket.move_toward(shooter, 4.0 * art.global_scale.x)
+			var query := PhysicsRayQueryParameters2D.create(shooter, lip, 1 | 4)
+			query.hit_from_inside = true
+			if get_world_2d().direct_space_state.intersect_ray(query).is_empty():
+				return mount
+	# A player behind hard cover must still move to get a clear shot.
+	return fallback
+
+
+func _cargo_rail(source: ART) -> Vector2:
+	var rear: Array = source.presented_pose.rear_segments
+	return source.global_transform.basis_xform(ART.socket(rear[1]) - ART.socket(rear[0])).normalized()
+
+
+func begin_kneel() -> void:
+	if counter_kind not in [&"sweep", &"dash", &"valve2"] or counter_remaining <= 0.0:
+		return
+	counter_kind = &"kneel"
+	counter_remaining = KNEEL_SECONDS
+	followup_spent = false
+	kneel_side = attack_claw
+	if active == Skill.DASH:
+		var shot_from: Vector2 = room.hero.global_position
+		kneel_side = 0 if shot_from.distance_squared_to(claw_hurtboxes[0].global_position) < shot_from.distance_squared_to(claw_hurtboxes[1].global_position) else 1
+	remnant.cancel_shot()
+	_present_kneel()
+	_sync_hurtboxes(true)
+
+
+func _present_kneel() -> void:
+	var elapsed := KNEEL_SECONDS - counter_remaining
+	# Drop immediately on impact, settle onto one claw, lift before recovery resumes.
+	var drop := lerpf(0.75, 1.0, smoothstep(0.0, 0.10, elapsed)) * smoothstep(0.0, 0.18, counter_remaining)
+	room.body_layers.set_kneel(kneel_side, 9.0 * art.global_transform.x.length() * drop)
+
+
+func _on_followup_damage(_before: int, _after: int, _maximum: int) -> void:
+	if counter_kind == &"kneel" and not followup_spent:
+		followup_spent = true
+		copper_core.set_hittable(false, true)
+		copper_core.hide()
+
+
+func cancel_counter() -> void:
+	if room != null:
+		room.body_layers.set_kneel(kneel_side, 0.0)
+	followup_spent = false
+	counter_lead_remaining = 0.0
+	counter_resolved = true
+	counter_remaining = 0.0
+	counter_kind = &""
+	copper_core.hide()
+	copper_core.set_hittable(false, true)
+	copper_core.update_visual(0.0, false, false)
+
+
 func _resume() -> void:
 	var after_dash := active == Skill.DASH
 	var ordinary_claw := active == Skill.CLAW and not over_valve
@@ -1392,7 +1679,7 @@ func _resume() -> void:
 	_clear_melee_plan()
 
 
-func _sync_hurtboxes(immediate := false) -> void:
+func _sync_hurtboxes(immediate := false, dt := 0.0) -> void:
 	var body: PackedVector2Array = room.stride._section_positions()
 	var head := body[0]
 	var visible_art := art if active != Skill.NONE else room.stride.art as ART
@@ -1405,6 +1692,9 @@ func _sync_hurtboxes(immediate := false) -> void:
 		var part = room.boss.parts[i]
 		var target := hurtboxes[i]
 		target.global_position = body[i] + (head - body[0]) * clampf(1.0 - 0.4 * i, 0.0, 1.0)
+		if counter_kind == &"kneel" and i <= 3:
+			target.global_position += room.body_layers.kneel_offset(0).lerp(
+				room.body_layers.kneel_offset(3), i / 3.0)
 		target.set_hittable(live and part.solid, immediate)
 		if part.solid and not part.player_passable and part.collision_layer != 32:
 			if immediate:
@@ -1416,19 +1706,27 @@ func _sync_hurtboxes(immediate := false) -> void:
 		var claw := claw_hurtboxes[side]
 		if claws_live:
 			claw.follow(visible_art.presented_pose[ART.SIDES[side]], visible_art.global_transform)
+			if counter_kind == &"kneel":
+				claw.global_position += room.body_layers.kneel_offset(side + 1)
 		claw.set_hittable(claws_live, immediate)
-	var core_live: bool = claws_live and room.preview_exposed_copper_core
-	if core_live:
-		var cargo := ART.socket(visible_art.presented_pose.rear_segments[0])
-		var next_section := ART.socket(visible_art.presented_pose.rear_segments[1])
-		var deck_axis := visible_art.global_transform.basis_xform(next_section - cargo)
+	var core_live: bool = claws_live and not room.hero.is_dead and (counter_remaining > 0.0 or room.preview_exposed_copper_core)
+	if counter_kind == &"kneel" and followup_spent:
+		core_live = false
+	if claws_live:
+		var deck_axis := _cargo_rail(visible_art)
 		var rail_angle := wrapf(deck_axis.angle(), -PI * 0.5, PI * 0.5)
-		var socket := visible_art.global_transform * (cargo + Vector2(0, -23))
+		# Shell 3 is the live floor anchor of Segment_1, including trailer motion.
+		var socket := body[3] + visible_art.global_transform.basis_xform(Vector2(0, -23))
+		if counter_mount != Vector2.ZERO:
+			socket = body[3] + deck_axis * counter_mount.x + deck_axis.orthogonal() * counter_mount.y
+		if counter_kind == &"kneel":
+			socket += room.body_layers.kneel_offset(3)
 		copper_core.global_transform = Transform2D(rail_angle,
 			Vector2.ONE * visible_art.global_transform.x.length(), 0.0, socket)
-	copper_core.set_hittable(core_live, immediate)
+	copper_core.set_hittable(core_live, true)
 	copper_core.visible = core_live
-	room.combat.health_bar.visible = live
+	copper_core.update_visual(dt, core_live, claws_live and not room.hero.is_dead, visible_art.sprite)
+	room.combat.health_bar.visible = live and not room.preview_hide_boss_health
 	room.combat.health_bar.global_position = head + Vector2(0.0, -57.0 * room.boss_size_ratio)
 
 

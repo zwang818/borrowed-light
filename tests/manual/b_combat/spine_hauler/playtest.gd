@@ -18,14 +18,14 @@ const SHAKE_TIME := 0.16
 @export_range(20.0, 110.0, 1.0) var interact_reach := 65.0
 @export var show_aiming_spot := true
 
-@onready var map: Node2D = $Map
-@onready var hero: HERO = $Actors/Player
 @onready var boss := $Hauler as Node2D
-@onready var first: Node2D = $First
-@onready var gate: Node2D = $Gate
-@onready var camera: Camera2D = $Camera2D
-@onready var first_encounter := first.get_node_or_null("Encounter") as Node2D
 
+var map: Node2D
+var hero: HERO
+var first: Node2D
+var gate: Node2D
+var camera: Camera2D
+var first_encounter: Node2D
 var at_gate := false
 var ready_for_input := false
 var exit_door: Node2D
@@ -61,6 +61,8 @@ func _prepare_map() -> void:
 
 
 func _ready() -> void:
+	if map == null:
+		_bind_preview_nodes()
 	_prepare_map()
 	exit_anchor = map.get_node("Markers/ExitTerminal").global_position
 	_build_exit_door()
@@ -97,6 +99,15 @@ func _ready() -> void:
 		await get_tree().process_frame
 	ready_for_input = true
 	restart(start_encounter == 1)
+
+
+func _bind_preview_nodes() -> void:
+	map = $Map
+	hero = $Actors/Player
+	first = $First
+	gate = $Gate
+	camera = $Camera2D
+	first_encounter = first.get_node_or_null("Encounter")
 
 
 func _build_exit_door() -> void:
@@ -215,7 +226,8 @@ func _process(delta: float) -> void:
 	encounter_blend = move_toward(encounter_blend, 1.0 if show_encounter else 0.0, delta * 3.7)
 	_update_camera()
 	_refresh_hud()
-	board.queue_redraw()
+	if board != null:
+		board.queue_redraw()
 
 
 func _update_camera() -> void:
