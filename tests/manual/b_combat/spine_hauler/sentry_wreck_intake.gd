@@ -4,6 +4,7 @@ extends Node2D
 signal piece_entered(entity_id: StringName, piece_id: StringName, at: Vector2, inbound: Vector2, mass: float)
 
 const PARTS := preload("sentry_wreck_parts.gd")
+const COLLAPSE := preload("res://scenes/enemies/sentry/sentry_collapse.gd")
 const SKILL_SPACE := preload("second_skill_space.gd")
 const FIRST_ENTRY := 1.73
 const LAST_ENTRY := 4.80
@@ -33,6 +34,7 @@ var _space := SKILL_SPACE.new()
 var _pieces: Array[Dictionary] = []
 var _route_queue: Array[Dictionary] = []
 var _contact_order: Array[Dictionary] = []
+var _collapses: Dictionary[StringName, Dictionary] = {}
 var _clip_material: ShaderMaterial
 var _routing_fallbacks := 0
 
@@ -48,7 +50,7 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
-func add_wreck(snapshot: Dictionary) -> void:
+func add_wreck(snapshot: Dictionary, animate_collapse := false) -> void:
 	var entity_id := StringName(snapshot.get("entity_id", &""))
 	if entity_id.is_empty() or _wreck_ids.has(entity_id):
 		return
@@ -57,9 +59,52 @@ func add_wreck(snapshot: Dictionary) -> void:
 	if is_instance_valid(_deck) and _floor.is_empty():
 		_prepare_routes(_room, _room._reference_to_world(_room.INTAKE_ON_REFERENCE))
 	var definitions: Array[Dictionary] = PARTS.create_pieces(snapshot)
+	var group: Array[Dictionary] = []
 	for part_index in definitions.size():
-		_add_piece(definitions[part_index], snapshot, entity_id, ordinal, part_index)
+		group.append(_add_piece(definitions[part_index], snapshot, entity_id, ordinal, part_index))
+	if animate_collapse and not group.is_empty():
+		_begin_collapse(entity_id, snapshot, group)
 	set_physics_process(not _route_queue.is_empty())
+	queue_redraw()
+
+
+func _begin_collapse(entity_id: StringName, snapshot: Dictionary, group: Array[Dictionary]) -> void:
+	var base_angle := float(snapshot.get("angle", 0.0)) - global_rotation
+	var head_angle := float(snapshot.get("head_angle", float(snapshot.get("angle", 0.0)))) - global_rotation
+	var entries: Array[Dictionary] = []
+	for piece in group:
+		piece["collapsing"] = true
+		(piece.pivot as Node2D).hide()
+		entries.append({
+			"id": String(piece.part),
+			"texture": piece.sprite.texture,
+			"size": piece.size,
+			"mass": piece.mass,
+			"target_pos": to_local(piece.start),
+			"target_angle": float(piece.start_angle) - global_rotation,
+			"head_angle": head_angle,
+		})
+	var fx := COLLAPSE.new()
+	fx.name = "Collapse_%s" % String(entity_id)
+	add_child(fx)
+	fx.setup_handoff(to_local(snapshot.at), base_angle, entries, false)
+	fx.finished.connect(_finish_collapse.bind(entity_id))
+	_collapses[entity_id] = {"fx": fx, "pieces": group}
+
+
+func _finish_collapse(entity_id: StringName) -> void:
+	if not _collapses.has(entity_id):
+		return
+	var record: Dictionary = _collapses[entity_id]
+	_collapses.erase(entity_id)
+	for piece: Dictionary in record.pieces:
+		piece["collapsing"] = false
+		var pivot: Node2D = piece.pivot
+		if is_instance_valid(pivot):
+			pivot.show()
+	var fx: Node2D = record.fx
+	if is_instance_valid(fx):
+		fx.queue_free()
 	queue_redraw()
 
 
@@ -117,6 +162,8 @@ func sample(seconds: float) -> void:
 	for piece in _contact_order:
 		if piece.path.is_empty():
 			continue
+		if piece.get("collapsing", false) and _time >= float(piece.release):
+			_finish_collapse(piece.entity)
 		var enter: float = piece.enter
 		if not piece.entered and _time + 0.000001 >= enter:
 			piece.entered = true
@@ -136,6 +183,11 @@ func reset() -> void:
 	_floor.clear()
 	_route_queue.clear()
 	_contact_order.clear()
+	for record: Dictionary in _collapses.values():
+		var fx: Node2D = record.fx
+		if is_instance_valid(fx):
+			fx.queue_free()
+	_collapses.clear()
 	set_physics_process(false)
 	_clip_material = null
 	for piece in _pieces:
@@ -204,7 +256,7 @@ func _prepare_routes(room: Node2D, intake: Vector2) -> void:
 
 
 func _add_piece(definition: Dictionary, wreck: Dictionary, entity_id: StringName,
-		ordinal: int, part_index: int) -> void:
+		ordinal: int, part_index: int) -> Dictionary:
 	var texture: Texture2D = definition.texture
 	var size: Vector2 = definition.size
 	var offset: Vector2 = definition.offset
@@ -232,9 +284,11 @@ func _add_piece(definition: Dictionary, wreck: Dictionary, entity_id: StringName
 		"origin": origin, "offset": offset, "pos": Vector2.ZERO, "lift": 0.0,
 		"size": size, "base_scale": sprite.scale, "radius": radius, "start_angle": angle,
 		"path": PackedVector2Array(), "phase": phase, "enter": INF, "lift_at": INF, "entered": false,
+		"collapsing": false,
 	}
 	_pieces.append(piece)
 	_route_queue.append(piece)
+	return piece
 
 
 func _plan_piece(piece: Dictionary) -> void:
@@ -487,7 +541,7 @@ func _present_piece(piece: Dictionary, seconds: float) -> void:
 
 func _draw() -> void:
 	for piece in _pieces:
-		if _time >= float(piece.lift_at):
+		if _time >= float(piece.lift_at) or piece.get("collapsing", false):
 			continue
 		var mass: float = piece.mass
 		var size: Vector2 = piece.size

@@ -7,6 +7,11 @@ const ARENA := preload("res://scenes/gameplay/spine_hauler_first_arena.tscn")
 const HAULER := preload("res://tests/manual/b_combat/spine_hauler/map_hauler.gd")
 const BOSS_BODY_LAYER := 6
 const SHAKE_SECONDS := 0.30
+const BRIEFING_STEP_SECONDS := 2.0
+const BRIEFING_STEP_ONE_TEXT := "引导清运机撞击墙壁或障碍物，撞击三次破除头部保护壳"
+const BRIEFING_STEP_TWO_TEXT := "冲锋方向锁定时，立即向侧面闪开，\n让它撞击墙壁或障碍物以破除头部保护壳"
+
+enum Briefing { PENDING, STEP_ONE, STEP_TWO, DONE }
 
 var arena: Node2D
 var boss: HAULER
@@ -21,9 +26,12 @@ var _prior_player_mask := false
 var _camera_blend := 0.0
 var _camera_focus := Vector2.ZERO
 var _shake_left := 0.0
+var _briefing_stage: Briefing = Briefing.PENDING
+var _briefing_left := 0.0
 
 
 func configure(map: Node2D, player: CharacterBody2D) -> void:
+	process_physics_priority = 1
 	_map = map
 	_player = player
 	_valve = map.get_node("Covers/Valve0/Body")
@@ -45,8 +53,36 @@ func reset() -> void:
 	_release_player_collision()
 	boss.set_physics_process(false)
 	boss.setup(arena, _map, _player, _valve, false)
+	_briefing_stage = Briefing.PENDING
+	_briefing_left = 0.0
 	_camera_blend = 0.0
 	_shake_left = 0.0
+
+
+func _physics_process(delta: float) -> void:
+	if not active:
+		return
+	if _briefing_stage == Briefing.PENDING and boss.phase == boss.Phase.WATCH:
+		_briefing_stage = Briefing.STEP_ONE
+		_briefing_left = BRIEFING_STEP_SECONDS
+		boss.set_physics_process(false)
+		_player.controls_enabled = false
+		_player.velocity = Vector2.ZERO
+		_player.pulse_gun.cancel()
+		return
+	if _briefing_stage == Briefing.STEP_ONE:
+		_briefing_left -= delta
+		if _briefing_left <= 0.0:
+			_briefing_stage = Briefing.STEP_TWO
+			_briefing_left = BRIEFING_STEP_SECONDS
+		return
+	if _briefing_stage == Briefing.STEP_TWO:
+		_briefing_left -= delta
+		if _briefing_left <= 0.0:
+			_briefing_stage = Briefing.DONE
+			boss.set_physics_process(true)
+			if not _player.is_dead:
+				_player.controls_enabled = true
 
 
 func try_begin() -> bool:
@@ -87,11 +123,14 @@ func status_text() -> String:
 		return "管道深处传来机械声"
 	if boss.phase == boss.Phase.WITHDRAW:
 		return "回流清运机正在撤出甲板"
+	if _briefing_stage == Briefing.STEP_ONE:
+		return BRIEFING_STEP_ONE_TEXT
+	if _briefing_stage == Briefing.STEP_TWO:
+		return BRIEFING_STEP_TWO_TEXT
 	if combat.state == combat.Step.ARMORED:
 		var charge := boss.first_charge
-		var instruction := "方向已锁定，向侧面闪开" if charge.locked else "引导清运机撞向墙壁或阀体"
-		return "%s · 装甲 %d/%d" % [instruction, charge.armor_remaining(), charge.REQUIRED_ARMOR_HITS]
-	return "头甲破损 · 攻击机身" if combat.vulnerable else "头甲正在开裂"
+		return "已撞击 %d / %d 次" % [charge.armor_hits, charge.REQUIRED_ARMOR_HITS]
+	return "头部保护壳已破除 · 攻击机身" if combat.vulnerable else "头部保护壳正在破裂"
 
 
 func _finish() -> void:

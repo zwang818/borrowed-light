@@ -88,6 +88,11 @@ func enter_encounter() -> bool:
 	if not expect(entered and encounter.stage == encounter.Stage.SENTRIES,
 			"Walking up the formal deck did not start the sentry encounter"):
 		return false
+	await process_frame
+	if not expect(not encounter.panel.visible and story.status_notice.visible
+			and story.status_label.text == "清理甲板哨机 · 剩余 5",
+			"Formal Valve2 encounter must render its prompt in the shared top-center notice instead of the top-left debug panel"):
+		return false
 	return expect(encounter.map == story.map and encounter.hero == hero
 		and hero.health == 2 and hero.pressure == 2 and hero.selected_mode == hero.AttackMode.SCATTER,
 		"Encounter entry must use the actual map and keep the story player's health, pressure and selected arm")

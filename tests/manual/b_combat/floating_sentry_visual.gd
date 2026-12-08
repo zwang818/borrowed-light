@@ -1,6 +1,7 @@
 extends Node2D
 const HEADS = preload("res://tests/manual/b_combat/art/sentry/head_16dir_a.png")
 const BASE = preload("res://tests/manual/b_combat/art/sentry/pedestal_a.png")
+const COLLAPSE = preload("res://scenes/enemies/sentry/sentry_collapse.gd")
 # Normalized muzzle locations within the generated 4x4 cells, including rear occlusion.
 const MUZZLES = [
 	Vector2(0.91,0.68),Vector2(0.81,0.73),Vector2(0.70,0.78),Vector2(0.50,0.82),
@@ -12,6 +13,9 @@ var sentry: Node2D
 var head := Sprite2D.new()
 var pedestal := Sprite2D.new()
 var tray_shadow := Node2D.new()
+var collapse: Node2D
+var _base_shadows: Array[Polygon2D] = []
+var _was_dead := false
 var aim_angle := 0.0
 var recoil := 0.0
 var phase := 0.0
@@ -21,8 +25,9 @@ func _ready() -> void:
 	sentry = get_parent()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	# Layered warm shadows anchor the base without a hard black sticker outline.
-	add_child(_shadow_ellipse(Vector2(1,1),Vector2(21,5.5),0.10))
-	add_child(_shadow_ellipse(Vector2(0,1),Vector2(17,4),0.16))
+	for shadow in [_shadow_ellipse(Vector2(1,1),Vector2(21,5.5),0.10), _shadow_ellipse(Vector2(0,1),Vector2(17,4),0.16)]:
+		add_child(shadow)
+		_base_shadows.append(shadow)
 	pedestal.texture = BASE
 	pedestal.scale = Vector2.ONE*68.0/BASE.get_height()
 	pedestal.position = Vector2(0,-30)
@@ -65,6 +70,44 @@ func _physics_process(delta: float) -> void:
 	recoil = move_toward(recoil,0.0,delta*8.0)
 	update_pose()
 
+func sync_restored_state() -> void:
+	if sentry == null:
+		return
+	if sentry.state == sentry.State.DEAD:
+		_enter_dead_visual(true)
+	else:
+		_exit_dead_visual()
+
+func _enter_dead_visual(instant: bool) -> void:
+	_was_dead = true
+	head.hide()
+	pedestal.hide()
+	tray_shadow.hide()
+	for shadow in _base_shadows:
+		shadow.hide()
+	if not is_instance_valid(collapse):
+		collapse = COLLAPSE.new()
+		collapse.name = "SentryCollapse"
+		add_child(collapse)
+	var tile := head.texture.get_size() / Vector2(head.hframes, head.vframes)
+	var snapshot := {
+		"angle": 0.0,
+		"head_region": Rect2(Vector2(head.frame_coords) * tile, tile),
+		"head_angle": aim_angle,
+	}
+	collapse.setup_standalone(snapshot, instant or not sentry.is_visible_in_tree())
+
+func _exit_dead_visual() -> void:
+	_was_dead = false
+	if is_instance_valid(collapse):
+		collapse.queue_free()
+		collapse = null
+	head.show()
+	pedestal.show()
+	tray_shadow.show()
+	for shadow in _base_shadows:
+		shadow.show()
+
 func update_pose() -> void:
 	sector = posmod(roundi(aim_angle/(PI/8.0)),16)
 	head.frame = sector
@@ -72,7 +115,12 @@ func update_pose() -> void:
 	# Higher orb: slightly wider, lighter shadow within the tray.
 	tray_shadow.scale = Vector2.ONE*(1.0+sin(phase)*0.035)
 	tray_shadow.modulate.a = 0.92-sin(phase)*0.08
-	modulate = Color(0.32,0.32,0.32) if sentry.state == sentry.State.DEAD else (Color(1.8,1.8,1.8) if sentry.hurt_flash>0 else Color.WHITE)
+	if sentry != null:
+		if sentry.state == sentry.State.DEAD and not _was_dead:
+			_enter_dead_visual(false)
+		elif sentry.state != sentry.State.DEAD and _was_dead:
+			_exit_dead_visual()
+	modulate = Color.WHITE if sentry != null and sentry.state == sentry.State.DEAD else (Color(1.8,1.8,1.8) if sentry != null and sentry.hurt_flash>0 else Color.WHITE)
 	queue_redraw()
 
 func _draw() -> void:

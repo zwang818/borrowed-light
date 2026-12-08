@@ -152,9 +152,12 @@ func _ready() -> void:
 	hero().scatter_unlocked = state.assembled
 	hero().pressure_changed.connect(func(value): state.ammo = value)
 	hero().scatter_empty.connect(_show_status_message.bind(REFILL_HINT))
-	$SpawnPoints/SentrySpawn/Sentry.entity_id = "p2_sentry_01"
+	$SpawnPoints/SentrySpawn.global_position = anchor("ProtocolGateSentry")
+	$SpawnPoints/SentrySpawn/Sentry.entity_id = "p2_protocol_gate_sentry"
+	$SpawnPoints/SentrySpawn/Sentry.reset_physics_interpolation()
 	demo_cleaner = $SpawnPoints/CleanerSpawn/Cleaner
 	demo_cleaner.entity_id = "p2_cleaner_01"
+	baselines[0].position = $SpawnPoints/SentrySpawn/Sentry.global_position
 	for i in range(2): baselines[i].state = enemies[i].get_combat_state().duplicate(true)
 	for i in range(enemies.size()):
 		var unit := enemies[i]
@@ -174,7 +177,6 @@ func _ready() -> void:
 			unit.set_meta("story_patrol",unit.patrol_offsets)
 			unit.visibility_query = _cleaner_on_screen
 			unit.protocol_query = _test_protocol_active
-	_spawn_gate_sentry()
 	authorized_gate = _door("p2_authorized_door")
 	exit_gate = _door("p2_exit_door")
 	if _door("p2_defense_isolation_gate") == null: _make_door(map.get_node("Markers/IsolationGate"))
@@ -214,6 +216,7 @@ func _ready() -> void:
 	hauler_first.configure(map, hero())
 	hauler_first.finished.connect(_on_hauler_first_finished)
 	_setup_hauler_second()
+	await hauler_second.warm_story_resources()
 	if resume_at_checkpoint:
 		var spawn := _retry_spawn()
 		if pending_live_snapshot.is_empty():
@@ -318,15 +321,6 @@ func _on_hauler_second_defeated(broken_valves: int) -> void:
 	$Camera2D.offset = Vector2.ZERO
 	if _save_progress(false):
 		_show_status_message("回流清运机已停机。前往胸腔闸门。")
-
-func _spawn_gate_sentry() -> void:
-	var unit = preload("res://scenes/enemies/sentry/sentry.tscn").instantiate()
-	unit.set_script(preload("res://tests/manual/b_combat/floating_sentry.gd"))
-	unit.entity_id = "p2_protocol_gate_sentry"
-	unit.position = anchor("ProtocolGateSentry")
-	add_child(unit)
-	unit.configure(hero(),_test_enemy_readable,$EnemyProjectiles)
-	_register_enemy(unit)
 
 func _make_door(marker: Node2D) -> void:
 	var door = preload("res://scenes/gameplay/spine_flow_gate.gd").new()
@@ -472,8 +466,8 @@ func _setup_top_notices(hud: CanvasLayer) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	center.offset_left = 24.0
 	center.offset_right = -24.0
-	center.offset_top = 24.0
-	center.offset_bottom = 112.0
+	center.offset_top = 16.0
+	center.offset_bottom = 16.0
 	var notices := VBoxContainer.new()
 	notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	notices.add_theme_constant_override("separation", 8)
@@ -497,7 +491,7 @@ func _resize_top_notices() -> void:
 	var available := maxf(0.0, get_viewport_rect().size.x - 48.0)
 	patrol_notice.custom_minimum_size.x = minf(380.0, available)
 	patrol_guide.custom_minimum_size.x = minf(590.0, available)
-	status_notice.custom_minimum_size.x = minf(440.0, available)
+	status_notice.custom_minimum_size.x = minf(560.0, available)
 
 func _queue_patrol_reminder() -> void:
 	patrol_reminder_pending = true
@@ -767,6 +761,11 @@ func _update_status(delta: float) -> void:
 		status_notice.visible = not hero().is_dead
 		status_label.text = hauler_first.status_text()
 		return
+	if hauler_second.story_active:
+		var text: String = hauler_second.story_status_text()
+		status_notice.visible = not text.is_empty() and not hero().is_dead
+		status_label.text = text
+		return
 	var showing_patrol := patrol_intro != null or patrol_guide.visible
 	var lines: Array[String] = []
 	if not showing_patrol and hero().has_protocol and refill_time < 0.0:
@@ -808,7 +807,7 @@ func _interact(key: String) -> void:
 			_talk("旧记录 · 按事件先后排列",["记录|较早：返程路线已预约。", "记录|较晚：收到求救通讯。", "小一|这条返程记录……比那次通话还早。"],func():
 				state.record_read = true
 				menus.unlock_achievement("spine_record")
-				_save_progress())
+				_save_progress(false))
 		"ProtocolObservation":
 			_talk("检修窗", ["小一|它总从地面的起点出发。记下 %d 段方向，还有它中间停下的位置。" % demo_cleaner.waypoints.size()], func(): pass)
 		"ProtocolTerminalUse": _open_protocol()
@@ -1013,8 +1012,13 @@ func _stop_hatch_preview() -> void:
 
 func _retry() -> void:
 	if is_instance_valid(hauler_second) and hauler_second.story_active:
-		hauler_second.retry_story()
-		return
+		if hauler_second.stage != hauler_second.Stage.SENTRIES:
+			hauler_second.retry_story()
+			return
+		hauler_second.abort_story_for_checkpoint()
+		for sentry in hauler_second_roster:
+			if is_instance_valid(sentry):
+				sentry.configure(hero(), _test_enemy_readable, $EnemyProjectiles)
 	_stop_hatch_preview()
 	_stop_patrol_intro()
 	busy = false
