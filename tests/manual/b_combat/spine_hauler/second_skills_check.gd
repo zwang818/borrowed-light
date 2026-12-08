@@ -210,6 +210,9 @@ func dash_case(lethal: bool) -> bool:
 		assert(absf(travel_seconds - travel_frames / 23.0) <= 1.0 / 60.0 + 0.001)
 		assert(skills.hull[0].distance_to(skills.dash_end) < 6.0)
 		print("DASH_TRAVEL_TIMING_PASS seconds=", travel_seconds, " distance=", skills.dash_travel.length())
+		assert(await until(func(): return skills.counter_kind == &"dash", 45))
+		assert(await until(func(): return skills.counter_remaining == 0.0,
+			ceili(SKILLS.DASH_COUNTER_SECONDS * Engine.physics_ticks_per_second) + 2))
 		assert(await until(func(): return skills.active == SKILLS.Skill.NONE, 110))
 		assert(hero.health == hero.max_health and skills.origin.distance_to(launch) > 75.0)
 		assert(skills.origin.is_equal_approx(stride.origin))
@@ -415,11 +418,20 @@ func claw_weapon_case() -> bool:
 	at = aim_at_exposed_claw(0)
 	assert(at.is_finite())
 	var muzzle: Vector2 = hero.get_shot_origin(hero.AttackMode.SCATTER).position
+	var shell_feedback: Array[Dictionary] = []
+	room.combat.scatter_contact.connect(func(point: Vector2, normal: Vector2, damage: int):
+		shell_feedback.append({"at": point, "normal": normal, "damage": damage}), CONNECT_ONE_SHOT)
 	assert(hero.fire_scatter(muzzle.direction_to(at)))
 	var flash := get_nodes_in_group("b_scatter_flashes")[-1]
 	var fragments: Array[Node2D] = []
-	flash.fragment_resolved.connect(func(_kind, _at, actor): fragments.append(actor))
+	var contact_points := PackedVector2Array()
+	flash.fragment_resolved.connect(func(_kind, point: Vector2, actor):
+		fragments.append(actor)
+		if is_instance_valid(actor):
+			contact_points.append(point))
 	assert(await until(func(): return fragments.size() == 5, 45))
+	assert(shell_feedback.size() == 1 and shell_feedback[0].damage == 1)
+	assert(contact_points.has(shell_feedback[0].at) and Vector2(shell_feedback[0].normal).is_normalized())
 	assert(fragments.has(skills.claw_hurtboxes[0]) and room.combat.health == old_health - 2)
 	var burst := flash.get_instance_id() if is_instance_valid(flash) else 0
 	assert(burst != 0)

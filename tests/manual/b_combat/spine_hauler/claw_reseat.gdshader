@@ -30,6 +30,40 @@ uniform vec2 split_rear[4];
 uniform vec2 split_left[6];
 uniform vec2 split_right[6];
 uniform vec4 split_tint : source_color = vec4(1.0);
+uniform bool phase_one_palette = false;
+varying vec4 sprite_tint;
+
+void vertex() {
+	sprite_tint = COLOR;
+}
+
+vec3 dark_armor_palette(vec3 rgb) {
+	// Use broad matte tone bands on the existing sprite pixel grid.
+	// Keep saturated lamps and sparks at their authored brightness.
+	float luma = dot(rgb, vec3(0.30, 0.58, 0.12));
+	float lamp = smoothstep(0.16, 0.26, rgb.r - rgb.g)
+		* smoothstep(0.08, 0.14, rgb.g - rgb.b) * smoothstep(0.54, 0.72, rgb.r);
+	vec3 metal = vec3(28.0, 21.0, 24.0);
+	if (luma >= 0.56) {
+		metal = vec3(148.0, 119.0, 104.0);
+	} else if (luma >= 0.47) {
+		metal = vec3(121.0, 96.0, 82.0);
+	} else if (luma >= 0.39) {
+		metal = vec3(102.0, 77.0, 66.0);
+	} else if (luma >= 0.31) {
+		metal = vec3(83.0, 59.0, 54.0);
+	} else if (luma >= 0.25) {
+		metal = vec3(70.0, 53.0, 48.0);
+	} else if (luma >= 0.20) {
+		metal = vec3(55.0, 42.0, 40.0);
+	} else if (luma >= 0.15) {
+		metal = vec3(42.0, 32.0, 33.0);
+	}
+	float oxide = smoothstep(0.045, 0.11, rgb.r - rgb.g)
+		* (1.0 - smoothstep(0.11, 0.20, rgb.g - rgb.b));
+	metal *= mix(vec3(1.0), vec3(1.18, 0.68, 0.67), oxide);
+	return mix(metal / 255.0, rgb, lamp);
+}
 
 float along_segment(vec2 point, vec2 from, vec2 to) {
 	vec2 axis = to - from;
@@ -153,7 +187,7 @@ void fragment() {
 	vec2 texel = TEXTURE_PIXEL_SIZE;
 	vec2 pixel = UV / texel;
 	vec4 color = texture(TEXTURE, UV);
-	bool deform = split_layer < 0 || split_deform;
+	bool deform = split_deform;
 	bool fixed_face = deform && color.a > 0.0 && face_owns(pixel);
 	if (deform && !fixed_face && rigid_arms) {
 		bool near_moving = distance(joint_elbow, elbow) > 0.01 || distance(joint_wrist, wrist) > 0.01;
@@ -205,7 +239,14 @@ void fragment() {
 		if (color.a <= 0.0 || part != split_layer) {
 			discard;
 		}
+	}
+	if (phase_one_palette && color.a > 0.0) {
+		color.rgb = dark_armor_palette(color.rgb);
+	}
+	if (split_layer >= 0) {
 		color *= split_tint;
+	} else if (!deform) {
+		color *= sprite_tint;
 	}
 	COLOR = color;
 }

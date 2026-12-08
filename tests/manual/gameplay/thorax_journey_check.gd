@@ -68,11 +68,17 @@ func run() -> void:
 	Engine.time_scale = 3.0
 	var state := FLOW.sanitize({"first_fall": true, "hatch_open": true, "receipt_learned": true,
 		"assembled": true, "ammo": 3, "checkpoint": "return", "baseline": {"exit": true}})
-	check(FLOW.save(PATH, {}, state) == OK, "Create an older second-level save with the exit open")
+	state.erase("hauler_second_cleared")
+	state.erase("hauler_second_valves")
+	check(SAVE.write_save(PATH, {"blueprint_known": true, "pulse_learned": true, "workshop_seen": false,
+		"first_level_cleared": true, "ducts": [], "explored": [], "spine_flow": state}) == OK,
+		"Create an older second-level save with the exit open")
 	var spine = await continue_journey(SAVE.SPINE)
 	if spine == null:
 		quit(1)
 		return
+	check(spine.state.hauler_second_cleared and spine.exit_gate.is_open,
+		"An already opened exit in an older save retains access to the third level")
 	spine.hero().health = 2
 	spine.hero().set_attack_mode(spine.hero().AttackMode.SCATTER)
 	var transition := await reach_exit(spine)

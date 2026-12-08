@@ -1,0 +1,52 @@
+{
+	"cell": [
+		176,
+		176
+	],
+	"clips": {
+		"hit_1_crack": {
+			"first": 1,
+			"last": 8,
+			"loop": false
+		},
+		"hit_2_vent_start": {
+			"first": 9,
+			"last": 16,
+			"loop": false
+		},
+		"hit_3_shatter": {
+			"first": 33,
+			"last": 54,
+			"loop": false
+		},
+		"intact": {
+			"first": 0,
+			"last": 0,
+			"loop": false
+		},
+		"vent_loop": {
+			"first": 17,
+			"last": 32,
+			"loop": true
+		},
+		"wreck": {
+			"first": 55,
+			"last": 55,
+			"loop": false
+		}
+	},
+	"columns": 8,
+	"events": {
+		"break_impact": {
+			"clip": "hit_3_shatter",
+			"frame": 1
+		}
+	},
+	"fps": 24,
+	"frames": 56,
+	"image": "valve2_damage_atlas.png",
+	"pivot": [
+		88,
+		96
+	]
+}

@@ -150,8 +150,11 @@ func cover_step_case() -> bool:
 	assert(not skills.valve_sweep.reaches(skills.space, 0, stride.art.global_transform, feet))
 	print("TAKE_BEGIN approach ", Engine.get_process_frames())
 	stride.retry_left = 0.30
-	# This fixture can start with a full intake before advancing around the valve.
-	assert(await until(func(): return skills.over_valve, 440))
+	# The player stays still while the Boss approaches a legal sweep stance.
+	assert(await until(func(): return skills.over_valve, 440),
+		"No approach sweep from %s: %s travel=%.1f route_pending=%s rejection=%s" % [
+			APPROACH_ROOT, stride.debug_line(), stride.origin.distance_to(initial),
+			stride.route_pending, skills.last_cover_rejection])
 	assert(stride.origin.distance_to(initial) > 32.0)
 	assert(await until(func(): return not skills.last_valve_hit.is_empty(), 100))
 	assert(feet.is_equal_approx(room.runner.feet.global_position))
@@ -218,6 +221,9 @@ func dodge_case() -> bool:
 	assert(exit.is_finite())
 	assert(await until(func(): return skills.frame == 12, 55))
 	assert(await walk_to(room.second.to_local(exit), 45))
+	assert(await until(func(): return skills.counter_kind == &"sweep", 100))
+	assert(await until(func(): return skills.counter_remaining == 0.0,
+		ceili(SKILL.SWEEP_COUNTER_SECONDS * Engine.physics_ticks_per_second) + 2))
 	assert(await until(func(): return skills.recoveries == 1, 130))
 	assert(hero.health == hero.max_health and skills.last_valve_hit.is_empty() and skills.last_claw_contact.is_empty())
 	await capture("after_side_step")

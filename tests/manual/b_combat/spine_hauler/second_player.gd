@@ -10,6 +10,20 @@ func map_movement_direction(direction: Vector2) -> Vector2:
 	return super.map_movement_direction(direction) + encounter_velocity / maxf(1.0, move_speed)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: Key = event.physical_keycode
+		if key in [KEY_1, KEY_2, KEY_KP_1, KEY_KP_2]:
+			var mode := AttackMode.LASER if key in [KEY_1, KEY_KP_1] else AttackMode.SCATTER
+			if set_attack_mode(mode):
+				inspection_remaining = 0.0
+				holster_remaining = HOLSTER_DELAY
+				update_combat_mode()
+			get_viewport().set_input_as_handled()
+			return
+	super._unhandled_input(event)
+
+
 func get_shot_origin(mode: int) -> Dictionary:
 	var muzzle := super.get_shot_origin(mode)
 	if mode != AttackMode.LASER or not ("extra_pulse_target_mask" in pulse_gun):

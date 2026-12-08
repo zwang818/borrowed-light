@@ -12,6 +12,7 @@ const PIVOT_ROOT := "res://tests/manual/b_combat/spine_hauler/art/second_encount
 const SIDES := ["left", "right"]
 const DIRECTIONS := ["E", "SE", "S", "SW", "W", "NW", "N", "NE"]
 const RESEAT := preload("claw_reseat.gdshader")
+const PHASE_ONE_PALETTE := preload("phase_one_palette.tres")
 const MOUTH_RISE := 10.971
 
 var sprite := Sprite2D.new()
@@ -19,6 +20,7 @@ var sheets := {}
 var visible_tips: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array()]
 var presented_pose: Dictionary = {}
 var reseat_material: ShaderMaterial
+var use_phase_one_palette := false
 static var motion_poses := {}
 static var claw_shapes := {}
 
@@ -364,7 +366,7 @@ func present_rim(key: String, index: int, pose: Dictionary, world: Transform2D) 
 
 func present_cell(texture: Texture2D, region: Rect2, pivot: Vector2, pose: Dictionary,
 		world: Transform2D) -> void:
-	sprite.material = null
+	sprite.material = PHASE_ONE_PALETTE if use_phase_one_palette else null
 	presented_pose = pose
 	global_transform = world
 	sprite.texture = texture
@@ -426,6 +428,7 @@ func _prepare_reseat(source_pose := {}) -> void:
 	if reseat_material == null:
 		reseat_material = ShaderMaterial.new()
 		reseat_material.shader = RESEAT
+	reseat_material.set_shader_parameter(&"phase_one_palette", use_phase_one_palette)
 	if source_pose.is_empty():
 		source_pose = presented_pose
 	var face := face_anchors(source_pose)
@@ -459,10 +462,13 @@ func _offset_claw(side: int, world_offset: Vector2, prefix: String) -> void:
 
 
 func footing_snapshot() -> Dictionary:
+	# Route planning uses this field to detect displaced claws.
+	var deformation := sprite.material if sprite.material != PHASE_ONE_PALETTE else null
 	return {"texture": sprite.texture, "region": sprite.region_rect, "pivot": -sprite.position,
-		"pose": presented_pose, "world": global_transform, "material": sprite.material}
+		"pose": presented_pose, "world": global_transform, "material": deformation}
 
 
 func restore_footing(cell: Dictionary) -> void:
 	present_cell(cell.texture, cell.region, cell.pivot, cell.pose, cell.world)
-	sprite.material = cell.material
+	if cell.material != null:
+		sprite.material = cell.material

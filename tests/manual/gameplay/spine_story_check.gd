@@ -723,12 +723,12 @@ func run() -> void:
 			await dialogue()
 			check(level.state.record_read,"Optional record remains readable after the main progression")
 			check(level.menus.achievements.has("spine_record"), "Reading the optional record unlocks its achievement")
+			# The second encounter has its own end-to-end check. Start here from its saved victory.
+			level.state.hauler_second_cleared = true
+			level._restore_hauler_second_victory()
 			level.hero().global_position = level.interaction_points["ExitTerminal"].global_position
 			await physics_frame
-			await press("interact")
-			await dialogue()
-			await wait_game(0.9)
-			check(level.exit_gate.is_open,"Exit terminal opens a real gate after manufacture")
+			check(level.exit_gate.is_open,"A saved second encounter victory opens the gate")
 			check(not level.menus.achievements.has("spine_complete"), "Unlocking the gate does not complete the level")
 			print("STAGE: exit gate walking")
 			await walk_to(level.anchor("ThoraxEntry"),4)

@@ -83,4 +83,6 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 
 团队提供的机身、登台、爬行、小碎步、转身和技能序列以图集和逐帧挂点存放在 `tests/manual/b_combat/spine_hauler/art/`。运行场景与动作参考场景共用源文件。[二次遭遇来源](../tests/manual/b_combat/spine_hauler/art/second_encounter/NOTICE.md)、[技能来源](../tests/manual/b_combat/spine_hauler/art/second_encounter/skills/NOTICE.md)、[初遇来源](../tests/manual/b_combat/spine_hauler/art/first_fight/NOTICE.md)和目录内的许可随资源交付。课程项目以外单独分发动作用图时，需核对对应素材声明。
 
+正式脊柱与 Valve2 灰盒共用 `art/long_claw_turret/` 的项目长爪模型出帧和推进动画、`art/valve_damage/` 的三次受击图集，以及 `art/stationary_barrage_fx/` 的炮口、弹道和撞击粒子。入场残骸用原哨机贴图实时组装。炮阵所用 PixelFX 运行依赖随项目保留上游修订和 MIT 许可。 [炮阵与阀体素材来源](../tests/manual/b_combat/spine_hauler/README.md#哨机甲板四阀追击) · [PixelFX 许可](../addons/pixelfx_particles/LICENSE)
+
 新增的 PixelFX 依赖包括火球、落地尘环、气流箭头和速度尾迹，沿用仓库所附 [上游版本](../addons/pixelfx_particles/UPSTREAM.txt)与 [MIT 许可](../addons/pixelfx_particles/LICENSE)。

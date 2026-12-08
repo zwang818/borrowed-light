@@ -1,7 +1,7 @@
 extends RefCounted
 ## Serializable knowledge is separate from room baselines and transient combat.
-const FLAGS := ["first_fall", "hatch_open", "record_read", "receipt_learned", "scatter_blueprint",
-	"assembled", "fluid_tutorial", "completed", "quiet_transfer", "patrol_cleared"]
+const FLAGS := ["first_fall", "hatch_open", "hauler_first_cleared", "record_read", "receipt_learned", "scatter_blueprint",
+	"assembled", "fluid_tutorial", "hauler_second_cleared", "completed", "quiet_transfer", "patrol_cleared"]
 const ACHIEVEMENT_FLAGS := {
 	"hatch_open": "spine_hatch",
 	"record_read": "spine_record",
@@ -24,7 +24,8 @@ static func restore_achievements(menus: CanvasLayer, state: Dictionary) -> void:
 			menus.unlock_achievement(ACHIEVEMENT_FLAGS[flag], false)
 
 static func fresh() -> Dictionary:
-	var state := {"ammo": 0, "capacity": SCATTER_CAPACITY, "room": "spine", "baseline": {}, "checkpoint": "entry", "saved_beacons": []}
+	var state := {"ammo": 0, "capacity": SCATTER_CAPACITY, "room": "spine", "baseline": {}, "checkpoint": "entry",
+		"saved_beacons": [], "hauler_second_valves": 0}
 	for flag in FLAGS: state[flag] = false
 	return state
 
@@ -33,6 +34,9 @@ static func sanitize(raw: Variant) -> Dictionary:
 	if not raw is Dictionary: return result
 	for flag in FLAGS:
 		if raw.get(flag) is bool: result[flag] = raw[flag]
+	var broken_valves: Variant = raw.get("hauler_second_valves")
+	if result.hauler_second_cleared and (broken_valves is int or broken_valves is float) and is_finite(float(broken_valves)):
+		result.hauler_second_valves = int(clampf(float(broken_valves), 0.0, 4.0))
 	# Earlier saves could track assembly and target practice separately.
 	result.assembled = result.assembled or raw.get("calibrated", false) == true
 	# Capacity follows the current balance, while old saves retain their usable ammo.
