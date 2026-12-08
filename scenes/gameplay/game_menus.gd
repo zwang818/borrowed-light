@@ -193,12 +193,34 @@ func close_and_resume() -> void:
 
 
 func _present_signal_loss() -> void:
-	recovery_phase = RecoveryPhase.FALLING
-	_recovery_revision += 1
-	var revision := _recovery_revision
-	add_to_group(&"achievement_toast_cover")
 	_set_death_buttons_enabled(false)
 	_overlay.modulate.a = 0.0
+	var revision := _start_shutdown()
+	_recovery_tween.tween_property(_overlay, "modulate:a", 1.0, DEATH_MENU_FADE_SECONDS)
+	var death_seconds := FALL_SECONDS + STOPPED_HOLD_SECONDS + DEATH_MENU_FADE_SECONDS
+	await get_tree().create_timer(death_seconds, true).timeout
+	if revision != _recovery_revision:
+		return
+	_overlay.modulate.a = 1.0
+	recovery_phase = RecoveryPhase.WAITING
+	_set_death_buttons_enabled(true)
+
+
+func play_scripted_recovery(restore: Callable) -> bool:
+	if recovery_phase != RecoveryPhase.IDLE or not is_instance_valid(recovery_player):
+		return false
+	get_tree().paused = true
+	var revision := _start_shutdown()
+	await get_tree().create_timer(FALL_SECONDS + STOPPED_HOLD_SECONDS, true).timeout
+	if revision != _recovery_revision:
+		return false
+	return await _restore_after_shutdown(restore)
+
+
+func _start_shutdown() -> int:
+	recovery_phase = RecoveryPhase.FALLING
+	_recovery_revision += 1
+	add_to_group(&"achievement_toast_cover")
 	_death_visual = recovery_player.get_node_or_null("Facing/XiaoyiCombatVisual")
 	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if is_instance_valid(_death_visual):
@@ -216,14 +238,7 @@ func _present_signal_loss() -> void:
 		_recovery_tween.tween_interval(FALL_SECONDS)
 	_shutdown_sound.play()
 	_recovery_tween.tween_interval(STOPPED_HOLD_SECONDS)
-	_recovery_tween.tween_property(_overlay, "modulate:a", 1.0, DEATH_MENU_FADE_SECONDS)
-	var death_seconds := FALL_SECONDS + STOPPED_HOLD_SECONDS + DEATH_MENU_FADE_SECONDS
-	await get_tree().create_timer(death_seconds, true).timeout
-	if revision != _recovery_revision:
-		return
-	_overlay.modulate.a = 1.0
-	recovery_phase = RecoveryPhase.WAITING
-	_set_death_buttons_enabled(true)
+	return _recovery_revision
 
 
 func _request_retry() -> void:
@@ -232,19 +247,22 @@ func _request_retry() -> void:
 		return
 	if recovery_phase != RecoveryPhase.WAITING:
 		return
-	recovery_phase = RecoveryPhase.RESTORING
 	_set_death_buttons_enabled(false)
+	await _restore_after_shutdown(func(): retry_requested.emit())
+
+
+func _restore_after_shutdown(restore: Callable) -> bool:
+	recovery_phase = RecoveryPhase.RESTORING
 	var revision := _recovery_revision
 	_recovery_shade.show()
 	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_recovery_tween.tween_property(_recovery_shade, "color:a", 1.0, 0.22)
 	await get_tree().create_timer(0.22, true).timeout
 	if revision != _recovery_revision:
-		return
+		return false
 	_recovery_shade.color.a = 1.0
 	_overlay.hide()
-	# Existing callbacks restore the room, its checkpoint and camera synchronously.
-	retry_requested.emit()
+	restore.call()
 	get_tree().paused = true
 	recovery_player.controls_enabled = false
 	recovery_player.reset_physics_interpolation()
@@ -261,7 +279,7 @@ func _request_retry() -> void:
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 	if revision != _recovery_revision:
-		return
+		return false
 	recovery_phase = RecoveryPhase.WAKING
 	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_recovery_tween.set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -271,11 +289,12 @@ func _request_retry() -> void:
 		_recovery_tween.tween_method(_shutdown_pose.pose_at, SHUTDOWN_VISUAL.STOPPED_TIME, 0.0, WAKE_SECONDS)
 	await get_tree().create_timer(WAKE_SECONDS, true).timeout
 	if revision != _recovery_revision:
-		return
+		return false
 	_cancel_recovery()
 	recovery_player.controls_enabled = true
 	page = Page.CLOSED
 	get_tree().paused = false
+	return true
 
 
 func _set_death_buttons_enabled(enabled: bool) -> void:

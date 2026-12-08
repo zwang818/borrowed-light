@@ -12,10 +12,11 @@ const ACHIEVEMENT_FLAGS := {
 	"patrol_cleared": "spine_patrol_clear",
 	"completed": "spine_complete",
 }
+const SPAWN_CHECKPOINT := "spawn_approach"
 const SERVICE_CHECKPOINT := "service_exit"
 const PATROL_CHECKPOINT := "patrol_approach"
 const BLUEPRINT_CHECKPOINT := "blueprint_approach"
-const BEACON_CHECKPOINTS := [SERVICE_CHECKPOINT, PATROL_CHECKPOINT, BLUEPRINT_CHECKPOINT]
+const BEACON_CHECKPOINTS := [SPAWN_CHECKPOINT, SERVICE_CHECKPOINT, PATROL_CHECKPOINT, BLUEPRINT_CHECKPOINT]
 const SCATTER_CAPACITY := 5
 
 static func restore_achievements(menus: CanvasLayer, state: Dictionary) -> void:

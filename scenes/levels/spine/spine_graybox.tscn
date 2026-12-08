@@ -3026,6 +3026,10 @@ metadata/candidate_only = true
 
 [node name="Checkpoints" type="Node2D" parent="."]
 
+[node name="SpawnApproach" type="Marker2D" parent="Checkpoints"]
+position = Vector2(535.006, 2615.429)
+rotation = -0.43633231
+
 [node name="ServiceExit" type="Marker2D" parent="Checkpoints"]
 position = Vector2(2477.6144, 1613.5819)
 rotation = -0.43633231

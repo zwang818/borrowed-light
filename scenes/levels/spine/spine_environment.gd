@@ -625,6 +625,7 @@ func _build_fittings() -> void:
 	var spawn: Vector2 = marks.get_node("PlayerSpawn").position
 	var exit: Vector2 = marks.get_node("ToThorax").position
 	_build_entry_tunnel(spawn)
+	_add_checkpoint_skin(fixtures, &"SpawnApproach")
 	_build_entry_defense(spawn)
 	_build_protocol_dressing(marks)
 	_add_checkpoint_skin(fixtures, &"PatrolApproach")
