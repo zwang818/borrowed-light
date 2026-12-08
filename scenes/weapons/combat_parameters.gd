@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Prototype values mirrored in Bible 04; not final balance.
-const PLAYER_HEALTH: int = 3
+const PLAYER_HEALTH: int = 5
 const PLAYER_INVULNERABILITY: float = 0.8
 const SENTRY_HEALTH: int = 3
 const SENTRY_DETECTION_RANGE: float = 320.0

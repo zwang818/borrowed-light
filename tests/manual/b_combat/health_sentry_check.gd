@@ -23,6 +23,7 @@ func run_checks() -> void:
 	room.get_node("SpawnPoints/CleanerSpawn/Cleaner").remove_from_group("combat_enemies")
 	current_scene = room
 	var player := room.get_node("SpawnPoints/PlayerSpawn/Player")
+	var full_health: int = player.max_health
 	var sentry := room.get_node("SpawnPoints/SentrySpawn/Sentry")
 	var bullets := room.get_node("EnemyProjectiles")
 	player.set_physics_process(false)
@@ -30,22 +31,25 @@ func run_checks() -> void:
 	sentry.configure(player, visible_query, bullets)
 	var deaths := [0]
 	player.died.connect(func(): deaths[0] += 1)
+	check(full_health == 5 and player.health == full_health, "The player starts with five full HP.")
 	player.apply_damage(1)
 	player.apply_damage(1)
-	check(player.health == 2, "Same-frame player damage must respect immunity.")
+	check(player.health == full_health - 1, "Same-frame player damage must respect immunity.")
 	player._physics_process(0.79)
 	player.apply_damage(1)
-	check(player.health == 2, "Player is still immune before 0.8 seconds.")
+	check(player.health == full_health - 1, "Player is still immune before 0.8 seconds.")
 	player._physics_process(0.02)
 	player.apply_damage(1)
-	check(player.health == 1, "Damage resumes after immunity expires.")
-	player.invulnerability_remaining = 0.0
-	player.apply_damage(1)
+	check(player.health == full_health - 2, "Damage resumes after immunity expires.")
+	for remaining in range(full_health - 3, -1, -1):
+		player.invulnerability_remaining = 0.0
+		player.apply_damage(1)
+		check(player.health == remaining and player.is_dead == (remaining == 0), "One HP is lost per hit until death.")
 	player.apply_damage(1)
 	check(player.is_dead and deaths[0] == 1 and not player.controls_enabled, "Death notifies once and disables controls.")
 	check(player.pulse_gun.state == player.pulse_gun.State.IDLE, "Death cancels laser.")
-	player.restore_player(Vector2(700, 224), 3, [&"pulse_gun"])
-	check(player.health == 3 and not player.is_dead and player.pulse_gun_equipped, "Restore resets player and retained weapon.")
+	player.restore_player(Vector2(700, 224), full_health, [&"pulse_gun"])
+	check(player.health == full_health and not player.is_dead and player.pulse_gun_equipped, "Restore resets player and retained weapon.")
 	await physics_frame
 
 	sentry._physics_process(0.01)
@@ -86,7 +90,7 @@ func run_checks() -> void:
 	check(sentry.collision_layer == 0, "Dead enemy no longer blocks laser.")
 	room.reset_test_combat()
 	check(sentry.health == sentry.max_health and sentry.state == sentry.State.IDLE, "Test reset restores enemy without old attack.")
-	player.restore_player(Vector2(700, 224), 3, [&"pulse_gun"])
+	player.restore_player(Vector2(700, 224), full_health, [&"pulse_gun"])
 	await physics_frame
 	await physics_frame
 	var projectile := BULLET.instantiate()
@@ -94,9 +98,9 @@ func run_checks() -> void:
 	projectile.global_position = Vector2(650, 224)
 	projectile.direction = Vector2.RIGHT
 	projectile._physics_process(0.5)
-	check(projectile.spent and player.health == 2, "Swept enemy bullet damages player once.")
+	check(projectile.spent and player.health == full_health - 1, "Swept enemy bullet damages player once.")
 	projectile._physics_process(0.5)
-	check(player.health == 2, "Spent enemy projectile cannot hit twice.")
+	check(player.health == full_health - 1, "Spent enemy projectile cannot hit twice.")
 	var wall_projectile := BULLET.instantiate()
 	bullets.add_child(wall_projectile)
 	wall_projectile.global_position = Vector2(650, 448)
@@ -108,7 +112,7 @@ func run_checks() -> void:
 	await process_frame
 	check(bullets.get_child_count() == 0, "Reset clears all enemy projectiles.")
 	sentry.global_position = Vector2(800, 224)
-	player.restore_player(Vector2(700, 224), 3, [&"pulse_gun"])
+	player.restore_player(Vector2(700, 224), full_health, [&"pulse_gun"])
 	await physics_frame
 	await physics_frame
 	player.pulse_gun.request_fire(Vector2.RIGHT)

@@ -177,7 +177,8 @@ func reset_test_combat() -> void:
 	for i in range(enemies.size()):
 		enemies[i].global_position = baselines[i].position
 		enemies[i].restore_combat_state(baselines[i].state)
-	$SpawnPoints/PlayerSpawn/Player.restore_player($SpawnPoints/PlayerSpawn.global_position,3,[&"pulse_gun"])
+	var player = $SpawnPoints/PlayerSpawn/Player
+	player.restore_player($SpawnPoints/PlayerSpawn.global_position, player.max_health, [&"pulse_gun"])
 	for seam in electric_seams: seam.reset_cycle()
 	entrance_hazards.reset_motion()
 	doors_open = true

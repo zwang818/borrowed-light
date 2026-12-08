@@ -313,7 +313,7 @@ func watch_cycle(test_damage: bool, stop_after_tail := false) -> void:
 	var park_tick := Engine.get_physics_frames()
 	var upper_run := (park_tick - dash_tick) / 60.0
 	assert(absf(upper_run - upper_length / (FIGHT.DASH_BASE_SPEED_A * fight.dash_speed_multiplier)) < 2.0 / 60.0)
-	assert(hero.health == (1 if test_damage else 3))
+	assert(hero.health == hero.max_health - (2 if test_damage else 0))
 	var stalled: Vector2 = room.boss.parts[0].global_position
 	var tail: Vector2 = room.boss.parts[-1].global_position
 	if test_damage:
@@ -339,7 +339,7 @@ func watch_cycle(test_damage: bool, stop_after_tail := false) -> void:
 	var align_tick := Engine.get_physics_frames()
 	var turn_run := (align_tick - turn_tick) / 60.0
 	assert(absf(turn_run - fight.dash_turn_seconds) < 1.0 / 60.0)
-	assert(hero.health == 3 and fight.to_local(room.boss.parts[0].global_position).y > lower - 3.0
+	assert(hero.health == hero.max_health and fight.to_local(room.boss.parts[0].global_position).y > lower - 3.0
 		and fight.to_local(room.boss.parts[-1].global_position).y < first + 10.0)
 	await capture("turn_split")
 	var lower_start := fight.to_local(room.boss.route.sample_baked(fight.lower_station))
@@ -378,7 +378,7 @@ func watch_cycle(test_damage: bool, stop_after_tail := false) -> void:
 	assert(lower_run < 1.0, "The ordinary return straight completes in under a second")
 	print("HAULER_DASH_PACING_PASS windups %.3f / %.3f, rushes %.3f / %.3f, lengths %.0f / %.0f" %
 		[upper_windup, lower_windup, upper_run, lower_run, upper_length, lower_length])
-	assert(hero.health == (1 if test_damage else 3))
+	assert(hero.health == hero.max_health - (2 if test_damage else 0))
 	hero.health = hero.max_health
 	hero.invulnerability_remaining = 0.0
 	var sweep_bait := tail_bait()
@@ -396,7 +396,7 @@ func watch_cycle(test_damage: bool, stop_after_tail := false) -> void:
 	await frames(13)
 	await capture("tail_sweep")
 	assert(await wait_step(FIGHT.Step.TAIL_HOLD))
-	assert(hero.health == (1 if test_damage else 3))
+	assert(hero.health == hero.max_health - (2 if test_damage else 0))
 	assert(fight.tail_fire.burns.size() == 1)
 	var burn = fight.tail_fire.burns[0]
 	assert(burn.floor == heavy.outline and is_instance_valid(burn.flames))
@@ -468,12 +468,12 @@ func watch_cycle(test_damage: bool, stop_after_tail := false) -> void:
 		assert(fight.in_area(patch.origin, patch.burn_radius))
 		var ready := maxi(1, floori((fight.burn_interval - patch.age) * 60.0) - 4)
 		await frames(ready)
-		assert(hero.health == 3, "Ground fire has no immediate damage on entry (player %s, head %s, phase %s)" %
+		assert(hero.health == hero.max_health, "Ground fire has no immediate damage on entry (player %s, head %s, phase %s)" %
 			[fight.to_local(hero.global_position), fight.to_local(room.boss.parts[0].global_position), fight.state])
-		assert(await until(func(): return hero.health == 2, 12))
+		assert(await until(func(): return hero.health == hero.max_health - 1, 12))
 		hero.invulnerability_remaining = 0.0
 		await frames(8)
-		assert(hero.health == 2, "The same patch does not deal damage every physics step")
+		assert(hero.health == hero.max_health - 1, "The same patch does not deal damage every physics step")
 		stand(700, -56)
 		hero.health = hero.max_health
 		hero.invulnerability_remaining = 0.0
@@ -481,7 +481,7 @@ func watch_cycle(test_damage: bool, stop_after_tail := false) -> void:
 		var target := hero.global_position
 		fight.fire.launch(target - axis * 90.0, axis)
 		assert(await until(func(): return fight.fire.last_terminal == &"player", 30))
-		assert(hero.health == 1 and fight.fire.patches.size() == 2)
+		assert(hero.health == hero.max_health - 2 and fight.fire.patches.size() == 2)
 		assert(absf(fight.fire.last_impact.distance_to(target) - (fight.fireball_contact_radius + fight.player_radius)) < 0.05)
 	print("HAULER_ATTACKS_PASS faster full-body dash, 0.5s brake, 2+2 dash, 2 tail, fire dodge and 2 HP contact")
 
@@ -728,7 +728,7 @@ func verify_armored_charge_damage() -> void:
 	assert(await until(func(): return boss.first_charge.valve_hits == 1, 120))
 	await frames(12)
 	hero.health_changed.disconnect(record_hit)
-	assert(health_before == 3 and hits_taken == [1] and hero.health == 1)
+	assert(health_before == hero.max_health and hits_taken == [health_before - 2] and hero.health == health_before - 2)
 	print("VALVE_ARMORED_DAMAGE_PASS one armored charge takes 2 durability")
 	key(KEY_R)
 	assert_reset()

@@ -1,14 +1,15 @@
 extends "res://scenes/gameplay/hud_status_panel.gd"
-## Pure HUD view: one mechanical heart per HP in the current 3-HP game.
+## Pure HUD view: one mechanical heart per HP at the default capacity.
 ## Fractional snapshots are supported visually; this component never deals damage.
+const PARAMETERS := preload("res://scenes/weapons/combat_parameters.gd")
 const MASK := [
 	"0011100011100", "0111110111110", "1111111111111",
 	"1111111111111", "1111111111111", "0111111111110",
 	"0011111111100", "0001111111000", "0000111110000",
 	"0000011100000", "0000001000000",
 ]
-var current_health := 3.0
-var maximum_health := 3.0
+var current_health := float(PARAMETERS.PLAYER_HEALTH)
+var maximum_health := float(PARAMETERS.PLAYER_HEALTH)
 var _initialized := false
 var _damage_remaining := 0.0
 var _pulse_time := 0.0
@@ -91,9 +92,7 @@ func _draw() -> void:
 	super._draw()
 	draw_rect(Rect2(16, 33, size.x - 32, 1), Color("30494c"))
 	var count := heart_count()
-	var pixel := 2.0 if count <= 4 else 1.5
-	var pitch := 13 * pixel + 8
+	var pixel := 2.0
+	var pitch := 13 * pixel + (8 if count <= 4 else 6)
 	for i in count:
 		_draw_heart(Vector2(18 + i * pitch, 44), heart_fill(i), pixel)
-	if count > 4 and is_instance_valid(_status):
-		_status.hide()
