@@ -963,9 +963,14 @@ func run() -> void:
 	cut = room.first_encounter
 	fight = room.boss.first_fight
 	var boss: BOSS = room.boss
+	var landing_reported := [false]
+	fight.audio.cue_played.connect(func(cue: StringName, at: Vector2):
+		if cue == &"entry/landing":
+			landing_reported[0] = at.is_equal_approx(cut.landing.global_position))
 	cut.ground_contact.connect(func(_at: Vector2):
 		hits += 1
-		hit_synchronized = cut.fx.subtitle.visible and cut.fx.wave >= 0.0 and cut.fx.voices[0].playing and room.impact_shake > 0.0)
+		hit_synchronized = cut.fx.subtitle.visible and cut.fx.wave >= 0.0 and landing_reported[0] \
+			and not cut.fx.voices[0].playing and room.impact_shake > 0.0)
 	cut.shock_arrived.connect(func(_at: Vector2): shocks += 1)
 	cut.rim_scraped.connect(func(_at: Vector2): scrapes += 1)
 	boss.encounter_finished.connect(func(): finished += 1)

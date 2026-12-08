@@ -21,6 +21,7 @@ const CLAW_STRIDE := preload("claw_stride.gd")
 const PHASE_ONE_PALETTE := preload("phase_one_palette.tres")
 const SCATTER_STATION := preload("second_scatter_station.gd")
 const BARRAGE := preload("second_barrage.gd")
+const BARRAGE_AUDIO := preload("res://scenes/gameplay/spine_hauler_second_audio.gd")
 const BARRAGE_ART := preload("second_barrage_art.gd")
 const BARRAGE_SALVAGE := preload("second_barrage_salvage.gd")
 const BOSS_HEALTH_BAR := preload("res://scenes/enemies/boss_health_bar.gd")
@@ -119,6 +120,7 @@ var death_menu: MENUS
 var stride := CLAW_STRIDE.new()
 var skills := preload("second_skills.gd").new()
 var barrage: BARRAGE
+var barrage_audio: BARRAGE_AUDIO
 var barrage_art: BARRAGE_ART
 var barrage_salvage: BARRAGE_SALVAGE
 var barrage_health_bar: Node2D
@@ -423,6 +425,9 @@ func _prepare_barrage() -> void:
 	if barrage_chase_enabled:
 		_prepare_chase_fixtures()
 		_prepare_chase_scatter_stations()
+		barrage_audio = BARRAGE_AUDIO.new()
+		barrage_audio.name = &"BarrageAudio"
+		add_child(barrage_audio)
 	barrage = BARRAGE.new()
 	barrage.name = "Barrage"
 	barrage.z_index = 5
@@ -455,7 +460,9 @@ func _prepare_barrage() -> void:
 	barrage_position.draw.connect(_draw_barrage_rails)
 	barrage_position.queue_redraw()
 	barrage_art.claw_planted.connect(func(at: Vector2):
-		_play_at(CRAWL_GRIP, second.to_global(at), -13.0, 0.84))
+		var contact := second.to_global(at)
+		if not play_barrage_cue(&"entry/crawl_step", contact):
+			_play_at(CRAWL_GRIP, contact, -13.0, 0.84))
 	barrage.bank_changed.connect(barrage_art.set_bank_state)
 	barrage.chase_core_changed.connect(barrage_art.set_chase_core_health)
 	barrage.phase_changed.connect(_on_barrage_phase_changed)
@@ -762,15 +769,18 @@ func _on_barrage_phase_changed(kind: StringName, mode: StringName, opened: int) 
 		&"assembly":
 			_barrage_hint = "双爪就位 · 炮组依次落锁"
 			barrage_art.begin_docked_assembly()
-			_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.87)
+			if not play_barrage_cue(&"entry/assembly", barrage_position.global_position):
+				_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.87)
 		&"breach_deploy":
 			_barrage_hint = "全炮位换装 · 翻盾破障炮"
 			barrage_art.begin_breach()
-			_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.77)
+			if not play_barrage_cue(&"breach/deploy", barrage_position.global_position):
+				_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.77)
 		&"siege_deploy":
 			_barrage_hint = "全炮位升轨 · 过载主炮展开"
 			barrage_art.begin_siege()
-			_play_at(SIEGE_SERVO, barrage_position.global_position, -4.5, 0.83)
+			if not play_barrage_cue(&"laser/deploy", barrage_position.global_position):
+				_play_at(SIEGE_SERVO, barrage_position.global_position, -4.5, 0.83)
 		&"approach", &"idle": _barrage_hint = "接近炮阵 · 留意地面红线"
 		&"aim":
 			if mode == &"lock":
@@ -817,7 +827,9 @@ func _present_barrage_deployment(kind: StringName, progress: float) -> void:
 		if entry.visible:
 			entry.hide()
 			barrage_art.modulate.a = 1.0
-			_play_at(DEPLOY_SERVO, second.to_global(barrage_art.current_axis()[0]), -8.0, 0.94)
+			var at := second.to_global(barrage_art.current_axis()[0])
+			if not play_barrage_cue(&"entry/extend", at):
+				_play_at(DEPLOY_SERVO, at, -8.0, 0.94)
 		var extension_seconds := BARRAGE.LANDING_EXTENSION_SECONDS
 		var seconds := progress * barrage.duration
 		if seconds < extension_seconds:
@@ -834,7 +846,8 @@ func _present_barrage_deployment(kind: StringName, progress: float) -> void:
 	else:
 		barrage_art.present_siege(progress)
 	if progress >= 1.0:
-		_play_at(DEPLOY_LATCH, barrage_position.global_position, -3.0, 0.84)
+		if not play_barrage_cue(&"entry/latch", barrage_position.global_position):
+			_play_at(DEPLOY_LATCH, barrage_position.global_position, -3.0, 0.84)
 		impact_shake = 0.12
 
 
@@ -842,6 +855,9 @@ func _on_barrage_defeated() -> void:
 	if stage != Stage.COMBAT:
 		return
 	stage = Stage.COMPLETE
+	if barrage_audio != null:
+		barrage_audio.clear()
+		play_barrage_cue(&"state/shutdown", barrage_position.global_position)
 	if is_instance_valid(barrage_salvage):
 		barrage_salvage.reset()
 	barrage_art.end_advance()
@@ -1013,6 +1029,8 @@ func _restart_at(checkpoint: Stage, assembled := false, preserve_player := false
 		_log_trial("restart %s" % Stage.keys()[checkpoint])
 	_restore_breakable_valve2()
 	_clear_melee_feedback()
+	if barrage_audio != null:
+		barrage_audio.clear()
 	if barrage != null:
 		barrage.reset()
 		if barrage_chase_enabled:
@@ -1198,6 +1216,9 @@ func _record_sentry_wreck(entity_id: StringName, unit: Node2D) -> void:
 func _on_sentry_piece_entered(_entity_id: StringName, _piece_id: StringName, at: Vector2, inbound: Vector2,
 		mass: float) -> void:
 	sentry_intake_vfx.piece_entered(at, inbound, mass)
+	var cue := &"entry/scrap_heavy" if mass >= 0.72 else &"entry/scrap_light"
+	if play_barrage_cue(cue, at, lerpf(1.12, 0.83, mass)):
+		return
 	if mass >= 0.72:
 		_sentry_intake_hits.global_position = at
 		_sentry_intake_hits.volume_db = lerpf(-16.0, -10.0, mass)
@@ -1206,7 +1227,8 @@ func _on_sentry_piece_entered(_entity_id: StringName, _piece_id: StringName, at:
 
 
 func _on_sentry_intake_release(at: Vector2, _clip_time: float) -> void:
-	_play_at(SENTRY_INTAKE_VENT, at, -12.0, 0.87)
+	if not play_barrage_cue(&"entry/vent", at):
+		_play_at(SENTRY_INTAKE_VENT, at, -12.0, 0.87)
 
 
 func _begin_suction() -> void:
@@ -1219,8 +1241,9 @@ func _begin_suction() -> void:
 	entry_frame = 1
 	entry.show_frame(1)
 	entry.show()
-	suction_sound.global_position = intake
-	suction_sound.play()
+	if not play_barrage_cue(&"entry/suction", intake):
+		suction_sound.global_position = intake
+		suction_sound.play()
 	if sentry_wreck_intake != null:
 		sentry_wreck_intake.begin(self, intake)
 		sentry_intake_vfx.setup({"intake": intake, "deck": second, "piles": wrecks, "room": self})
@@ -1261,8 +1284,12 @@ func _advance_entry(dt: float) -> void:
 		var event_frame := ENTRY.FIRST_GRIP if i == 0 else ENTRY.BOTH_GRIPS
 		if entry_frame < event_frame and next >= event_frame:
 			var at := _reference_to_world(GRIP_FEEDBACK[i])
-			_play_at(IMPACT, at, -5.0, 0.80 + i * 0.13)
+			var cue := &"entry/grip_left" if i == 0 else &"entry/grip_right"
+			if not play_barrage_cue(cue, at):
+				_play_at(IMPACT, at, -5.0, 0.80 + i * 0.13)
 			combat.fx.spawn(combat.FX.ARMOR, at, 0.0, 0.22)
+	if entry_frame < ENTRY.BODY_PULL and next >= ENTRY.BODY_PULL:
+		play_barrage_cue(&"entry/body_pull", _reference_to_world(GRIP_FEEDBACK[1]))
 	if next != entry_frame:
 		entry_frame = next
 		entry.show_frame(next)
@@ -1406,6 +1433,7 @@ func _resolve_suction_after_move() -> void:
 	entry_frame = ENTRY.SUCTION_END
 	entry.show_frame(entry_frame)
 	capture_art.begin(foot, intake, lip.global_position, second.global_transform.y.normalized())
+	play_barrage_cue(&"entry/capture", intake)
 	runner.begin_intake_capture()
 
 
@@ -1470,6 +1498,8 @@ func _handoff(assembled := false) -> void:
 		if assembled:
 			barrage_art.begin_docked_assembly()
 			barrage_art.present_assembly(1.0)
+		else:
+			play_barrage_cue(&"entry/landing", _reference_to_world(ENTRY_HEAD_FOOT))
 		barrage.begin(self, targets, assembled)
 		impact_shake = 0.0 if assembled else 0.22
 		return
@@ -1576,6 +1606,13 @@ func _draw_scrap_and_dust() -> void:
 		for offset: float in [-4.0, 4.0]:
 			var boot := foot + Vector2(offset, 0.0)
 			scrap_layer.draw_line(boot, boot + behind, Color(0.82, 0.64, 0.44, 0.66), 1.3)
+
+
+func play_barrage_cue(cue: StringName, at: Vector2, pitch := 1.0) -> bool:
+	if barrage_audio == null:
+		return false
+	barrage_audio.play_cue(cue, at, pitch)
+	return true
 
 
 func _play_at(clip: AudioStream, at: Vector2, gain: float, pitch: float) -> void:
@@ -1844,6 +1881,8 @@ func _on_hero_died() -> void:
 	if _story_bound and not story_active:
 		return
 	_reset_scatter_refill()
+	if barrage_audio != null:
+		barrage_audio.clear()
 	if stage == Stage.COMBAT and uses_stationary_barrage():
 		barrage.cancel()
 		if is_instance_valid(barrage_salvage):
