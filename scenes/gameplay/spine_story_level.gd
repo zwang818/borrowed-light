@@ -32,6 +32,21 @@ const RECORD_ART := preload("res://assets/backgrounds/spine_dialogue/record.webp
 const SCATTER_ART := preload("res://assets/backgrounds/spine_dialogue/scatter.webp")
 const RECORD_TICK := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
 const SCATTER_SEAT := preload("res://assets/audio/mechanicals/01_connector_seat.wav")
+const REFILL_PORT_ART := preload("res://assets/backgrounds/spine_dialogue/refill-port.webp")
+const REFILL_FLUID_ART := preload("res://assets/backgrounds/spine_dialogue/refill-fluid.webp")
+const REFILL_ARM_ART := preload("res://assets/backgrounds/spine_dialogue/refill-arm.webp")
+const EXIT_PORT_ART := preload("res://assets/backgrounds/spine_dialogue/exit-port.webp")
+const EXIT_LOCK_ART := preload("res://assets/backgrounds/spine_dialogue/exit-lock.webp")
+const EXIT_PASSAGE_ART := preload("res://assets/backgrounds/spine_dialogue/exit-passage.webp")
+const FLUID_CUE := preload("res://assets/audio/mechanicals/04_compressor_spinup.wav")
+const GATE_CUE := preload("res://assets/audio/mechanicals/03_bulkhead_unlock.wav")
+const TERMINAL_CUE := preload("res://assets/audio/mechanicals/06_terminal_power.wav")
+const SERVICE_HATCH_ART := preload("res://assets/backgrounds/spine_dialogue/service-hatch.webp")
+const FRONT_READER_ART := preload("res://assets/backgrounds/spine_dialogue/front-reader.webp")
+const REAR_READER_ART := preload("res://assets/backgrounds/spine_dialogue/rear-reader.webp")
+const RETURN_SHAFT_ART := preload("res://assets/backgrounds/spine_dialogue/return-shaft.webp")
+const DUCT_SLIDE := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
+const TERMINAL_CLEAR_ART := preload("res://assets/backgrounds/spine_dialogue/terminal-clear.webp")
 const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord",
 	"ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
@@ -220,11 +235,13 @@ func _ready() -> void:
 	sheet.finished.connect(_dialog_finished)
 	illustrated_dialogue = ILLUSTRATED_DIALOGUE.new()
 	add_child(illustrated_dialogue)
+	illustrated_dialogue.layer = 121
 	illustrated_dialogue.finished.connect(_dialog_finished)
 	inventory_panel = INVENTORY_PANEL.new()
 	add_child(inventory_panel)
 	item_acquisition = ITEM_ACQUISITION.new()
 	add_child(item_acquisition)
+	item_acquisition.layer = illustrated_dialogue.layer
 	var hud := CanvasLayer.new()
 	add_child(hud)
 	notice.hide()
@@ -872,12 +889,11 @@ func _interact(key: String) -> void:
 	match key:
 		"MaintenanceHatch":
 			if not state.first_fall:
-				_talk("装甲接缝",["小一|装甲下面，好像有气流。"],func(): pass)
+				_illustrate(["小一：装甲下面，好像有气流。"], [SERVICE_HATCH_ART], 27,
+					[RECORD_TICK], "结束通讯", Callable())
 			else:
-				state.hatch_open = true
-				map.set_service_passage_state(map.ServicePassage.OPEN, true)
-				menus.unlock_achievement("spine_hatch")
-				_save_progress(false)
+				_illustrate(["开启检修盖板"], [SERVICE_HATCH_ART], 28, [DUCT_SLIDE],
+					"开启检修盖板", _open_maintenance_hatch)
 		"MaintenanceRecord":
 			_illustrate(["记录：较早，返程路线已预约。", "记录：较晚，收到求救通讯。", "小一：这条返程记录……比那次通话还早。"],
 				[RECORD_ART, RECORD_ALERT_ART, RECORD_REACTION_ART], 14, [RECORD_TICK, RECORD_TICK], "结束通讯", func():
@@ -896,25 +912,44 @@ func _interact(key: String) -> void:
 				[SCATTER_ART, SCATTER_RETURN_ART], 19, [SCATTER_SEAT], "收下图纸", _finish_scatter_blueprint)
 		"ReturnDuct":
 			if not state.scatter_blueprint:
-				_talk("返程井",["小一|井边的图纸台还留着一份记录。"],func(): pass)
+				_illustrate(["小一：井边的图纸台还留着一份记录。"],
+					[RETURN_SHAFT_ART], 32, [RECORD_TICK], "结束通讯", Callable())
 			else:
-				signals.record_at = anchor("ReturnDuct")
-				signals.record_clock = 0
-				_begin_workshop_trip()
+				_illustrate(["进入返程井"], [RETURN_SHAFT_ART], 33, [DUCT_SLIDE],
+					"进入返程井", _enter_return_duct)
 		"SpinalFluidTapUse":
 			if not state.assembled:
-				_talk("脊液取液台",["小一|压力接口和右臂的图纸一致，装配后再来接入吧。"],func(): pass)
+				_illustrate(["小一：压力接口和右臂的图纸一致，装配后再来接入吧。"],
+					[REFILL_PORT_ART], 21, [TERMINAL_CUE], "结束通讯", Callable())
 			elif not state.fluid_tutorial:
-				_talk("脊柱循环工质",["神明|这里循环的是蓄压脊液。你的右臂每次发射重弹，都要释放一份压力。", "小一|空了就回来补充。左臂的脉冲枪还能继续用。"],func(): refill_time = 0)
+				_illustrate(["神明：这里循环的是蓄压脊液。你的右臂每次发射重弹，都要释放一份压力。",
+					"小一：空了就回来补充。左臂的脉冲枪还能继续用。"],
+					[REFILL_FLUID_ART, REFILL_ARM_ART], 22, [FLUID_CUE, SCATTER_SEAT], "接入脊液", func(): refill_time = 0)
 			else: refill_time = 0
 		"ExitTerminal":
 			if not state.assembled:
-				_talk("胸腔接头",["神明|胸腔的接口需要你的双臂模块。先把右臂带回来，小一。"],func(): pass)
+				_illustrate(["神明：胸腔的接口需要你的双臂模块。先把右臂带回来，小一。"],
+					[EXIT_PORT_ART], 24, [TERMINAL_CUE], "结束通讯", Callable())
 			elif not _hauler_second_done():
-				_talk("胸腔接头",["神明|回流清运机锁住了闸门。切断炮阵供能，闸门才会开启。"],func(): pass)
+				_illustrate(["神明：回流清运机锁住了闸门。切断它的攻击装置供能，闸门才会开启。"],
+					[EXIT_LOCK_ART], 25, [RECORD_TICK], "结束通讯", Callable())
 			else:
-				_talk("胸腔接头",["神明|沿着这些管线走，小一。我在更深的地方。"],func(): exit_gate.unlock())
+				_illustrate(["神明：沿着这些管线走，小一。我在更深的地方。"],
+					[EXIT_PASSAGE_ART], 26, [GATE_CUE], "开启闸门", func(): exit_gate.unlock())
 	_update_interaction_prompts()
+
+func _open_maintenance_hatch() -> void:
+	state.hatch_open = true
+	map.set_service_passage_state(map.ServicePassage.OPEN, true)
+	menus.unlock_achievement("spine_hatch")
+	_save_progress(false)
+
+
+func _enter_return_duct() -> void:
+	signals.record_at = anchor("ReturnDuct")
+	signals.record_clock = 0
+	_begin_workshop_trip()
+
 
 func _finish_scatter_blueprint() -> void:
 	var acquired: bool = not state.scatter_blueprint and not state.assembled
@@ -993,18 +1028,32 @@ func _finish_slider_hookup() -> void:
 	_sync_protocol()
 	_update_interaction_prompts()
 	_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0)
+	_illustrate(["隐身已接通 · 检修区内可自由移动"], [TERMINAL_CLEAR_ART],
+		29, [SCATTER_SEAT], "返回", Callable())
 
-func _transfer_at_reader(destination_key: String) -> void:
+func _transfer_at_reader(destination_key: String, show_sequence := true) -> void:
+	var forward := destination_key == "ProtocolTransferReceiver"
+	var art: Texture2D = FRONT_READER_ART if forward else REAR_READER_ART
+	var shot := 30 if forward else 31
 	if not state.receipt_learned:
-		_talk("检修传送", ["小一|传送需要维护回执。先沿清扫者的路线移动方块，再接入维护协议。"], func(): pass)
+		_illustrate(["小一：传送需要维护回执。先沿清扫者的路线移动方块，再接入维护协议。"],
+			[art], shot, [RECORD_TICK], "结束通讯", Callable())
 		return
-	if destination_key == "ProtocolTransferReceiver" and not _test_protocol_active():
-		_talk("检修传送", ["小一|需要重新接入维护协议，才能传送到门后掩体。"], func(): pass)
+	if forward and not _test_protocol_active():
+		_illustrate(["小一：需要重新接入维护协议，才能传送到门后。"],
+			[art], shot, [RECORD_TICK], "结束通讯", Callable())
 		return
 	var player: CharacterBody2D = hero()
 	var destination := interaction_points[destination_key].global_position
 	if not _can_stand_at(destination, player.collision_mask | 4):
-		_talk("检修传送", ["小一|传送落点被挡住了，等它空出来再试。"], func(): pass)
+		_illustrate(["小一：目的地被挡住了，等它空出来再试。"],
+			[art], shot, [RECORD_TICK], "结束通讯", Callable())
+		return
+	if show_sequence:
+		var label := "前往门后" if forward else "传送回门前"
+		var arrival: Texture2D = REAR_READER_ART if forward else FRONT_READER_ART
+		_illustrate([label, "目的地已确认"], [art, arrival], 34 if forward else 36,
+			[TERMINAL_CUE, SCATTER_SEAT], label, _transfer_at_reader.bind(destination_key, false))
 		return
 	player.pulse_gun.cancel()
 	player.velocity = Vector2.ZERO
