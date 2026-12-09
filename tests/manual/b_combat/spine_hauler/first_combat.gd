@@ -111,6 +111,8 @@ var tail_fire := TAIL_FIRE.new()
 var barriers: Array[StaticBody2D] = []
 var boundary_shapes: Array[CollisionShape2D] = []
 var deck_locked := false
+var preview_near_line := false
+var line_y_span := Vector2(-96.0, 224.0)
 var state := Step.ARMORED
 var age := 0.0
 var health := 0
@@ -1347,10 +1349,13 @@ func to_local_poly(world: PackedVector2Array) -> PackedVector2Array:
 
 func _draw() -> void:
 	if not deck_locked:
+		if preview_near_line and is_instance_valid(near_line):
+			var x: float = near_line.position.x
+			draw_dashed_line(Vector2(x, line_y_span.x), Vector2(x, line_y_span.y), RED, 2.0, 8.0)
 		return
 	for marker in [near_line, far_line]:
 		var x: float = marker.position.x
-		draw_dashed_line(Vector2(x, -96), Vector2(x, 224), RED, 2.0, 8.0)
+		draw_dashed_line(Vector2(x, line_y_span.x), Vector2(x, line_y_span.y), RED, 2.0, 8.0)
 	if not is_fighting():
 		return
 	if state in [Step.WARN_A, Step.WARN_B, Step.WARN_PURSUIT]:

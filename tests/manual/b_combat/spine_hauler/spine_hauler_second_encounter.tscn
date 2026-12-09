@@ -32,7 +32,7 @@ position = Vector2(9541.738, -1579.631)
 rotation = -0.436332
 
 [node name="Spawn" type="Marker2D" parent="Second"]
-position = Vector2(-930, 56)
+position = Vector2(-1154, 56)
 
 [node name="CombatRetry" type="Marker2D" parent="Second"]
 position = Vector2(60, 72)
@@ -74,7 +74,7 @@ pursuit_turn_degrees = 195.0
 opening_claw_script = ExtResource("7")
 
 [node name="NearLine" type="Marker2D" parent="Second/Combat"]
-position = Vector2(-985, 43)
+position = Vector2(-1174, 43)
 
 [node name="FarLine" type="Marker2D" parent="Second/Combat"]
 position = Vector2(966, 43)

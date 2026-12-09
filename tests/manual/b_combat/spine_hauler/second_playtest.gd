@@ -57,7 +57,7 @@ const BARRAGE_HEAD_FOOT_HALF_SPAN := 36.0
 const BARRAGE_HEALTH_PHASES: Array[int] = [BARRAGE.OVERLOAD_HEALTH, BARRAGE.BREACH_HEALTH]
 const CHASE_HEALTH_PHASES: Array[int] = [BARRAGE.CHASE_OVERLOAD_FLOOR, BARRAGE.CHASE_BREACH_FLOOR]
 # Center above the opaque bounds of the last docking frame.
-const BARRAGE_HEALTH_OFFSET := Vector2(-19, -105)
+const BARRAGE_HEALTH_OFFSET := Vector2(-19, -76)
 const BARRAGE_HEALTH_SCALE := 1.5
 # Leave clearance for the raised forearm silhouette through the rear turn and docking.
 const BARRAGE_GATE_OFFSET := 224.0
@@ -312,14 +312,14 @@ func _ready() -> void:
 	if _story_bound:
 		boss.hide()
 		boss.set_physics_process(false)
+		combat.preview_near_line = true
+		combat.queue_redraw()
 		_build_hud()
 		combat_text.hide()
 		controls_text.hide()
 		shortcuts_text.hide()
 		panel.hide()
-		barrage_position.hide()
-		for station in scatter_stations:
-			station.hide()
+		_update_scatter_station_display()
 		return
 	await super._ready()
 
@@ -343,6 +343,85 @@ func owns_story_checkpoint() -> bool:
 	return story_active and stage == Stage.COMBAT
 
 
+func story_status_text() -> String:
+	return action_text.text if is_instance_valid(action_text) and action_text.visible else ""
+
+
+func warm_story_resources() -> void:
+	if not _story_bound or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var warmup := CanvasLayer.new()
+	warmup.name = &"HaulerSecondWarmup"
+	warmup.layer = 1
+	warmup.process_mode = Node.PROCESS_MODE_ALWAYS
+	var holder := Node2D.new()
+	holder.position = Vector2(24.0, 24.0)
+	holder.scale = Vector2(0.05, 0.05)
+	holder.modulate = Color(1.0, 1.0, 1.0, 0.01)
+	warmup.add_child(holder)
+
+	var station := SCATTER_STATION.new()
+	holder.add_child(station)
+
+	var palette_probe := Sprite2D.new()
+	palette_probe.texture = entry.texture if entry.texture != null else SENTRY_HEADS
+	palette_probe.material = PHASE_ONE_PALETTE
+	holder.add_child(palette_probe)
+
+	if sentry_wreck_intake != null:
+		var intake_probe := Sprite2D.new()
+		intake_probe.texture = SENTRY_HEADS
+		intake_probe.material = sentry_wreck_intake._mouth_material()
+		holder.add_child(intake_probe)
+
+	var sheets: Array[Texture2D] = [
+		CHASE_VALVE_ART.ATLAS,
+		BARRAGE_ART.LANDING_EXTENSION,
+		BARRAGE_ART.SKULL_CRAWL,
+		BARRAGE_ART.CLAW_LEFT,
+		BARRAGE_ART.CLAW_RIGHT,
+		BARRAGE_ART.BAY_CRAWL,
+		BARRAGE_ART.TAIL_CRAWL,
+		BARRAGE_ART.JOINT_CRAWL,
+		BARRAGE_ART.HEAD_DOCK,
+		BARRAGE_ART.BAY_DOCK,
+		BARRAGE_ART.TAIL_POSES,
+		BARRAGE_ART.COUPLER_POSES,
+		BARRAGE_ART.BAY_STATES,
+		BARRAGE_ART.BAY_RECOIL,
+		BARRAGE_ART.BREACH_BANK,
+		BARRAGE_ART.WEAPON_CHANGE,
+		BARRAGE_ART.SIEGE_READY,
+		BARRAGE_ART.SIEGE_OPEN,
+		BARRAGE_ART.SIEGE_RECOIL,
+		BARRAGE_ART.SIEGE_HATCH,
+		BARRAGE_ART.ADVANCE_HEAD,
+		BARRAGE_ART.ADVANCE_LONG_HEAD,
+		BARRAGE_ART.ADVANCE_EXTENDED_HEAD,
+		BARRAGE_ART.ADVANCE_CANNONS,
+	]
+	for sheet in sheets:
+		var sprite := Sprite2D.new()
+		sprite.texture = sheet
+		holder.add_child(sprite)
+
+	if barrage != null:
+		for scene: PackedScene in barrage._effect_scenes.values():
+			var effect := scene.instantiate() as Node2D
+			if effect == null:
+				continue
+			if effect is PfxEffect:
+				effect.show_actor = false
+			holder.add_child(effect)
+
+	add_child(warmup)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(warmup):
+		remove_child(warmup)
+		warmup.free()
+
+
 func begin_story(roster: Array[Node2D], resume_checkpoint := false) -> void:
 	if not _story_bound or story_active or stage == Stage.COMPLETE:
 		return
@@ -357,10 +436,6 @@ func begin_story(roster: Array[Node2D], resume_checkpoint := false) -> void:
 	runner.collision_mask |= 32
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
-	panel.show()
-	barrage_position.show()
-	for station in scatter_stations:
-		station.show()
 	if resume_checkpoint:
 		_restart_at(Stage.COMBAT, true)
 	else:
@@ -372,8 +447,36 @@ func retry_story() -> void:
 		_retry_checkpoint()
 
 
+func abort_story_for_checkpoint() -> void:
+	if not _story_bound or not story_active:
+		return
+	_clear_melee_feedback()
+	suction_sound.stop()
+	_clear_pull()
+	if sentry_wreck_intake != null:
+		sentry_wreck_intake.reset()
+		sentry_intake_vfx.reset()
+		sentry_intake_vfx.hide()
+		_sentry_intake_hits.stop()
+	for child in enemy_shots.get_children():
+		enemy_shots.remove_child(child)
+		child.queue_free()
+	for unit in _story_sentries:
+		if is_instance_valid(unit):
+			var on_defeated := _sentry_defeated.bind(unit)
+			if unit.died.is_connected(on_defeated):
+				unit.died.disconnect(on_defeated)
+			unit.show()
+	live_ids.clear()
+	wrecks.clear()
+	combat.set_seals(false)
+	_release_story_control()
+
+
 func show_story_victory(broken_valves: int) -> void:
 	stage = Stage.COMPLETE
+	combat.preview_near_line = false
+	combat.queue_redraw()
 	exit_door.set_open(true)
 	for index in mini(broken_valves, _chase_fixtures.size()):
 		var fixture := _chase_fixtures[index]
@@ -387,10 +490,9 @@ func show_story_victory(broken_valves: int) -> void:
 func _release_story_control() -> void:
 	story_active = false
 	ready_for_input = false
+	combat.preview_near_line = stage != Stage.COMPLETE
+	combat.queue_redraw()
 	panel.hide()
-	barrage_position.hide()
-	for station in scatter_stations:
-		station.hide()
 	runner.protocol_after_move = _story_player_callback
 	runner.collision_mask = _story_player_mask
 	camera.position_smoothing_enabled = _story_camera_smoothing
@@ -471,6 +573,10 @@ func _prepare_barrage() -> void:
 	barrage.defeated.connect(_on_barrage_defeated)
 	barrage_art.advance_contact.connect(_on_advance_contact)
 	_prepare_barrage_hull()
+	var near_span := barrage_deck_edges(combat.near_line.position.x)
+	if is_finite(near_span.x) and is_finite(near_span.y):
+		combat.line_y_span = near_span
+		combat.queue_redraw()
 
 
 func _prepare_barrage_hull() -> void:
@@ -1194,12 +1300,12 @@ func _sentry_visible(unit: Node2D) -> bool:
 func _sentry_defeated(entity_id: StringName, unit: Node2D) -> void:
 	if stage != Stage.SENTRIES or not live_ids.erase(entity_id):
 		return
-	_record_sentry_wreck(entity_id, unit)
+	_record_sentry_wreck(entity_id, unit, true)
 	if live_ids.is_empty() and not hero.is_dead:
 		_begin_suction()
 
 
-func _record_sentry_wreck(entity_id: StringName, unit: Node2D) -> void:
+func _record_sentry_wreck(entity_id: StringName, unit: Node2D, animate_collapse := false) -> void:
 	var snapshot := {"entity_id": entity_id, "at": unit.global_position, "angle": unit.global_rotation}
 	if sentry_wreck_intake == null:
 		unit.model.head.hide()
@@ -1209,7 +1315,7 @@ func _record_sentry_wreck(entity_id: StringName, unit: Node2D) -> void:
 		snapshot.head_region = Rect2(Vector2(head.frame_coords) * tile, tile)
 		snapshot.head_angle = unit.model.aim_angle
 		unit.hide()
-		sentry_wreck_intake.add_wreck(snapshot)
+		sentry_wreck_intake.add_wreck(snapshot, animate_collapse)
 	wrecks.append(snapshot)
 
 
@@ -1739,7 +1845,8 @@ func _refresh_hud() -> void:
 		if stage == Stage.SENTRIES and not hero.is_dead:
 			action_text.text = "清理甲板哨机 · 剩余 %d" % live_ids.size()
 		if _refilling_station != null:
-			action_text.text += " · 补压 %d%%" % int(_refill_elapsed / SCATTER_REFILL_SECONDS * 100.0)
+			var refill := "补压 %d%%" % int(_refill_elapsed / SCATTER_REFILL_SECONDS * 100.0)
+			action_text.text = refill if action_text.text.is_empty() else "%s · %s" % [action_text.text, refill]
 
 
 func _draw_floor_cues() -> void:
@@ -1962,7 +2069,7 @@ func _on_deck_death() -> void:
 	elif _story_bound and stage != Stage.INTAKE_CAPTURE:
 		suction_sound.stop()
 		_clear_pull()
-		var hint := "重试将回到哨机甲板入口" if stage == Stage.SENTRIES else "重试将回到预警开始时"
+		var hint := "" if stage == Stage.SENTRIES else "重试将回到预警开始时"
 		death_menu.show_death(true, hint)
 
 

@@ -5,7 +5,7 @@ signal rail_finished
 
 enum Stage { PATROL, EXPOSED, DROPPING, RAIL, RELEASE, FLOOR, SEATING, DOCKED }
 
-const SLIDER := preload("slider.tscn")
+const CUBE_TEXTURE := preload("res://assets/sprites/interactables/spine_maintenance_cube.png")
 const SOCKET := preload("socket_art.gd")
 const TARGET := preload("guide_target.gd")
 const LATCH := preload("res://assets/audio/mechanicals/08_duct_latch.wav")
@@ -13,49 +13,63 @@ const POWER := preload("res://assets/audio/mechanicals/06_terminal_power.wav")
 const SEAT := preload("res://assets/audio/mechanicals/01_connector_seat.wav")
 const RAIL_END := -34.0
 const ROUTE_SCALE := 1.20
+const RAIL_COLUMNS := [0.0, 60.0 * ROUTE_SCALE, 124.0 * ROUTE_SCALE]
+const RAIL_ROWS := [0.0, 42.0 * ROUTE_SCALE, 92.0 * ROUTE_SCALE]
+const DEMONSTRATION_ROUTE: Array[int] = [0, 1, 2, 5, 4, 7, 6, 3, 0]
+const INSPECTION_JUNCTION := 4
 const SOCKET_SCALE := 1.27
 const SOCKET_CENTER := Vector2(224, RAIL_END)
 const DOCK_MOUTH := SOCKET_CENTER + Vector2(-40 * SOCKET_SCALE, 0)
-const PUSH_REACH := 33.0
-const LINK_OFFSET := Vector2(-PUSH_REACH, 0)
-const RELEASE_OFFSET := Vector2(0, PUSH_REACH)
+const RELEASE_OFFSET := Vector2(0, 32)
 const PUSH_SPEED := 78.0
+const BLOCK_HALF_SIZE := 13.5
+const RAIL_CONTACT_RADIUS := 12.0
+const PUSH_ALIGNMENT := 0.52
+const JUNCTION_TURN_DISTANCE := 4.0
+const APPROACH_ALIGN_SPEED := 145.0
 const DIM := Color("765444")
 const LIT := Color("ffbe69")
 
 var stage := Stage.PATROL
 var guide: CharacterBody2D
 var player: CharacterBody2D
-var guide_started := false
 var block: CharacterBody2D
 var target: StaticBody2D
-var model: Node2D
+var model: Sprite2D
 var socket: SOCKET
 var audio: AudioStreamPlayer2D
 var clock := 0.0
-var lit_segments := 0
+var lit_rails: Dictionary[Vector2i, bool] = {}
 var inlay: Node2D
 var ground_index := 0
 var hatch_panels: Node2D
-var route := PackedVector2Array()
-var route_index := 1
+var rail_points := PackedVector2Array()
+var rails: Array[Vector2i] = []
+var current_rail_point := 0
+var next_rail_point := -1
+var matched_steps := 0
+var off_route := false
 var seating_start := Vector2.ZERO
 var socket_light := 0.0
 var ritual_glow: Node2D
-var cube_render: Sprite2D
 
-func configure(unit: CharacterBody2D, hero: CharacterBody2D, forward: Vector2) -> void:
+func configure(unit: CharacterBody2D, hero: CharacterBody2D, origin: Vector2, forward: Vector2) -> void:
 	guide = unit
 	player = hero
-	global_position = guide.waypoints[0]
+	global_position = origin
 	global_rotation = forward.angle()
-	var expanded_waypoints := PackedVector2Array()
-	for point in guide.waypoints:
-		var local := to_local(point) * ROUTE_SCALE
-		route.append(local)
-		expanded_waypoints.append(to_global(local))
-	guide.configure_loop(expanded_waypoints, guide.stop_after)
-	route.append(Vector2.ZERO)
+	for row in RAIL_ROWS.size():
+		for column in RAIL_COLUMNS.size():
+			var point := rail_points.size()
+			rail_points.append(Vector2(RAIL_COLUMNS[column], RAIL_ROWS[row]))
+			if column + 1 < RAIL_COLUMNS.size():
+				rails.append(Vector2i(point, point + 1))
+			if row + 1 < RAIL_ROWS.size():
+				rails.append(Vector2i(point, point + RAIL_COLUMNS.size()))
+	var demonstration := PackedVector2Array()
+	for step in DEMONSTRATION_ROUTE.size() - 1:
+		demonstration.append(to_global(rail_points[DEMONSTRATION_ROUTE[step]]))
+	guide.configure_loop(demonstration, DEMONSTRATION_ROUTE.find(INSPECTION_JUNCTION))
 	socket = SOCKET.new()
 	socket.position = SOCKET_CENTER
 	socket.scale = Vector2.ONE * SOCKET_SCALE
@@ -78,11 +92,13 @@ func configure(unit: CharacterBody2D, hero: CharacterBody2D, forward: Vector2) -
 	block.collision_layer = 0
 	block.z_index = 3
 	add_child(block)
-	add_shape(block, Vector2(27, 27))
-	model = SLIDER.instantiate()
+	add_shape(block, Vector2.ONE * (2.0 * BLOCK_HALF_SIZE))
+	model = Sprite2D.new()
+	model.texture = CUBE_TEXTURE
+	model.scale = Vector2.ONE * 0.35
+	model.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	block.add_child(model)
 	model.rotation = -global_rotation
-	_install_blender_art()
 	target = TARGET.new()
 	target.collision_layer = 0
 	target.collision_mask = 0
@@ -105,24 +121,6 @@ func configure(unit: CharacterBody2D, hero: CharacterBody2D, forward: Vector2) -
 	add_child(audio)
 	reset(false)
 
-func _install_blender_art() -> void:
-	cube_render = Sprite2D.new()
-	cube_render.texture = _blender_texture("cube.png")
-	cube_render.scale = Vector2.ONE * 0.35
-	cube_render.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	for part in model.get_children():
-		part.hide()
-	model.add_child(cube_render)
-
-func _blender_texture(file_name: String) -> Texture2D:
-	var file := "res://tests/manual/gameplay/protocol_slider/blender/game/" + file_name
-	if ResourceLoader.exists(file):
-		return load(file)
-	var source := Image.load_from_file(file)
-	if source != null and not source.is_empty():
-		return ImageTexture.create_from_image(source)
-	return null
-
 func add_shape(body: CollisionObject2D, size: Vector2) -> void:
 	var collision := CollisionShape2D.new()
 	var rectangle := RectangleShape2D.new()
@@ -133,9 +131,14 @@ func add_shape(body: CollisionObject2D, size: Vector2) -> void:
 func reset(completed: bool) -> void:
 	stage = Stage.DOCKED if completed else Stage.PATROL
 	ground_index = 0
-	lit_segments = route.size() - 1 if completed else 0
-	guide_started = false
-	route_index = 1
+	lit_rails.clear()
+	if completed:
+		for step in range(1, DEMONSTRATION_ROUTE.size()):
+			lit_rails[_rail_between(DEMONSTRATION_ROUTE[step - 1], DEMONSTRATION_ROUTE[step])] = true
+	current_rail_point = 0
+	next_rail_point = -1
+	matched_steps = 0
+	off_route = false
 	socket_light = 1.0 if completed else 0.0
 	queue_redraw()
 	clock = 1.0 if completed else 0.0
@@ -153,12 +156,12 @@ func reset(completed: bool) -> void:
 	ritual_glow.queue_redraw()
 
 func _physics_process(delta: float) -> void:
-	if stage == Stage.PATROL and not guide_started:
-		if player.global_position.distance_to(global_position) > 205:
+	if stage == Stage.PATROL:
+		var watching: bool = player.controls_enabled and not player.is_dead \
+			and player.global_position.distance_to(global_position) <= 205.0
+		guide.set_physics_process(watching)
+		if not watching:
 			return
-		guide_started = true
-		guide.set_physics_process(true)
-		clock = 0.0
 	clock += delta
 	match stage:
 		Stage.PATROL:
@@ -190,7 +193,7 @@ func _physics_process(delta: float) -> void:
 
 func _seat_faces(depth: float) -> void:
 	model.position = Vector2(0, depth * 17.0).rotated(-global_rotation)
-	cube_render.modulate.a = 1.0 - depth * 0.18
+	model.modulate.a = 1.0 - depth * 0.18
 	inlay.queue_redraw()
 
 func _expose_module() -> void:
@@ -218,7 +221,11 @@ func _drop_module() -> void:
 	queue_redraw()
 
 func push_from(motion: Vector2, delta: float) -> void:
-	if stage != Stage.RAIL and stage != Stage.FLOOR:
+	var intent := motion.rotated(-global_rotation)
+	if stage == Stage.RAIL:
+		_push_along_rail(intent, delta)
+		return
+	if stage != Stage.FLOOR:
 		return
 	var contact_direction := Vector2.ZERO
 	for index in player.get_slide_collision_count():
@@ -226,24 +233,6 @@ func push_from(motion: Vector2, delta: float) -> void:
 		if contact.get_collider() == block:
 			contact_direction = -contact.get_normal().rotated(-global_rotation)
 			break
-	if contact_direction.is_zero_approx():
-		return
-	var intent := motion.rotated(-global_rotation)
-	if stage == Stage.RAIL:
-		var destination := route[route_index]
-		var axis := block.position.direction_to(destination)
-		if axis.dot(intent) < 0.52 or axis.dot(contact_direction) < 0.25:
-			return
-		_move_slide(block.position.move_toward(destination, delta * PUSH_SPEED) - block.position)
-		if block.position.distance_to(destination) <= 0.35:
-			lit_segments += 1
-			route_index += 1
-			_play(LATCH)
-			if route_index == route.size():
-				stage = Stage.RELEASE
-				rail_finished.emit()
-			queue_redraw()
-		return
 	if intent.dot(contact_direction) < 0.35:
 		return
 	var next := block.position + contact_direction * (PUSH_SPEED * delta)
@@ -258,6 +247,102 @@ func push_from(motion: Vector2, delta: float) -> void:
 		stage = Stage.SEATING
 		clock = 0.0
 		seating_start = block.position
+
+func _push_along_rail(intent: Vector2, delta: float) -> void:
+	var junction := rail_points[current_rail_point]
+	var destination_point := next_rail_point
+	if block.position.distance_squared_to(junction) <= JUNCTION_TURN_DISTANCE * JUNCTION_TURN_DISTANCE:
+		var chosen := _choose_rail_point(intent)
+		if chosen != -1:
+			destination_point = chosen
+	if destination_point == -1:
+		return
+	var axis := junction.direction_to(rail_points[destination_point])
+	var alignment := intent.dot(axis)
+	if alignment <= -PUSH_ALIGNMENT:
+		destination_point = current_rail_point
+		axis = -axis
+	elif alignment < PUSH_ALIGNMENT:
+		return
+	if not _approach_rail_push(axis, intent, delta):
+		return
+	if destination_point != current_rail_point and destination_point != next_rail_point:
+		# A small overshoot from the previous push still belongs to this junction.
+		block.position = junction
+		next_rail_point = destination_point
+	var destination := rail_points[destination_point]
+	_move_slide(block.position.move_toward(destination, delta * PUSH_SPEED) - block.position)
+	if block.position.distance_to(destination) > 0.35:
+		return
+	block.position = destination
+	next_rail_point = -1
+	if destination_point != current_rail_point:
+		_record_rail_step(destination_point)
+
+func _record_rail_step(destination: int) -> void:
+	var rail := _rail_between(current_rail_point, destination)
+	if not lit_rails.has(rail):
+		lit_rails[rail] = true
+		_play(LATCH)
+		queue_redraw()
+	current_rail_point = destination
+	if not off_route:
+		off_route = destination != DEMONSTRATION_ROUTE[matched_steps + 1]
+		if not off_route:
+			matched_steps += 1
+	if destination != DEMONSTRATION_ROUTE[0]:
+		return
+	if not off_route and matched_steps == DEMONSTRATION_ROUTE.size() - 1:
+		stage = Stage.RELEASE
+		rail_finished.emit()
+	else:
+		matched_steps = 0
+		off_route = false
+		lit_rails.clear()
+		queue_redraw()
+
+func _rail_between(from: int, to: int) -> Vector2i:
+	return Vector2i(mini(from, to), maxi(from, to))
+
+func _approach_rail_push(axis: Vector2, intent: Vector2, delta: float) -> bool:
+	var offset := block.position - to_local(player.global_position)
+	var behind := offset.dot(axis)
+	if behind < 7.0:
+		return false
+	var across := axis.orthogonal()
+	var lateral := offset.dot(across)
+	var approach_reach := 88.0 if next_rail_point == -1 else 36.0
+	# Help a committed approach from behind, even when the cube's corner is missed.
+	if behind <= approach_reach and absf(lateral) <= behind * 0.9 \
+			and intent.dot(axis) >= 0.8 and intent.dot(offset.normalized()) >= 0.65:
+		var target := clampf(lateral, -6.0, 6.0)
+		var nudge := clampf(lateral - target, -APPROACH_ALIGN_SPEED * delta, APPROACH_ALIGN_SPEED * delta)
+		if not is_zero_approx(nudge):
+			player.move_and_collide((across * nudge).rotated(global_rotation))
+			offset = block.position - to_local(player.global_position)
+	var gap := (offset.abs() - Vector2.ONE * BLOCK_HALF_SIZE).max(Vector2.ZERO)
+	return gap.length_squared() <= RAIL_CONTACT_RADIUS * RAIL_CONTACT_RADIUS
+
+func _choose_rail_point(intent: Vector2) -> int:
+	var best_point := -1
+	var best_score := PUSH_ALIGNMENT
+	for rail in rails:
+		var neighbor := _other_endpoint(rail, current_rail_point)
+		if neighbor == -1:
+			continue
+		var axis := rail_points[current_rail_point].direction_to(rail_points[neighbor])
+		var score := axis.dot(intent)
+		if score > best_score:
+			best_point = neighbor
+			best_score = score
+	return best_point
+
+func _other_endpoint(rail: Vector2i, point: int) -> int:
+	if rail.x == point:
+		return rail.y
+	if rail.y == point:
+		return rail.x
+	return -1
 
 func release_cube() -> void:
 	if stage != Stage.RELEASE:
@@ -310,26 +395,10 @@ func _draw_ritual_glow() -> void:
 	]), Color(1.0, 0.90, 0.67, fade * 0.82), 1.2)
 
 func _draw() -> void:
-	for index in range(1, route.size()):
-		_draw_rail_section(route[index - 1], route[index], lit_segments >= index)
-	for index in range(route.size() - 1):
-		var bend := route[index]
-		var axis := bend.direction_to(route[index + 1])
-		var across := axis.orthogonal()
-		var collar := PackedVector2Array([
-			bend - axis * 6 - across * 13, bend + axis * 6 - across * 13,
-			bend + axis * 6 + across * 13, bend - axis * 6 + across * 13,
-		])
-		var under := Transform2D(0.0, Vector2(2.0, 4.0)) * collar
-		draw_colored_polygon(under, Color("462730"))
-		draw_colored_polygon(collar, Color("ac6241"))
-		var lip := collar.duplicate()
-		lip.append(collar[0])
-		draw_polyline(lip, Color("e5a776"), 1.1, true)
-		_draw_rail_bolt(bend + across * 9)
-		_draw_rail_bolt(bend - across * 9)
-		if lit_segments > index:
-			draw_line(bend - axis * 3, bend + axis * 3, Color("aefbe4"), 2.0, true)
+	for rail in rails:
+		_draw_rail_section(rail_points[rail.x], rail_points[rail.y], lit_rails.has(rail))
+	for point in rail_points.size():
+		_draw_junction(point)
 	if stage == Stage.EXPOSED:
 		draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 36, Color("f7dfa3"), 2.0)
 	if stage >= Stage.FLOOR:
@@ -340,6 +409,20 @@ func _draw() -> void:
 		for radius in [30.0, 36.0, 44.0]:
 			draw_arc(SOCKET_CENTER, radius, 0, TAU, 36, Color(1, 0.84, 0.56, socket_light * 0.46), 1.3)
 
+func _draw_junction(point: int) -> void:
+	var center := rail_points[point]
+	var plate := Rect2(center - Vector2(12, 12), Vector2(24, 24))
+	draw_rect(Rect2(plate.position + Vector2(2, 4), plate.size), Color("462730"))
+	draw_rect(plate, Color("ac6241"))
+	draw_rect(plate, Color("e5a776"), false, 1.1)
+	for rail in rails:
+		var neighbor := _other_endpoint(rail, point)
+		if neighbor != -1:
+			var tip := center.move_toward(rail_points[neighbor], 12.0)
+			draw_line(center, tip, Color("314d4c"), 7.0)
+			draw_line(center, tip, Color("aefbe4" if lit_rails.has(rail) else "527e79"), 2.0)
+	for corner in [Vector2(-8, -8), Vector2(8, -8), Vector2(-8, 8), Vector2(8, 8)]:
+		_draw_rail_bolt(center + corner)
 
 func _draw_rail_section(start: Vector2, end: Vector2, lit: bool) -> void:
 	var axis := start.direction_to(end)

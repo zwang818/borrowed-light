@@ -32,7 +32,7 @@ const DEFINITIONS := {
 	"clean_clear": {"title": "保修期内", "description": "在一次房间挑战中不受伤并击败全部清扫者", "flavor": "外壳无划痕，售后很满意。", "group": "战斗"},
 	"spine_hatch": {"title": "盖板之下", "description": "打开入口防线的检修盖板", "group": "第二关"},
 	"spine_record": {"title": "提前预约", "description": "读完侧路的旧记录", "group": "第二关"},
-	"spine_receipt": {"title": "维护回执", "description": "正确输入示范清扫者的路线与停靠点", "group": "第二关"},
+	"spine_receipt": {"title": "维护回执", "description": "按清扫者的路线移动方块并接入维护协议", "group": "第二关"},
 	"spine_quiet_transfer": {"title": "静默通行", "description": "未惊动巡逻队，借维护协议传送到门后掩体", "group": "第二关"},
 	"spine_scatter_assembled": {"title": "第二只手", "description": "在腹腔制造台装配散弹机械臂", "group": "第二关"},
 	"spine_refill": {"title": "脊液满载", "description": "在脊液取液台完成右臂补能", "group": "第二关"},

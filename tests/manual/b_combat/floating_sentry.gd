@@ -77,6 +77,9 @@ func fire_one() -> void:
 func update_visuals() -> void:
 	super.update_visuals()
 	$Facing/Warning.hide()
+	$Health.visible = state != State.DEAD
+	if is_instance_valid(model):
+		model.update_pose()
 
 func restore_combat_state(snapshot: Dictionary) -> void:
 	super.restore_combat_state(snapshot)
@@ -86,6 +89,7 @@ func restore_combat_state(snapshot: Dictionary) -> void:
 	if is_instance_valid(model):
 		model.recoil = 0.0
 		model.aim_angle = 0.0
+		model.sync_restored_state()
 		model.update_pose()
 
 func _physics_process(delta: float) -> void:

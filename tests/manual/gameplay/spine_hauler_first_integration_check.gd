@@ -19,10 +19,6 @@ var hero
 var resolved_armor := false
 var combat_damage := 0
 var finishes := 0
-var sentry
-var incoming_round: WeakRef
-var entry_shots := 0
-var combat_shots := 0
 var armor_contacts: Array[StringName] = []
 
 
@@ -62,52 +58,13 @@ func stand(at: Vector2) -> void:
 	hero.velocity = Vector2.ZERO
 
 
-func face_sentry() -> bool:
-	# Put the player on walkable floor with sight to the authored FirstSentry.
-	for angle in 12:
-		var at: Vector2 = sentry.global_position + Vector2.from_angle(angle * TAU / 12.0) * 94.0
-		if room.map.is_walkable_point(at) and room._line_clear(at, sentry.global_position):
-			stand(at)
-			return true
-	return expect(false, "No legal sightline to the first sentry")
-
-
-func on_sentry_shot() -> void:
-	var encounter = room.hauler_first
-	if encounter.active and sentry.can_detect():
-		if encounter.encounter.stage == CUT.Stage.ENTRY and not hero.controls_enabled:
-			entry_shots += 1
-		elif encounter.encounter.stage == CUT.Stage.QUIET and hero.controls_enabled:
-			combat_shots += 1
-	if incoming_round == null:
-		var bullet: Node2D = sentry.projectile_parent.get_child(-1)
-		# Keep this real shot in flight until the player reaches the trigger.
-		bullet.set_physics_process(false)
-		incoming_round = weakref(bullet)
-
-
-func prepare_incoming_round() -> bool:
-	sentry = room.get_node("SpawnPoints/SentrySpawn/Sentry")
-	if not expect(sentry.global_position.is_equal_approx(room.anchor("FirstSentry")),
-			"The test needs the real first sentry at its authored marker"):
-		return false
-	sentry.shot_fired.connect(on_sentry_shot)
-	if not face_sentry():
-		return false
-	if not expect(await until(func(): return incoming_round != null, 120), "Sentry failed to fire before the fight"):
-		return false
-	var bullet = incoming_round.get_ref()
-	return expect(is_instance_valid(bullet) and not bullet.spent, "Expected a live sentry round before entry")
-
-
-func check_sentry_fire() -> bool:
-	if not face_sentry():
-		return false
-	if not expect(await until(func(): return entry_shots > 0, 300),
-			"The first sentry did not fire during the entrance before player control returned"):
-		return false
-	return expect(await until(func(): return combat_shots > 0, 500),
-		"The first sentry did not fire during combat after control returned")
+func verify_no_first_sentry() -> bool:
+	var marker_at: Vector2 = room.anchor("FirstSentry")
+	for unit in room.enemies:
+		if String(unit.entity_id) == "p2_sentry_01" or unit.global_position.distance_to(marker_at) < 48.0:
+			return expect(false, "FirstSentry should be removed from the Hauler first-encounter area: %s" % unit.entity_id)
+	return expect(room.get_node("SpawnPoints/SentrySpawn/Sentry").entity_id == &"p2_protocol_gate_sentry",
+		"The base sentry node should be repurposed for the protocol gate sentry")
 
 
 func enter_fight() -> bool:
@@ -213,8 +170,8 @@ func defeat_hauler() -> bool:
 	var boss = room.hauler_first.boss
 	var fight = boss.first_fight
 	var arena: Node2D = room.hauler_first.arena
-	if not expect(await until(func(): return boss.phase == BOSS.Phase.WATCH and hero.controls_enabled),
-			"Landing did not hand control back to the story player"):
+	if not expect(await until(func(): return boss.phase == BOSS.Phase.WATCH and hero.controls_enabled, 600),
+			"Landing and briefing did not hand control back to the story player"):
 		return false
 	# Isolate the encounter from the room's other enemies while exercising its real collision queries.
 	hero.invulnerability_remaining = 180.0
@@ -276,17 +233,12 @@ func run() -> void:
 			and SAVE.read_save(save_path).get("spine_flow", {}).get("checkpoint") == FLOW.SERVICE_CHECKPOINT,
 			"Service checkpoint must save before the boss triggers"):
 		return
-	hero.invulnerability_remaining = 45.0
-	if not await prepare_incoming_round():
+	if not verify_no_first_sentry():
 		return
+	hero.invulnerability_remaining = 45.0
 	stand(beacon.global_position)
 	if not await enter_fight():
 		return
-	var bullet = incoming_round.get_ref()
-	if not expect(is_instance_valid(bullet) and not bullet.spent and not bullet.is_queued_for_deletion(),
-			"Starting the boss encounter removed a live sentry round"):
-		return
-	bullet.set_physics_process(true)
 	var first_boss = room.hauler_first.boss
 	if not expect(first_boss.player == hero and first_boss.terrain == room.map and hero.pulse_gun.muzzle_owner == hero,
 			"The encounter must bind the formal map, player and player's gun"):
@@ -297,17 +249,28 @@ func run() -> void:
 	if not expect(interrupted.snapshot.room.story_runtime.get("hauler_first_active") == true,
 			"An interrupted attempt must be identified in the saved snapshot"):
 		return
-	if not await check_sentry_fire():
-		return
 	hero.pulse_gun.wave_resolved.connect(pulse_resolved)
-	# Sentry sightline probes can move the boss. Start the armor retry proof from a fresh entry.
-	if not retry_at_service(beacon) or not await enter_fight():
+	var adapter = room.hauler_first
+	if not expect(await until(func(): return adapter._briefing_stage == adapter.Briefing.STEP_ONE, 450)
+			and not hero.controls_enabled and not first_boss.is_physics_processing()
+			and adapter.status_text() == adapter.BRIEFING_STEP_ONE_TEXT,
+			"First entry should pause for the first two-second briefing prompt"):
 		return
-	if not expect(await until(func(): return first_boss.phase == BOSS.Phase.WATCH and hero.controls_enabled),
-		"The retry did not reopen the armored fight"):
+	if not expect(await until(func(): return adapter._briefing_stage == adapter.Briefing.STEP_TWO, 200)
+			and not hero.controls_enabled and not first_boss.is_physics_processing()
+			and adapter.status_text() == adapter.BRIEFING_STEP_TWO_TEXT,
+			"Briefing should advance to the second two-second prompt while paused"):
+		return
+	if not expect(await until(func(): return first_boss.phase == BOSS.Phase.WATCH and hero.controls_enabled, 200)
+			and adapter._briefing_stage == adapter.Briefing.DONE and first_boss.is_physics_processing()
+			and adapter.status_text() == "已撞击 0 / 3 次",
+			"Briefing did not hand control back with the compact hit counter"):
 		return
 	hero.invulnerability_remaining = 180.0
 	if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):
+		return
+	if not expect(adapter.status_text() == "已撞击 1 / 3 次",
+			"Armored combat notice should show only the hit count after impact"):
 		return
 	if not await verify_armored_pulse():
 		return
@@ -359,7 +322,6 @@ func run() -> void:
 	room.queue_free()
 	await process_frame
 	SAVE.erase(save_path)
-	print("SPINE_HAULER_FIRST_PASS checkpoint, walking trigger, death/retry, contacts ", armor_contacts, ", ", combat_damage,
-		" real pulse damage, live round retained, ", entry_shots, " entrance and ", combat_shots,
-		" combat sentry shots, pipe retreat, completed and interrupted save/reload")
+	print("SPINE_HAULER_FIRST_PASS checkpoint, no first sentry, walking trigger, death/retry, contacts ", armor_contacts, ", ", combat_damage,
+		" real pulse damage, pipe retreat, completed and interrupted save/reload")
 	quit()

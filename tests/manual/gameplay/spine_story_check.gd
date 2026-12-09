@@ -247,7 +247,7 @@ func check_patrol_preview(capture_name: String) -> void:
 	check(player.controls_enabled and not level.patrol_notice.visible and is_equal_approx(camera.zoom.x, level.follow_zoom),
 		"The camera and controls return automatically without replaying while standing in the trigger")
 	var guidance: Label = level.patrol_guide.get_child(0)
-	check(level.patrol_guide.is_visible_in_tree() and guidance.text.contains("维护协议") and guidance.text.contains("无伤通过")
+	check(level.patrol_guide.is_visible_in_tree() and guidance.text.contains("维护协议") and guidance.text.contains("方块")
 		and guidance.get_global_rect().get_center().y < root.get_visible_rect().size.y * 0.3,
 		"The remaining guidance appears at the top after the camera returns")
 	await capture(capture_name + "_guide")
@@ -257,7 +257,7 @@ func run() -> void:
 	create_timer(180,true,false,true).timeout.connect(func(): printerr("FAIL: watchdog timeout"); quit(1))
 	Engine.time_scale = 4
 	Engine.physics_ticks_per_second = 240
-	for path in ["spine_flow_state","spine_flow_player","spine_flow_gate","spine_protocol_panel","spine_protocol_rail","spine_patrol_demo","spine_flow_loading","spine_story_defense","spine_story_signals","spine_story_level","spine_workshop_visit"]:
+	for path in ["spine_flow_state","spine_flow_player","spine_flow_gate","spine_slider/slider_fixture","spine_patrol_demo","spine_flow_loading","spine_story_defense","spine_story_signals","spine_story_level","spine_workshop_visit"]:
 		var script = load("res://scenes/gameplay/"+path+".gd")
 		check(script != null and script.can_instantiate(),"Script compiles: "+path)
 	if not failures.is_empty():
@@ -277,14 +277,14 @@ func run() -> void:
 		check(is_equal_approx(level.defense.cycle_speed, 4.0 / 3.0), "Entrance devices release 25% sooner each cycle")
 		var hatch = level.interaction_points["MaintenanceHatch"]
 		var camera: Camera2D = level.get_node("Camera2D")
-		var observation = level.interaction_points["ProtocolObservation"]
-		var terminal = level.interaction_points["ProtocolTerminalUse"]
+		var release = level.interaction_points[level.SLIDER_RELEASE]
+		var socket = level.interaction_points[level.SLIDER_SOCKET]
 		var reader = level.interaction_points["ProtocolGateReader"]
 		var receiver = level.interaction_points["ProtocolTransferReceiver"]
 		check(level.interaction_points.size() == 10 and hatch.cue == hatch.Cue.RECTANGLE and not hatch.visible,
 			"Spine uses the abdomen rectangle cue and conceals the distant maintenance seam")
-		check(is_equal_approx(observation.global_rotation, terminal.global_rotation),
-			"The observation and console markers align with each other")
+		check(is_equal_approx(release.global_rotation, socket.global_rotation),
+			"The release and socket markers align with the rail")
 		var art_root := level.map.get_node("SpineArt") as Node2D
 		var reader_model = art_root.get_node("ProtocolFittings/ProtocolGateReader")
 		var receiver_model = art_root.get_node("ProtocolFittings/ProtocolTransferReceiver")
@@ -397,7 +397,7 @@ func run() -> void:
 			"Walking out of the inspection route activates the service exit beacon")
 		await capture("hatch_exit")
 		await check_patrol_intro()
-		var guide = level.protocol_rail
+		var slider = level.slider_fixture
 		var cleaner = level.demo_cleaner
 		var side := Vector2(-level.F.y, level.F.x)
 		var guard = level.enemies.filter(func(unit): return unit.entity_id == &"p2_cleaner_03")[0]
@@ -425,9 +425,9 @@ func run() -> void:
 		check(new_guard.global_position.distance_to(new_guard.home - level.F * level.GUARD_PATROL_DISTANCE * progress) < 0.01
 			and new_guard.health == new_guard.max_health, "A guard absent from an old save starts at the restored patrol phase")
 		await check_guard_alert(new_guard)
-		cleaner.restore_loop(0.0)
-		level.hero().global_position = guide.demonstration[0]
-		var observed: Array[int] = []
+		slider.reset(false)
+		level._place_at_slider()
+		var observed: Array[Vector2] = []
 		var observed_stop := 0
 		var stopped_frames := 0
 		var previous: Vector2 = cleaner.global_position
@@ -442,13 +442,13 @@ func run() -> void:
 					observed_stop = observed.size()
 				continue
 			stopped_frames = 0
-			var direction := step.normalized().rotated(-guide.board_angle)
-			var index: int = guide.DIRECTIONS.find(Vector2(roundf(direction.x), roundf(direction.y)))
-			if index >= 0 and (observed.is_empty() or observed[-1] != index):
-				observed.append(index)
-			if observed.size() == 6 and cleaner.global_position.distance_to(guide.demonstration[0]) < 2:
+			var direction := step.normalized().rotated(-slider.global_rotation).round()
+			if observed.is_empty() or observed[-1] != direction:
+				observed.append(direction)
+			if observed.size() == 6 and cleaner.global_position.distance_to(slider.global_position) < 2:
 				break
-		check(observed.size() == 6 and observed == guide.observed_directions() and observed_stop == cleaner.stop_after,
+		check(observed == [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+			and observed_stop == 3,
 			"The real cleaner demonstrates six moves and an observable intermediate stop")
 		check(not cleaner.can_detect() and cleaner.state == cleaner.State.PATROL
 			and cleaner.web_phase == 0 and level.hero().health == health, "The guide walks past a visible player without attacking")
@@ -456,49 +456,36 @@ func run() -> void:
 		check(cleaner.health == cleaner.max_health and cleaner.collision_layer == 0
 			and not cleaner.has_node("ModelHurtbox"), "The demonstration stays available during combat")
 
-		level.hero().global_position = level.anchor("ProtocolObservation")
-		cleaner.restore_loop(1.4)
+		await wait_game(0.4)
+		check(slider.stage == level.SLIDER.Stage.EXPOSED, "The demonstration exposes the removable module")
 		level._update_camera()
 		level.get_node("Camera2D").reset_smoothing()
 		await capture("patrol")
 
-		level.hero().global_position = level.interaction_points["ProtocolTerminalUse"].global_position
+		# The focused slider check covers real shots, contact pushes and an incorrect route.
+		slider.target.apply_damage(2)
+		await wait_game(0.3)
+		for next: int in slider.DEMONSTRATION_ROUTE.slice(1):
+			slider._record_rail_step(next)
+		await capture("protocol")
+		check(slider.stage == level.SLIDER.Stage.RELEASE and not level.state.receipt_learned,
+			"Copying the demonstrated route makes the release available")
+		level.hero().global_position = release.global_position
 		await physics_frame
 		await press("interact")
-		check(is_instance_valid(level.protocol_panel), "Real terminal interaction opens the route and stop controls")
-		await capture("protocol")
-		if not is_instance_valid(level.protocol_panel) or observed.size() != 6 or observed_stop == 0:
-			print("SPINE STORY CHECK: ", failures)
-			quit(1)
-			return
-		var original: Array = level.protocol_panel.directions.duplicate()
-		level.protocol_panel._send()
-		check(not level.state.receipt_learned and level.protocol_panel.directions == original,
-			"An incorrect sequence keeps input and grants no authorization")
-		check(not level.menus.achievements.has("spine_receipt"), "An incorrect route grants no achievement")
-		for i in range(observed.size()):
-			while level.protocol_panel.directions[i] != observed[i]:
-				level.protocol_panel._rotate(i)
-		level.protocol_panel._send()
-		check(not level.state.receipt_learned, "Correct directions alone cannot authorize the player")
-		level.protocol_panel.stop_picker.select(1)
-		level.protocol_panel._send()
-		check(not level.state.receipt_learned, "A wrong stop leaves the protocol locked")
-		level.protocol_panel._close()
-		await process_frame
-		level._open_protocol()
-		check(level.protocol_panel.directions == observed and level.protocol_panel.stop_picker.get_selected_id() == 1,
-			"Returning from observation preserves the entered directions and stop")
-		level.protocol_panel.stop_picker.select(observed_stop)
-		await capture("protocol_connected")
-		level.protocol_panel._send()
+		check(slider.stage == level.SLIDER.Stage.FLOOR, "The release interacts through the normal gameplay input")
+		slider.seating_start = slider.SOCKET_CENTER
+		slider.clock = 0.0
+		slider.stage = level.SLIDER.Stage.SEATING
+		await wait_game(1.1)
+		level.hero().global_position = socket.global_position
 		await physics_frame
-		await process_frame
-		await process_frame
+		await press("interact")
+		await wait_game(0.75)
 		check(level.state.receipt_learned and level.hero().has_protocol,
-			"Copying the observed sequence enables concealment even at the console")
-		check(level.menus.achievements.has("spine_receipt"), "Submitting the correct route and stop unlocks the receipt achievement")
-		check(not observation.visible, "Learning the route removes the observation marker")
+			"Connecting the socket enables concealment")
+		check(level.menus.achievements.has("spine_receipt"), "Connecting the socket unlocks the receipt achievement")
+		check(not release.visible and not socket.visible, "Learning the route clears both slider markers")
 		var success_at: Vector2 = level.status_notice.get_global_rect().get_center()
 		check(level.status_notice.visible and level.status_label.text.begins_with("维护协议已启用\n隐身已接通")
 			and is_equal_approx(success_at.x, root.get_visible_rect().get_center().x)
