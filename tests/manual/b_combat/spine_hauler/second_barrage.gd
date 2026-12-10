@@ -44,6 +44,7 @@ const ADVANCE_FRONT := 100.0
 const ADVANCE_LINE_HALF_WIDTH := 9.0
 const HULL_REAR := 32.0
 const CHASE_STATES := [&"advance_warning", &"advance", &"advance_lock"]
+const STOPPED_STATES := [&"idle", &"done", &"finisher_ready", &"finisher"]
 const BREACH_HEALTH := 4
 const OVERLOAD_HEALTH := 2
 const LANDING_EXTENSION_SECONDS := 0.9
@@ -281,7 +282,7 @@ func cancel() -> void:
 
 
 func pause_round() -> void:
-	if not _chase_enabled() or state in CHASE_STATES or state in [&"idle", &"done",
+	if not _chase_enabled() or state in CHASE_STATES or state in STOPPED_STATES or state in [
 			&"crawl_to_mount", &"assembly", &"breach_deploy", &"siege_deploy"]:
 		return
 	_close_core()
@@ -403,7 +404,7 @@ func _enter(next: StringName, seconds: float) -> void:
 
 
 func advance(delta: float) -> void:
-	if state in [&"idle", &"done"] or not is_instance_valid(room):
+	if state in STOPPED_STATES or not is_instance_valid(room):
 		return
 	if state in CHASE_STATES:
 		_advance_chase(delta)
@@ -1709,7 +1710,7 @@ func has_live_core() -> bool:
 
 
 func hit_bank(index: int, weakpoint: bool, amount: int, burst: int, at: Vector2, normal: Vector2) -> int:
-	if (state in [&"idle", &"done", &"crawl_to_mount", &"assembly"]
+	if (state in STOPPED_STATES or state in [&"crawl_to_mount", &"assembly"]
 			or index < 0 or index >= bank_points.size() or not is_instance_valid(room)):
 		return 0
 	var chase := _chase_enabled()
@@ -1793,7 +1794,7 @@ func _hit_chase_core(damage: int, at: Vector2, normal: Vector2) -> int:
 	if broken:
 		room.play_core_hitstop(normal)
 		if pattern == &"charge":
-			_finish_victory()
+			_offer_finisher()
 		elif advance_requested:
 			_close_core()
 		else:
@@ -1806,12 +1807,33 @@ func _hit_chase_core(damage: int, at: Vector2, normal: Vector2) -> int:
 	return dealt
 
 
-func _finish_victory() -> void:
+func _offer_finisher() -> void:
+	_quiet_barrage()
+	_enter(&"finisher_ready", 0.0)
+
+
+func begin_finisher() -> bool:
+	if state != &"finisher_ready":
+		return false
+	_enter(&"finisher", 0.0)
+	return true
+
+
+func complete_finisher() -> void:
+	if state == &"finisher":
+		_finish_victory()
+
+
+func _quiet_barrage() -> void:
 	advance_requested = false
 	_set_salvage_charge(0)
 	_close_core()
 	_clear_attacks()
 	_set_targets_live(false)
+
+
+func _finish_victory() -> void:
+	_quiet_barrage()
 	_enter(&"done", 0.0)
 	defeated.emit()
 

@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 varying float opacity;
+uniform vec3 shade_tint = vec3(0.031, 0.055, 0.067);
 
 void vertex() {
 	opacity = COLOR.a;
@@ -14,5 +15,5 @@ void fragment() {
 	float strip = (1.0 - smoothstep(0.028, 0.133, from_title.y))
 		* (1.0 - smoothstep(0.186, 0.356, from_title.x)) * 0.64;
 	float shade = mix(0.17, 1.0, max(vignette, strip));
-	COLOR = vec4(0.031, 0.055, 0.067, shade * opacity);
+	COLOR = vec4(shade_tint, shade * opacity);
 }

@@ -845,8 +845,8 @@ func _show_status_message(message: String, seconds := 2.5) -> void:
 func _update_status(delta: float) -> void:
 	status_message_left = maxf(0.0, status_message_left - delta)
 	if hauler_first.active:
-		status_notice.visible = not hero().is_dead
 		status_label.text = hauler_first.status_text()
+		status_notice.visible = not hero().is_dead and not status_label.text.is_empty()
 		return
 	if hauler_second.story_active:
 		var text: String = hauler_second.story_status_text()
@@ -871,6 +871,9 @@ func _update_status(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not story_ready or event.is_echo(): return
+	if event.is_action_pressed("interact") and hauler_second.story_active and hauler_second.try_start_barrage_finisher():
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("protocol_exit") and hero().has_protocol:
 		hero().set_protocol_active(false)
 		protocol_suspended = true
@@ -1421,8 +1424,11 @@ func _update_spine_music() -> void:
 			HAULER_SECOND.Stage.CLIMB: cue = MUSIC.Cue.FINAL_ARRIVAL
 			HAULER_SECOND.Stage.COMBAT:
 				var barrage = hauler_second.barrage
-				var deploying: bool = is_instance_valid(barrage) and barrage.state in [&"crawl_to_mount", &"assembly"]
-				cue = MUSIC.Cue.FINAL_ARRIVAL if deploying else MUSIC.Cue.FINAL_COMBAT
+				cue = MUSIC.Cue.FINAL_COMBAT
+				if barrage.state in [&"crawl_to_mount", &"assembly"]:
+					cue = MUSIC.Cue.FINAL_ARRIVAL
+				elif barrage.state in [&"finisher_ready", &"finisher"]:
+					cue = MUSIC.Cue.FINISHER
 	spine_music.set_cue(cue)
 
 func _finish_level() -> void:

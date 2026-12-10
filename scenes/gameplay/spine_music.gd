@@ -5,7 +5,7 @@ const SILENT_DB := -80.0
 const FADE_IN_DB := -46.0
 const FADE_SECONDS := 0.42
 
-enum Cue { EXPLORATION, FIRST, FINAL_ARRIVAL, FINAL_COMBAT }
+enum Cue { EXPLORATION, FIRST, FINAL_ARRIVAL, FINAL_COMBAT, FINISHER }
 
 @export var first_track: AudioStream
 @export var final_track: AudioStream
@@ -47,6 +47,11 @@ func set_cue(cue: Cue) -> void:
 	fade = create_tween().set_parallel(true)
 	if cue == Cue.EXPLORATION:
 		fade.tween_property(self, "volume_db", exploration_db, FADE_SECONDS)
+		fade.tween_property(battle, "volume_db", SILENT_DB, FADE_SECONDS)
+		fade.chain().tween_callback(battle.stop)
+		return
+	if cue == Cue.FINISHER:
+		fade.tween_property(self, "volume_db", SILENT_DB, FADE_SECONDS)
 		fade.tween_property(battle, "volume_db", SILENT_DB, FADE_SECONDS)
 		fade.chain().tween_callback(battle.stop)
 		return

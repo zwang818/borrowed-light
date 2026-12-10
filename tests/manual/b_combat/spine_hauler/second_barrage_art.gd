@@ -79,6 +79,11 @@ const SIEGE_MUZZLE := Vector2(-32.15, -23.03)
 const HEAD_MUZZLE := Vector2(-44.89, -22.50)
 const COIL := Vector2(-27.19, 12.68)
 const LATCH_OFFSETS := [Vector2(-43.0, -15.5), Vector2(-43.0, 15.5)]
+const FINISH_LOCK_OFFSET := Vector2(-48, 7)
+const FINISH_STOMP := 1.03
+const FINISH_FIRST_DROP := 1.34
+const FINISH_DROP_GAP := 0.19
+const FINISH_TAIL := 2.15
 enum BayPose { CLOSED, VENT, OPEN }
 
 # Walking claws have independent pivots; the dock sheet contains the closed head assembly.
@@ -116,6 +121,7 @@ var _advance_retraction := 0
 var _advance_atlas: Texture2D = ADVANCE_HEAD
 var _advance_cell := ADVANCE_HEAD_CELL
 var _advance_columns := ADVANCE_HEAD_COLUMNS
+var _finisher_time := -1.0
 
 
 func _ready() -> void:
@@ -225,6 +231,23 @@ func begin_siege() -> void:
 func present_siege(progress: float) -> void:
 	siege_progress = clampf(progress, 0.0, 1.0)
 	queue_redraw()
+
+
+func present_finisher(seconds: float) -> void:
+	_finisher_time = seconds
+	queue_redraw()
+
+
+func finisher_lock_world() -> Vector2:
+	return finisher_bank_world(0) + FINISH_LOCK_OFFSET
+
+
+func finisher_bank_world(index: int) -> Vector2:
+	return to_global(_banks[index])
+
+
+func finisher_landing_world(index: int) -> Vector2:
+	return finisher_bank_world(index) + Vector2(-23.0 - 3.0 * index, 31.0)
 
 
 static func _advance_clip(travel: float) -> Dictionary:
@@ -456,6 +479,8 @@ func _draw() -> void:
 			_draw_cell(BAY_CRAWL, BANK_CELL, _stride.heading_column(tangent), i - 1)
 		else:
 			_draw_bank(i - 1)
+	if _finisher_time >= 0.0:
+		_draw_finisher_lock()
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -637,6 +662,9 @@ func _draw_head_nozzle() -> void:
 
 
 func _draw_bank(index: int) -> void:
+	if _finisher_time >= 0.0:
+		_draw_finisher_bank(index)
+		return
 	if assembly_progress < 1.0:
 		var offset := 0.06 * index
 		_draw_pose(BAY_DOCK, BANK_CELL, smoothstep(0.15 + offset, 0.81 + offset, assembly_progress), index)
@@ -684,6 +712,41 @@ func _draw_bank(index: int) -> void:
 		_draw_latches()
 	if shooting or index in _warning:
 		_draw_gun_cues(index, shooting)
+
+
+func _draw_finisher_bank(index: int) -> void:
+	var impact := FINISH_FIRST_DROP + FINISH_DROP_GAP * index
+	var drop := clampf(inverse_lerp(impact - 0.20, impact, _finisher_time), 0.0, 1.0)
+	var age := maxf(0.0, _finisher_time - impact)
+	var bounce := sin(age * 34.0) * exp(-age * 12.0) * 4.5
+	var shift := Vector2(-23.0 - index * 3.0, 29.0) * drop * drop + Vector2(0, -bounce)
+	draw_set_transform(_banks[index] + shift.rotated(-global_rotation),
+		-global_rotation + deg_to_rad(-13.0 + index * 3.0) * drop)
+	var tint := Color.WHITE.lerp(Color("#ad837c"), 0.47 * drop)
+	draw_texture_rect_region(SIEGE_READY, Rect2(-BANK_CELL * 0.5, BANK_CELL),
+		Rect2(Vector2(0, index * BANK_CELL.y), BANK_CELL), tint)
+	if drop < 1.0:
+		_draw_cell(SIEGE_HATCH, WEAPON_CELL, 0)
+
+
+func _draw_finisher_lock() -> void:
+	_project_at(_banks[0])
+	var at := FINISH_LOCK_OFFSET + Vector2(0, 9)
+	var plate := PackedVector2Array([
+		at + Vector2(-13, -1), at + Vector2(14, -3),
+		at + Vector2(13, 5), at + Vector2(-13, 8),
+	])
+	draw_colored_polygon(plate, Color("#392a2b"))
+	draw_line(plate[0], plate[1], Color("#76524a"), 2.0)
+	draw_rect(Rect2(at + Vector2(-9, 3), Vector2(3, 2)), Color("#ac865c"))
+	draw_rect(Rect2(at + Vector2(9, 0), Vector2(3, 2)), Color("#ac865c"))
+	if _finisher_time < FINISH_STOMP:
+		draw_rect(Rect2(at + Vector2(-5, -8), Vector2(12, 8)), Color("#58352c"))
+		draw_line(at + Vector2(-5, -9), at + Vector2(7, -9), Color("#ab7351"), 2.0)
+	else:
+		var age := clampf(_finisher_time - FINISH_STOMP, 0.0, 0.30)
+		var fragment := at + Vector2(58.0 * age, -27.0 * sin(age / 0.3 * PI) + 14.0 * age)
+		draw_line(fragment, fragment + Vector2(10, -3).rotated(age * 15.0), Color("#bc805f"), 4.0)
 
 
 func _draw_core_cue() -> void:

@@ -150,6 +150,7 @@ var armor_point := Vector2.ZERO
 var armor_fx_started := false
 var head_art := Sprite2D.new()
 var health_bar := Node2D.new()
+var show_world_health := true
 var shell_probe := CircleShape2D.new()
 var shape_query := PhysicsShapeQueryParameters2D.new()
 var contact_probe := CircleShape2D.new()
@@ -1377,6 +1378,8 @@ func _draw() -> void:
 
 
 func update_health_bar() -> void:
+	if not show_world_health:
+		return
 	var head: Sprite2D = boss.visual.sprites[0]
 	var show_armor := not vulnerable and state in [Step.ARMORED, Step.BREAK]
 	health_bar.visible = head.is_visible_in_tree() and (show_armor or (vulnerable and health > 0))

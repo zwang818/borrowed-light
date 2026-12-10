@@ -85,7 +85,20 @@ func enter_fight() -> bool:
 		return false
 	var boss = adapter.boss
 	return expect(boss.encounter.stage == CUT.Stage.ENTRY and not hero.controls_enabled
-		and boss.first_fight.deck_locked, "Entry should lock the story player and close the deck seals")
+		and boss.first_fight.deck_locked and not adapter.health_hud.visible,
+		"Entry should close the deck seals and keep the Boss HUD hidden until the fight starts")
+
+
+func armor_hud(remaining: int) -> bool:
+	var adapter = room.hauler_first
+	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == remaining \
+		and not adapter.combat.health_bar.visible
+
+
+func body_hud(health: int) -> bool:
+	var adapter = room.hauler_first
+	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == -1 \
+		and adapter.health_hud.health == health and not adapter.combat.health_bar.visible
 
 
 func shoot_pulse(target: Node2D) -> bool:
@@ -146,6 +159,9 @@ func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool
 		and charge.impact_point.distance_to(Vector2(face.position)) < boss.parts[0].radius,
 		"%s must remove exactly one plate at the actual contact point" % kind):
 		return false
+	if not expect(await until(func(): return armor_hud(ARMOR_PLATES - expected), 12) and not fight.vulnerable,
+			"The HUD must remove one armor plate and hold the armor track through the break animation"):
+		return false
 	armor_contacts.append(kind)
 	print("SPINE_HAULER_ARMOR_IMPACT ", kind, " count=", expected, " remaining=", charge.armor_remaining(),
 		" point=", charge.impact_point)
@@ -162,7 +178,7 @@ func verify_armored_pulse() -> bool:
 	await physics_frame
 	if not await shoot_pulse(armored):
 		return false
-	return expect(await until(func(): return resolved_armor, 28) and not boss.first_fight.broken,
+	return expect(await until(func(): return resolved_armor, 28) and not boss.first_fight.broken and armor_hud(2),
 		"Real player projectile did not strike the intact armor for zero damage")
 
 
@@ -170,8 +186,8 @@ func defeat_hauler() -> bool:
 	var boss = room.hauler_first.boss
 	var fight = boss.first_fight
 	var arena: Node2D = room.hauler_first.arena
-	if not expect(await until(func(): return boss.phase == BOSS.Phase.WATCH and hero.controls_enabled, 600),
-			"Landing and briefing did not hand control back to the story player"):
+	if not expect(await until(func(): return boss.phase == BOSS.Phase.WATCH and hero.controls_enabled and armor_hud(3), 600),
+			"Landing and briefing did not return player control with the Boss HUD ready"):
 		return false
 	# Isolate the encounter from the room's other enemies while exercising its real collision queries.
 	hero.invulnerability_remaining = 180.0
@@ -180,8 +196,8 @@ func defeat_hauler() -> bool:
 	for _hit in 2:
 		if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):
 			return false
-	if not expect(await until(func(): return fight.vulnerable) and fight.health == EXPOSED_HP
-			and fight.combat_health == EXPOSED_HP and fight.health_bar.visible,
+	if not expect(await until(func(): return fight.vulnerable and body_hud(EXPOSED_HP))
+			and fight.health == EXPOSED_HP and fight.combat_health == EXPOSED_HP,
 			"Three mixed impacts did not expose exactly 10 HP"):
 		return false
 	for _shot in range(EXPOSED_HP * 2):
@@ -193,16 +209,20 @@ func defeat_hauler() -> bool:
 		stand(arena.to_global(local))
 		await physics_frame
 		await physics_frame
+		var before: int = fight.health
 		if not await shoot_pulse(part):
 			return false
 		# Allow flight and the gun's normal refire interval before the next shot.
 		if await until(func(): return fight.health <= 0, ceili(hero.pulse_gun.minimum_shot_interval * Engine.physics_ticks_per_second) + 2):
 			break
+		if fight.health < before and not expect(await until(func(): return body_hud(fight.health), 8),
+				"The exposed HUD must reflect real pulse damage"):
+			return false
 	if not expect(fight.health == 0 and combat_damage == EXPOSED_HP,
 			"Resolved player pulses dealt %d/%d damage; %d HP left" % [combat_damage, EXPOSED_HP, fight.health]):
 		return false
 	if not expect(await until(func(): return boss.encounter.stage == CUT.Stage.RETREAT)
-			and fight.deck_locked and not room.state.hauler_first_cleared,
+			and fight.deck_locked and not room.state.hauler_first_cleared and not room.hauler_first.health_hud.visible,
 			"The deck should stay locked and the story flag unset during retreat"):
 		return false
 	return expect(await until(func(): return room.state.hauler_first_cleared, 1000)
@@ -253,24 +273,24 @@ func run() -> void:
 	var adapter = room.hauler_first
 	if not expect(await until(func(): return adapter._briefing_stage == adapter.Briefing.STEP_ONE, 450)
 			and not hero.controls_enabled and not first_boss.is_physics_processing()
-			and adapter.status_text() == adapter.BRIEFING_STEP_ONE_TEXT,
+			and not adapter.health_hud.visible and adapter.status_text() == adapter.BRIEFING_STEP_ONE_TEXT,
 			"First entry should pause for the first two-second briefing prompt"):
 		return
 	if not expect(await until(func(): return adapter._briefing_stage == adapter.Briefing.STEP_TWO, 200)
 			and not hero.controls_enabled and not first_boss.is_physics_processing()
-			and adapter.status_text() == adapter.BRIEFING_STEP_TWO_TEXT,
+			and not adapter.health_hud.visible and adapter.status_text() == adapter.BRIEFING_STEP_TWO_TEXT,
 			"Briefing should advance to the second two-second prompt while paused"):
 		return
 	if not expect(await until(func(): return first_boss.phase == BOSS.Phase.WATCH and hero.controls_enabled, 200)
 			and adapter._briefing_stage == adapter.Briefing.DONE and first_boss.is_physics_processing()
-			and adapter.status_text() == "已撞击 0 / 3 次",
-			"Briefing did not hand control back with the compact hit counter"):
+			and await until(func(): return armor_hud(ARMOR_PLATES), 10) and adapter.status_text().is_empty(),
+			"Briefing did not hand control back with the three-plate Boss HUD"):
 		return
 	hero.invulnerability_remaining = 180.0
 	if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):
 		return
-	if not expect(adapter.status_text() == "已撞击 1 / 3 次",
-			"Armored combat notice should show only the hit count after impact"):
+	if not expect(await until(func(): return armor_hud(ARMOR_PLATES - 1), 10)
+			and adapter.status_text().is_empty(), "The armor HUD should show two plates after the first impact"):
 		return
 	if not await verify_armored_pulse():
 		return

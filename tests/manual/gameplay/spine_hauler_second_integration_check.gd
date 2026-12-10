@@ -146,12 +146,18 @@ func clear_sentries_and_watch_entry() -> bool:
 			"Entry must consume the sentry wrecks before showing Boss health"):
 		return false
 	return expect(await until(assembled, 2100) and barrage.health == 30 and barrage.maximum_health == 30
-		and barrage.pattern == &"sweep" and hero.controls_enabled and not story.exit_gate.is_open,
+		and barrage.pattern == &"sweep" and hero.controls_enabled and not story.exit_gate.is_open
+		and encounter.chase_health_hud.get_parent() is CanvasLayer and hud_progress(30, 0, -1),
 		"The full climb and docking must start the three-form fight with 30 HP and the exit locked")
 
 
 func assembled() -> bool:
 	return encounter.story_active and encounter.stage == encounter.Stage.COMBAT and encounter.barrage_health_bar.visible
+
+
+func hud_progress(body: int, broken_cores: int, flashing_core: int) -> bool:
+	var hud = encounter.chase_health_hud
+	return hud.visible and hud.health == body and hud.completed_cores == broken_cores and hud.open_core == flashing_core
 
 
 func break_first_valve() -> bool:
@@ -171,7 +177,7 @@ func break_first_valve() -> bool:
 
 func checkpoint_restored() -> bool:
 	if not assembled() or paused or hero.is_dead or not hero.controls_enabled or not encounter.live_ids.is_empty() \
-			or barrage.health != 30 or story.state.hauler_second_cleared:
+			or barrage.health != 30 or not hud_progress(30, 0, -1) or story.state.hauler_second_cleared:
 		return false
 	for index in encounter.chase_valves.size():
 		if encounter.chase_valve_health(index) != 3 or not encounter.cover_is_live(encounter.chase_valves[index]):
@@ -293,25 +299,90 @@ func defeat_barrage() -> bool:
 		var form: StringName = FORM_NAMES[index]
 		var floor_hp: int = BODY_FLOORS[index]
 		if not expect(await until(func(): return barrage.pattern == form and barrage.state == &"rest", 1100)
-				and damage_body_to(floor_hp) and not barrage.has_live_core() and not story.exit_gate.is_open,
+				and damage_body_to(floor_hp) and not barrage.has_live_core() and not story.exit_gate.is_open
+				and hud_progress(floor_hp, index, -1),
 				"%s must keep copper and the exit closed when the body first reaches %d HP" % [form, floor_hp]):
 			return false
 		if not expect(await until(func(): return barrage.has_live_core(), 1800)
-				and barrage.pattern == form and barrage.state == &"open" and barrage.chase_core_health == 2,
+				and barrage.pattern == form and barrage.state == &"open" and barrage.chase_core_health == 2
+				and hud_progress(floor_hp, index, index),
 				"%s must expose a separate 2 HP copper core after firing" % form):
 			return false
 		var bank: int = barrage.active_core
 		var point: Vector2 = barrage.bank_points[bank]
 		if not expect(barrage.hit_bank(bank, true, 1, 0, point, Vector2.UP) == 1
-				and barrage.chase_core_health == 1 and barrage.pattern == form and not story.exit_gate.is_open,
+				and barrage.chase_core_health == 1 and barrage.pattern == form and not story.exit_gate.is_open
+				and hud_progress(floor_hp, index, index),
 				"A partially damaged %s copper core must hold the phase and exit" % form):
 			return false
-		if not expect(barrage.hit_bank(bank, true, 1, 0, point, Vector2.UP) == 1,
+		if index == 0:
+			if not expect(await until(func(): return not barrage.has_live_core(), 180)
+					and hud_progress(floor_hp, index, -1) and barrage.chase_core_health == 1,
+					"The core lamp must stop flashing when the damaged core closes"):
+				return false
+			if not expect(await until(func(): return barrage.has_live_core(), 1800)
+					and hud_progress(floor_hp, index, index) and barrage.chase_core_health == 1,
+					"The reopened core must flash again with its prior damage"):
+				return false
+			bank = barrage.active_core
+			point = barrage.bank_points[bank]
+		if not expect(barrage.hit_bank(bank, true, 1, 0, point, Vector2.UP) == 1
+				and hud_progress(floor_hp, index + 1, -1),
 				"The second hit did not destroy the %s copper core" % form):
 			return false
+	return await finish_barrage()
+
+
+func finish_barrage() -> bool:
+	var finisher = encounter.barrage_finisher
+	if not expect(barrage.state == &"finisher_ready" and finisher.waiting and hero.controls_enabled
+			and hud_progress(0, 3, -1) and not barrage.has_live_core()
+			and not story.exit_gate.is_open and not story.state.hauler_second_cleared,
+		"The final core must reveal a finishable lock while keeping the chest gate closed"):
+		return false
+	var lock: Vector2 = encounter.barrage_art.finisher_lock_world()
+	var foot_offset: Vector2 = encounter.runner.feet.global_position - hero.global_position
+	stand(lock + Vector2(-210, 42) - foot_offset)
+	key(KEY_E)
+	if not expect(finisher.waiting and not encounter.can_start_barrage_finisher(), "E must respect interaction range"):
+		return false
+	story.menus.toggle_pause()
+	if not expect(paused and barrage.state == &"finisher_ready", "Pause must preserve the waiting finisher"):
+		return false
+	story.menus.toggle_pause()
+	var near := false
+	for offset: Vector2 in [Vector2(-49, 16), Vector2(-50, 28), Vector2(-49, -15), Vector2(-58, 5),
+			Vector2(-43, 41), Vector2(-54, -28), Vector2(-62, 20)]:
+		var candidate := lock + offset
+		if encounter.combat.body_fits(candidate, encounter.barrage_foot_radius() + 1.0):
+			stand(candidate - foot_offset)
+			await physics_frame
+			await physics_frame
+			if encounter.can_start_barrage_finisher():
+				near = true
+				break
+	if not expect(near and await until(func(): return finisher.prompt_visible, 15),
+		"A walkable point on the player side of the cannon must show the interaction prompt"):
+		return false
+	var beats: Array[StringName] = []
+	finisher.cue.connect(func(id: StringName, _at: Vector2, _pitch: float): beats.append(id))
+	key(KEY_E)
+	if not expect(barrage.state == &"finisher" and finisher.playing and not finisher.waiting
+			and not hero.controls_enabled and not story.exit_gate.is_open,
+		"A real E input at the lock must start the stomp with movement and opening held"):
+		return false
+	key(KEY_E)
+	if not expect(await until(func(): return is_instance_valid(finisher._title), 260)
+			and beats.count(&"state/latch_break") == 1 and beats.count(&"entry/scrap_heavy") == 4
+			and not story.exit_gate.is_open and not story.state.hauler_second_cleared,
+		"The finisher must stomp once and land four banks before the victory title"):
+		return false
+	if not expect(finisher._title.spine_style and finisher._title.audio.stream.resource_path.ends_with("disconnect_cadence.wav"),
+		"The Spine title must use its red style and the original victory music"):
+		return false
 	return expect(await until(func(): return story.state.hauler_second_cleared and story.exit_gate.is_open, 450)
-		and barrage.health == 0 and not barrage.has_live_core(),
-		"The final copper kill must unlock the original chest exit")
+		and hero.controls_enabled and hero.visible and not finisher.playing and barrage.state == &"done",
+		"The completed finisher must restore the player and unlock the original chest exit")
 
 
 func check_saved_exit() -> bool:
