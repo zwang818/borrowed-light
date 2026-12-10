@@ -168,6 +168,19 @@ func break_first_valve() -> bool:
 	encounter.chase_valve_hit.connect(count_hit)
 	stand(encounter.get_node("Second/Spawn").global_position)
 	hero.invulnerability_remaining = 90.0
+	var locked_on_valve := await until(func(): return barrage.demolishing and barrage.state == &"head_warning", 900)
+	await process_frame
+	await process_frame
+	if not expect(locked_on_valve and encounter.chase_health_hud.visible
+			and encounter.chase_health_hud.tactical_prompt == "神明：小一，退到下一段。"
+			and not story.status_notice.visible, "The valve warning appears only in the Boss HUD prompt slot"):
+		return false
+	var fired_at_valve := await until(func(): return barrage.demolishing and barrage.state == &"head_attack", 120)
+	await process_frame
+	await process_frame
+	if not expect(fired_at_valve and encounter.chase_health_hud.tactical_prompt == "神明：小一，退到下一段。",
+			"The valve warning keeps the same line through the launch"):
+		return false
 	var advanced := await until(func(): return barrage.chase_segment == 1 and barrage.state == &"rest", 2700)
 	encounter.chase_valve_hit.disconnect(count_hit)
 	return expect(advanced and damage_steps == [2, 1, 0] and encounter.chase_valve_health(0) == 0
@@ -255,6 +268,44 @@ func continue_interrupted_fight() -> bool:
 	barrage = encounter.barrage
 	return expect(checkpoint_restored() and not story.exit_gate.is_open,
 		"Continuing an interrupted fight must start directly against the assembled Boss")
+
+
+func check_scatter_refill_hint() -> bool:
+	var hud = encounter.chase_health_hud
+	var music = story.spine_music
+	var music_bus := AudioServer.get_bus_index(music.bus)
+	var music_setting_db := AudioServer.get_bus_volume_db(music_bus)
+	var forward: Vector2 = encounter.second.global_transform.x.normalized()
+	stand(encounter.get_node("Second/Spawn").global_position)
+	hero.invulnerability_remaining = 90.0
+	hero.pressure = 1
+	if not expect(hero.set_attack_mode(hero.AttackMode.SCATTER) and hero.fire_scatter(-forward) and hero.pressure == 0,
+			"The normal scatter shot must spend the final pressure unit"):
+		return false
+	await process_frame
+	await process_frame
+	if not expect(hud.refill_status == encounter.EMPTY_SCATTER_HINT and not hud.tactical_prompt.is_empty(),
+			"Running out of scatter immediately adds the refill guidance beside active combat advice"):
+		return false
+	var foot_offset: Vector2 = hero.get_node("CollisionShape2D").global_position - hero.global_position
+	stand(encounter.scatter_stations[1].global_position - foot_offset)
+	if not expect(await until(func(): return hud.refill_status.begins_with("补压 "), 24),
+			"The temporary station shows refill progress in place of the guidance"):
+		return false
+	if not expect(await until(func(): return music.battle.playing and is_equal_approx(
+			music.battle.volume_db, music._battle_mix_db + music.REFILL_DUCK_DB), 24),
+			"The Boss music drops while the refill sound plays"):
+		return false
+	if not expect(await until(func(): return hero.pressure == encounter.starting_pressure, 120),
+			"The temporary station fills the empty scatter arm"):
+		return false
+	if not expect(music._refill_audio_active, "The music stays quiet through the completion cue"):
+		return false
+	await process_frame
+	await process_frame
+	return expect(hud.refill_status.is_empty()
+		and is_equal_approx(AudioServer.get_bus_volume_db(music_bus), music_setting_db),
+		"The completion cue clears the guidance and respects the player's music setting")
 
 
 func check_pulse_hit() -> bool:
@@ -458,6 +509,8 @@ func run() -> void:
 	if not await continue_interrupted_fight():
 		return
 	if not await break_first_valve():
+		return
+	if not await check_scatter_refill_hint():
 		return
 	if not await check_pulse_hit():
 		return

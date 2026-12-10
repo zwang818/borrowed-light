@@ -5,8 +5,11 @@ extends Node2D
 signal finished
 
 const PARTS := preload("res://tests/manual/b_combat/spine_hauler/sentry_wreck_parts.gd")
+const COLLAPSE_SOUND := preload("res://assets/audio/mechanicals/sentry_collapse.wav")
 const DURATION := 0.56
 const SHUDDER_END := 0.055
+const HEAD_IMPACT_AT := 0.29
+const COLLAPSE_SOUND_START := HEAD_IMPACT_AT - 0.15
 const CONTACT_SHADOW := Color("#332922")
 const DUST_TINT := Color("#a89078")
 const SPARK_CORE := Color("#fff3c4")
@@ -33,7 +36,7 @@ const CHOREOGRAPHY := {
 	"sensor_head": {
 		"origin_offset": Vector2(0.0, -2.0), "start_lift": 64.0, "pop": 3.0,
 		"t0": 0.06, "t1": 0.56, "split1": 0.46, "split2": 0.78, "hop1": 15.0, "hop2": 4.8,
-		"start_angle": 0.0, "spin": 0.35, "dust_at": 0.29, "impact_sparks": true,
+		"start_angle": 0.0, "spin": 0.35, "dust_at": HEAD_IMPACT_AT, "impact_sparks": true,
 	},
 	"copper_shard": {
 		"origin_offset": Vector2(10.0, -4.0), "start_lift": 48.0, "pop": 22.0,
@@ -54,6 +57,7 @@ const CHOREOGRAPHY := {
 
 var elapsed := 0.0
 var done := false
+var impact_audio_enabled := false
 var _origin := Vector2.ZERO
 var _pieces: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
@@ -193,7 +197,10 @@ func _spawn_dust(ground: Vector2, scale_factor: float) -> void:
 func _physics_process(delta: float) -> void:
 	if done:
 		return
+	var previous_elapsed := elapsed
 	elapsed = minf(elapsed + delta, DURATION)
+	if impact_audio_enabled and previous_elapsed < COLLAPSE_SOUND_START and elapsed >= COLLAPSE_SOUND_START:
+		_play_collapse_sound()
 	for spark in _sparks:
 		spark.age += delta
 		spark.pos += spark.vel * delta
@@ -269,6 +276,27 @@ func _update_visuals() -> void:
 		else:
 			sprite.modulate = Color.WHITE
 	queue_redraw()
+
+
+func _play_collapse_sound() -> void:
+	var sound := AudioStreamPlayer2D.new()
+	sound.name = &"SentryCollapseSound"
+	sound.stream = COLLAPSE_SOUND
+	sound.volume_db = -3.0
+	sound.max_distance = 1500.0
+	sound.attenuation = 0.45
+	# Keep the impact tail audible when the collapse hands off to moving debris.
+	get_parent().add_child(sound, true)
+	sound.global_position = to_global(_origin)
+	sound.finished.connect(sound.queue_free)
+	sound.play()
+
+
+static func stop_collapse_sounds(parent: Node) -> void:
+	for child in parent.get_children():
+		if child is AudioStreamPlayer2D and child.stream == COLLAPSE_SOUND:
+			child.stop()
+			child.queue_free()
 
 
 func _draw() -> void:

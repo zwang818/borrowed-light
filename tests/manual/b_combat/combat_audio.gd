@@ -3,6 +3,7 @@ extends Node
 signal sound_played(id: StringName)
 const DIR := "res://tests/manual/b_combat/audio/"
 const LIMIT := 8
+@export var footsteps_enabled := true
 var player
 var sentry
 var cleaner
@@ -30,6 +31,8 @@ func _ready() -> void:
 	reset_audio()
 
 func play_sound(id: StringName) -> void:
+	if id == &"player_step" and not footsteps_enabled:
+		return
 	if get_tree().paused or (player.is_dead and id != &"player_shutdown"):
 		return
 	if float(cooldowns.get(id, 0.0)) > 0.0:

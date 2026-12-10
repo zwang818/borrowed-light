@@ -86,6 +86,7 @@ func _begin_collapse(entity_id: StringName, snapshot: Dictionary, group: Array[D
 		})
 	var fx := COLLAPSE.new()
 	fx.name = "Collapse_%s" % String(entity_id)
+	fx.impact_audio_enabled = true
 	add_child(fx)
 	fx.setup_handoff(to_local(snapshot.at), base_angle, entries, false)
 	fx.finished.connect(_finish_collapse.bind(entity_id))
@@ -174,6 +175,7 @@ func sample(seconds: float) -> void:
 
 
 func reset() -> void:
+	COLLAPSE.stop_collapse_sounds(self)
 	_started = false
 	_entered_count = 0
 	_time = 0.0

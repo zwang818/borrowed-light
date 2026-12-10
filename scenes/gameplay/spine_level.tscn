@@ -17,6 +17,9 @@ isolate_progress = false
 playtest_start = 0
 metadata/flow_version = "spine_v5_interactive"
 
+[node name="CombatAudio" parent="." index="7"]
+footsteps_enabled = false
+
 [node name="BackgroundMusic" parent="." index="8"]
 process_mode = 4
 
