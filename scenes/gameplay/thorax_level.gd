@@ -31,6 +31,8 @@ var arrival_notice_left := 0.0
 
 
 func _ready() -> void:
+	for marker in $Map/Markers.get_children():
+		marker.show_guide = false
 	var session := transfer_payload
 	if session.is_empty() and get_tree().has_meta("journey_session"):
 		session = get_tree().get_meta("journey_session")
