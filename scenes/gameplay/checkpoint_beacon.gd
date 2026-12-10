@@ -5,6 +5,7 @@ signal activation_changed(active: bool)
 
 const TEXTURE := preload("res://assets/sprites/ui/checkpoints/checkpoint_beacon.png")
 const LAMP := preload("res://scenes/gameplay/checkpoint_lamp.gdshader")
+const SAVED_SOUND := preload("res://assets/audio/checkpoint_saved.wav")
 const TOUCH_RADIUS := 22.0
 const PIXEL_BOUNDS := Rect2(314, 180, 634, 891)
 const WORLD_HEIGHT := 39.0
@@ -22,6 +23,7 @@ var contact_attempted := false
 var banner: CenterContainer
 var banner_text: Label
 var banner_timer: Timer
+var _saved_sound: AudioStreamPlayer
 
 func _ready() -> void:
 	if not use_default_visual:
@@ -47,6 +49,16 @@ func check_contact(foot_position: Vector2, allow_reactivation := false) -> void:
 	elif not contact_attempted and (not activated or allow_reactivation):
 		contact_attempted = true
 		touched.emit()
+
+func confirm_saved() -> void:
+	activated = true
+	if _saved_sound == null:
+		_saved_sound = AudioStreamPlayer.new()
+		_saved_sound.name = &"CheckpointSavedSound"
+		_saved_sound.stream = SAVED_SOUND
+		_saved_sound.volume_db = 5.0
+		add_child(_saved_sound)
+	_saved_sound.play()
 
 func _has_contact(foot_position: Vector2) -> bool:
 	if contact_outlines.is_empty():

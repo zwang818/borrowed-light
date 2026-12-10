@@ -384,7 +384,7 @@ func _activate_checkpoint(id: String) -> void:
 	if not journey_save_path.is_empty() and _save_journey() != OK:
 		last_checkpoint_id = previous_checkpoint_id
 		return
-	checkpoint_beacons[id].activated = true
+	checkpoint_beacons[id].confirm_saved()
 	_show_notification("存档点已保存", 2.5)
 
 func _capture_room_snapshot() -> Dictionary:

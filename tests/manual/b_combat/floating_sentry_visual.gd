@@ -14,6 +14,7 @@ var head := Sprite2D.new()
 var pedestal := Sprite2D.new()
 var tray_shadow := Node2D.new()
 var collapse: Node2D
+var collapse_audio_enabled := false
 var _base_shadows: Array[Polygon2D] = []
 var _was_dead := false
 var aim_angle := 0.0
@@ -73,6 +74,7 @@ func _physics_process(delta: float) -> void:
 func sync_restored_state() -> void:
 	if sentry == null:
 		return
+	COLLAPSE.stop_collapse_sounds(self)
 	if sentry.state == sentry.State.DEAD:
 		_enter_dead_visual(true)
 	else:
@@ -88,6 +90,7 @@ func _enter_dead_visual(instant: bool) -> void:
 	if not is_instance_valid(collapse):
 		collapse = COLLAPSE.new()
 		collapse.name = "SentryCollapse"
+		collapse.impact_audio_enabled = collapse_audio_enabled
 		add_child(collapse)
 	var tile := head.texture.get_size() / Vector2(head.hframes, head.vframes)
 	var snapshot := {

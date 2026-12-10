@@ -97,6 +97,7 @@ var defense
 var signals
 var illustrated_dialogue: ILLUSTRATED_DIALOGUE
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
+var _footsteps: FOOTSTEPS
 var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
@@ -190,7 +191,7 @@ func _ready() -> void:
 	hero().pressure = state.ammo
 	hero().scatter_unlocked = state.assembled
 	hero().pressure_changed.connect(func(value): state.ammo = value)
-	hero().scatter_empty.connect(_show_status_message.bind(REFILL_HINT))
+	hero().scatter_empty.connect(_on_scatter_empty)
 	$SpawnPoints/SentrySpawn.global_position = anchor("ProtocolGateSentry")
 	$SpawnPoints/SentrySpawn/Sentry.entity_id = "p2_protocol_gate_sentry"
 	$SpawnPoints/SentrySpawn/Sentry.reset_physics_interpolation()
@@ -200,6 +201,8 @@ func _ready() -> void:
 	for i in range(2): baselines[i].state = enemies[i].get_combat_state().duplicate(true)
 	for i in range(enemies.size()):
 		var unit := enemies[i]
+		if unit is StaticBody2D:
+			unit.model.collapse_audio_enabled = true
 		if unit is CharacterBody2D:
 			if unit != demo_cleaner:
 				patrol_guards.append(unit)
@@ -299,10 +302,10 @@ func _ready() -> void:
 			hero().reset_physics_interpolation()
 		baseline_exit = false
 		exit_gate.set_open(false)
-	var footsteps := FOOTSTEPS.new()
-	footsteps.name = "XiaoyiFootsteps"
-	footsteps.player = hero()
-	add_child(footsteps)
+	_footsteps = FOOTSTEPS.new()
+	_footsteps.name = "XiaoyiFootsteps"
+	_footsteps.player = hero()
+	add_child(_footsteps)
 	slider_fixture.reset(state.receipt_learned)
 	hero().protocol_after_move = _after_player_move
 	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
@@ -339,6 +342,7 @@ func _place_at_slider() -> void:
 func _setup_hauler_second() -> void:
 	hauler_second.bind_story(map, hero(), $Camera2D, exit_gate, menus, state.capacity)
 	hauler_second.story_defeated.connect(_on_hauler_second_defeated)
+	hauler_second.refill_audio_active_changed.connect(spine_music.set_refill_audio_active)
 	add_child(hauler_second)
 	# Put the existing player and encounter fixtures in one Y-sort without moving the player node.
 	y_sort_enabled = true
@@ -669,7 +673,7 @@ func _activate_checkpoint(id: String) -> void:
 		state.saved_beacons = previous_beacons
 		_show_status_message("存档失败，请稍后再试")
 		return
-	beacon.activated = true
+	beacon.confirm_saved()
 	_show_status_message("存档点已保存")
 
 func _on_hauler_first_finished() -> void:
@@ -836,6 +840,10 @@ func _update_interaction_prompts() -> void:
 	interaction_panel.visible = not nearest.is_empty()
 	if interaction_panel.visible:
 		interaction_label.text = "[%s] %s" % [INPUT.action_label(&"interact"), candidates[nearest]]
+
+func _on_scatter_empty() -> void:
+	if not hauler_second.show_refill_hint(true):
+		_show_status_message(REFILL_HINT)
 
 func _show_status_message(message: String, seconds := 2.5) -> void:
 	status_message = message
@@ -1429,6 +1437,7 @@ func _update_spine_music() -> void:
 					cue = MUSIC.Cue.FINAL_ARRIVAL
 				elif barrage.state in [&"finisher_ready", &"finisher"]:
 					cue = MUSIC.Cue.FINISHER
+	_footsteps.set_boss_battle(cue in [MUSIC.Cue.FIRST, MUSIC.Cue.FINAL_ARRIVAL, MUSIC.Cue.FINAL_COMBAT])
 	spine_music.set_cue(cue)
 
 func _finish_level() -> void:
