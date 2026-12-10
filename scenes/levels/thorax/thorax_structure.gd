@@ -10,6 +10,7 @@ const GRAY_EDGE := Color("849bb7")
 var _last_deck := PackedVector2Array()
 var _core_left_powered := false
 var _core_right_powered := false
+var _core_illuminate_run := false
 
 @export var layer := Layer.DEPTH:
 	set(value):
@@ -24,9 +25,13 @@ func _process(_delta: float) -> void:
 	if deck != null and deck.polygon != _last_deck:
 		queue_redraw()
 
-func set_core_line_power(left_powered: bool, right_powered: bool) -> void:
+func set_core_line_power(left_powered: bool, right_powered: bool, illuminate_run := false) -> void:
+	if (_core_left_powered == left_powered and _core_right_powered == right_powered
+			and _core_illuminate_run == illuminate_run):
+		return
 	_core_left_powered = left_powered
 	_core_right_powered = right_powered
+	_core_illuminate_run = illuminate_run
 	queue_redraw()
 
 func _draw() -> void:
@@ -208,7 +213,7 @@ func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2, powered := false) 
 		draw_polyline(highlight, Color("647893"), 0.7)
 	if powered:
 		var lit_tip := PackedVector2Array([path[0] + Vector2(0, 2.2)])
-		var remaining := 55.0
+		var remaining := INF if _core_illuminate_run else 55.0
 		for index in range(1, path.size()):
 			var distance := path[index - 1].distance_to(path[index])
 			lit_tip.append(path[index - 1].move_toward(path[index], remaining) + Vector2(0, 2.2))

@@ -1,0 +1,191 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/npcs/thorax_twin/twin_dialogue.gd" id="1_dialogue"]
+[ext_resource type="FontFile" path="res://assets/fonts/lxgw_wenkai.ttf" id="2_font"]
+[ext_resource type="Texture2D" path="res://scenes/npcs/thorax_twin/art/xiaoyi_portrait_source.png" id="3_xiaoyi"]
+[ext_resource type="Texture2D" path="res://scenes/npcs/thorax_twin/art/twin_single_arm_atlas.png" id="4_twin"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_xiaoyi"]
+atlas = ExtResource("3_xiaoyi")
+region = Rect2(240, 0, 768, 805)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_twin"]
+atlas = ExtResource("4_twin")
+region = Rect2(22, 424, 53, 64)
+filter_clip = true
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_frame"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 11.0
+bg_color = Color(0.05, 0.074, 0.114, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.60, 0.43, 0.28, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+shadow_color = Color(0.015, 0.025, 0.04, 0.90)
+shadow_size = 3
+shadow_offset = Vector2(0, 2)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_portrait"]
+content_margin_left = 5.0
+content_margin_top = 4.0
+content_margin_right = 5.0
+content_margin_bottom = 3.0
+bg_color = Color(0.079, 0.12, 0.178, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.27, 0.34, 0.45, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_left = 2
+corner_radius_bottom_right = 2
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_button"]
+content_margin_left = 13.0
+content_margin_top = 5.0
+content_margin_right = 13.0
+content_margin_bottom = 5.0
+bg_color = Color(0.099, 0.147, 0.211, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.55, 0.40, 0.27, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_hover"]
+content_margin_left = 13.0
+content_margin_top = 5.0
+content_margin_right = 13.0
+content_margin_bottom = 5.0
+bg_color = Color(0.162, 0.224, 0.304, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.87, 0.66, 0.43, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[sub_resource type="Theme" id="Theme_dialogue"]
+default_font = ExtResource("2_font")
+default_font_size = 17
+Button/colors/font_color = Color(0.95, 0.89, 0.79, 1)
+Button/colors/font_hover_color = Color(1, 0.94, 0.83, 1)
+Button/colors/font_pressed_color = Color(1, 0.94, 0.83, 1)
+Button/styles/hover = SubResource("StyleBox_hover")
+Button/styles/normal = SubResource("StyleBox_button")
+Button/styles/pressed = SubResource("StyleBox_hover")
+Label/colors/font_color = Color(0.95, 0.92, 0.86, 1)
+
+[node name="TwinDialogue" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = SubResource("Theme_dialogue")
+script = ExtResource("1_dialogue")
+
+[node name="Dock" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchor_left = 0.06
+anchor_top = 1.0
+anchor_right = 0.94
+anchor_bottom = 1.0
+offset_top = -224.0
+offset_bottom = -96.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="Choices" type="VBoxContainer" parent="Dock"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Frame" type="PanelContainer" parent="Dock"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_frame")
+
+[node name="Columns" type="HBoxContainer" parent="Dock/Frame"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Xiaoyi" type="PanelContainer" parent="Dock/Frame/Columns"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBox_portrait")
+
+[node name="XiaoyiPortrait" type="TextureRect" parent="Dock/Frame/Columns/Xiaoyi"]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("AtlasTexture_xiaoyi")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Message" type="VBoxContainer" parent="Dock/Frame/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Speaker" type="Label" parent="Dock/Frame/Columns/Message"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Line" type="Label" parent="Dock/Frame/Columns/Message"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+autowrap_mode = 3
+
+[node name="Advance" type="Button" parent="Dock/Frame/Columns/Message"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 8
+focus_mode = 0
+
+[node name="Twin" type="PanelContainer" parent="Dock/Frame/Columns"]
+layout_mode = 2
+mouse_filter = 2
+size_flags_vertical = 4
+theme_override_styles/panel = SubResource("StyleBox_portrait")
+
+[node name="TwinPortrait" type="TextureRect" parent="Dock/Frame/Columns/Twin"]
+unique_name_in_owner = true
+texture_filter = 1
+layout_mode = 2
+mouse_filter = 2
+texture = SubResource("AtlasTexture_twin")
+expand_mode = 1
+stretch_mode = 5
+flip_h = true

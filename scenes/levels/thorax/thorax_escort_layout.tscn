@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/levels/thorax/night_cleaner_pipe.gd" id="1_pipe"]
+
+[node name="EscortBattle" type="Node2D"]
+
+[node name="BlockerPipe" type="Node2D" parent="."]
+position = Vector2(578, 794)
+z_index = 1
+script = ExtResource("1_pipe")
+
+[node name="TwinEscortCover" type="Marker2D" parent="."]
+position = Vector2(496, 920)
+
+[node name="Guard" type="Marker2D" parent="."]
+position = Vector2(535, 854)
+
+[node name="ArcStart" type="Marker2D" parent="."]
+position = Vector2(472, 850)
+
+[node name="ArcEnd" type="Marker2D" parent="."]
+position = Vector2(557, 867)
+
+[node name="Yield" type="Marker2D" parent="."]
+position = Vector2(484, 841)
+
+[node name="BypassSouthWest" type="Marker2D" parent="."]
+position = Vector2(435, 959)
+
+[node name="BypassSouthEast" type="Marker2D" parent="."]
+position = Vector2(468, 959)
+
+[node name="BypassNorthEast" type="Marker2D" parent="."]
+position = Vector2(468, 838)
+
+[node name="BypassNorthWest" type="Marker2D" parent="."]
+position = Vector2(435, 838)

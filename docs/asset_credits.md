@@ -86,3 +86,11 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 正式脊柱与 Valve2 灰盒共用 `art/long_claw_turret/` 的项目长爪模型出帧和推进动画、`art/valve_damage/` 的三次受击图集，以及 `art/stationary_barrage_fx/` 的炮口、弹道和撞击粒子。入场残骸用原哨机贴图实时组装。炮阵所用 PixelFX 运行依赖随项目保留上游修订和 MIT 许可。 [炮阵与阀体素材来源](../tests/manual/b_combat/spine_hauler/README.md#哨机甲板四阀追击) · [PixelFX 许可](../addons/pixelfx_particles/LICENSE)
 
 新增的 PixelFX 依赖包括火球、落地尘环、气流箭头和速度尾迹，沿用仓库所附 [上游版本](../addons/pixelfx_particles/UPSTREAM.txt)与 [MIT 许可](../addons/pixelfx_particles/LICENSE)。
+
+## 左胸孪生机与暗夜清扫者
+
+孪生机的 `scenes/npcs/thorax_twin/art/twin_single_arm_atlas.png` 和 `twin_escort_cover.png` 使用内置 ImageGen 参考本项目角色和胸腔美术生成。场景动作与孪生机头像共用单臂图集，小一头像取自项目已有角色图。双头像对话继续使用仓库所附的霞鹜文楷。隔离舱、配电闸、桥片柜和检修台复用胸腔环境部件。 [字体与许可记录](../assets/fonts/README_项目字体.md)
+
+`scenes/enemies/night_cleaner/art/` 中的清扫者基础图集、追击者短冲和截路者横扫图集以项目角色为参考，经内置 ImageGen 制作。地弧图集与麻痹粒子使用 PixelFX，地弧帧表和 [MIT 许可](../scenes/enemies/night_cleaner/art/PIXELFX-LICENSE.txt) 随素材保留。运行粒子沿用仓库的 [PixelFX 依赖与许可](../addons/pixelfx_particles/LICENSE)。
+
+`assets/audio/mechanicals/night_cleaner_strike.wav` 复用本项目合成的 `cleaner_attack.wav`。其余机械提示与动作音沿用仓库已有试听音，原有授权范围适用。 [合成音记录](../tests/manual/b_combat/audio/README.md) · [机械音试听说明](../assets/audio/mechanicals/README.md)
