@@ -25,6 +25,8 @@ const BARRAGE_AUDIO := preload("res://scenes/gameplay/spine_hauler_second_audio.
 const BARRAGE_ART := preload("second_barrage_art.gd")
 const BARRAGE_SALVAGE := preload("second_barrage_salvage.gd")
 const BOSS_HEALTH_BAR := preload("res://scenes/enemies/boss_health_bar.gd")
+const CHASE_HEALTH_HUD := preload("res://scenes/gameplay/spine_hauler_health_hud.gd")
+const FINISHER := preload("res://scenes/gameplay/spine_hauler_finisher.gd")
 const BARRAGE_RETRY_KEY := KEY_P
 const DEPLOY_SERVO := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
 const DEPLOY_LATCH := preload("res://assets/audio/mechanicals/01_connector_seat.wav")
@@ -54,6 +56,7 @@ const BARRAGE_BODY_FRONT := 42.0
 # The planted claws reach 89 px forward in the advance sheets.
 const BARRAGE_HEAD_FRONT := 96.0
 const BARRAGE_HEAD_FOOT_HALF_SPAN := 36.0
+const FINISHER_REACH := 68.0
 const BARRAGE_HEALTH_PHASES: Array[int] = [BARRAGE.OVERLOAD_HEALTH, BARRAGE.BREACH_HEALTH]
 const CHASE_HEALTH_PHASES: Array[int] = [BARRAGE.CHASE_OVERLOAD_FLOOR, BARRAGE.CHASE_BREACH_FLOOR]
 # Center above the opaque bounds of the last docking frame.
@@ -123,7 +126,9 @@ var barrage: BARRAGE
 var barrage_audio: BARRAGE_AUDIO
 var barrage_art: BARRAGE_ART
 var barrage_salvage: BARRAGE_SALVAGE
-var barrage_health_bar: Node2D
+var barrage_health_bar: CanvasItem
+var chase_health_hud: CHASE_HEALTH_HUD
+var barrage_finisher: FINISHER
 var _barrage_health_flash := 0.0
 var _barrage_barrier: CollisionPolygon2D
 var barrage_contact_span: Vector2
@@ -450,6 +455,8 @@ func retry_story() -> void:
 func abort_story_for_checkpoint() -> void:
 	if not _story_bound or not story_active:
 		return
+	if is_instance_valid(barrage_finisher) and (barrage_finisher.waiting or barrage_finisher.playing):
+		barrage.cancel()
 	_clear_melee_feedback()
 	suction_sound.stop()
 	_clear_pull()
@@ -551,14 +558,32 @@ func _prepare_barrage() -> void:
 		barrage_salvage.intake_started.connect(_on_salvage_intake_started)
 		barrage_salvage.intake_completed.connect(barrage.complete_salvage_intake)
 		barrage.salvage_charge_changed.connect(_refresh_salvage_lamps)
-	barrage_health_bar = Node2D.new()
-	barrage_health_bar.name = &"BarrageHealth"
-	barrage_health_bar.top_level = true
-	barrage_health_bar.z_as_relative = false
-	barrage_health_bar.z_index = 21
-	barrage_health_bar.hide()
-	barrage_health_bar.draw.connect(_draw_barrage_health)
-	add_child(barrage_health_bar)
+		barrage_finisher = FINISHER.new()
+		barrage_finisher.name = &"BarrageFinisher"
+		barrage_finisher.configure(barrage_art, camera, hero)
+		barrage_finisher.cue.connect(play_barrage_cue)
+		barrage_finisher.finished.connect(barrage.complete_finisher)
+		add_child(barrage_finisher)
+	if barrage_chase_enabled:
+		var health_canvas := CanvasLayer.new()
+		health_canvas.name = &"BarrageHealthCanvas"
+		health_canvas.layer = 2
+		add_child(health_canvas)
+		chase_health_hud = CHASE_HEALTH_HUD.new()
+		chase_health_hud.name = &"BarrageHealth"
+		chase_health_hud.configure(BARRAGE.CHASE_MAXIMUM_HEALTH, CHASE_HEALTH_PHASES)
+		health_canvas.add_child(chase_health_hud)
+		barrage_health_bar = chase_health_hud
+	else:
+		var world_health := Node2D.new()
+		world_health.name = &"BarrageHealth"
+		world_health.top_level = true
+		world_health.z_as_relative = false
+		world_health.z_index = 21
+		world_health.hide()
+		world_health.draw.connect(_draw_barrage_health)
+		add_child(world_health)
+		barrage_health_bar = world_health
 	barrage_position.draw.connect(_draw_barrage_rails)
 	barrage_position.queue_redraw()
 	barrage_art.claw_planted.connect(func(at: Vector2):
@@ -566,7 +591,7 @@ func _prepare_barrage() -> void:
 		if not play_barrage_cue(&"entry/crawl_step", contact):
 			_play_at(CRAWL_GRIP, contact, -13.0, 0.84))
 	barrage.bank_changed.connect(barrage_art.set_bank_state)
-	barrage.chase_core_changed.connect(barrage_art.set_chase_core_health)
+	barrage.chase_core_changed.connect(_on_barrage_core_changed)
 	barrage.phase_changed.connect(_on_barrage_phase_changed)
 	barrage.deployment_advanced.connect(_present_barrage_deployment)
 	barrage.durability_changed.connect(_on_barrage_durability_changed)
@@ -789,8 +814,10 @@ func present_barrage_advance(at: Vector2, seconds: float, travel: float) -> void
 
 
 func _place_barrage_health() -> void:
+	if barrage_chase_enabled:
+		return
 	var head := barrage_art.to_global(barrage_art.current_axis()[0])
-	barrage_health_bar.global_position = (head + BARRAGE_HEALTH_OFFSET).round()
+	(barrage_health_bar as Node2D).global_position = (head + BARRAGE_HEALTH_OFFSET).round()
 
 
 func _seal_barrage_hull() -> void:
@@ -815,21 +842,42 @@ func _on_advance_contact(at: Vector2, _claw: int) -> void:
 
 
 func _draw_barrage_health() -> void:
-	var phase_breaks := CHASE_HEALTH_PHASES if barrage_chase_enabled else BARRAGE_HEALTH_PHASES
-	var final_phase := barrage.pattern == &"charge" if barrage_chase_enabled else barrage.health <= BARRAGE.OVERLOAD_HEALTH
+	var final_phase := barrage.health <= BARRAGE.OVERLOAD_HEALTH
 	BOSS_HEALTH_BAR.draw_pips(barrage_health_bar, Vector2.ZERO, barrage.maximum_health,
-		barrage.health, phase_breaks, BARRAGE_HEALTH_SCALE, final_phase,
+		barrage.health, BARRAGE_HEALTH_PHASES, BARRAGE_HEALTH_SCALE, final_phase,
 		_barrage_health_flash / BOSS_HEALTH_BAR.FLASH_SECONDS)
 
 
 func _on_barrage_durability_changed(before: int, after: int, maximum: int) -> void:
 	var threshold := barrage.chase_body_floor() if barrage_chase_enabled else BARRAGE.OVERLOAD_HEALTH
 	if before > threshold and after <= threshold and (barrage_chase_enabled or after > 0):
-		_barrage_health_flash = BOSS_HEALTH_BAR.FLASH_SECONDS
 		if barrage_chase_enabled and barrage.state == &"rest":
 			_barrage_hint = "机体血量锁定 · 等主炮打完，铜芯才会开放"
-	barrage_health_bar.queue_redraw()
+		elif not barrage_chase_enabled:
+			_barrage_health_flash = BOSS_HEALTH_BAR.FLASH_SECONDS
+	if barrage_chase_enabled:
+		_sync_chase_health()
+	else:
+		barrage_health_bar.queue_redraw()
 	_trace_trial_damage(before, after, maximum)
+
+
+func _on_barrage_core_changed(remaining: int) -> void:
+	barrage_art.set_chase_core_health(remaining)
+	_sync_chase_health()
+
+
+func _sync_chase_health() -> void:
+	if chase_health_hud == null or preview_hide_boss_health:
+		return
+	if barrage.state in [&"idle", &"crawl_to_mount", &"assembly", &"finisher", &"done"]:
+		return
+	var form := 0
+	match barrage.pattern:
+		&"lock": form = 1
+		&"charge": form = 2
+	chase_health_hud.update_round(barrage.health, barrage.chase_body_floor(), form,
+		barrage.chase_core_health, barrage.has_live_core())
 
 
 func _draw_barrage_rails() -> void:
@@ -848,13 +896,29 @@ func _on_barrage_phase_changed(kind: StringName, mode: StringName, opened: int) 
 	_refresh_salvage_lamps(barrage.salvage_charge)
 	barrage_art.set_chase_core_health(barrage.chase_core_health if barrage_chase_enabled else -1)
 	barrage_art.set_barrage_state(kind, mode, opened)
-	barrage_health_bar.visible = (not preview_hide_boss_health and (barrage_chase_enabled or barrage.health > 0)
-		and kind not in [&"idle", &"crawl_to_mount", &"assembly", &"done"])
-	if barrage_health_bar.visible:
-		_place_barrage_health()
-		barrage_health_bar.queue_redraw()
+	if barrage_chase_enabled:
+		match kind:
+			&"idle":
+				barrage_finisher.cancel()
+				chase_health_hud.reset()
+			&"finisher_ready":
+				_reset_scatter_refill()
+				barrage_salvage.reset()
+				barrage_position.remove_from_group("combat_enemies")
+				barrage_finisher.offer()
+				_sync_chase_health()
+			&"finisher":
+				chase_health_hud.hide()
+			_:
+				_sync_chase_health()
 	else:
-		_barrage_health_flash = 0.0
+		barrage_health_bar.visible = (not preview_hide_boss_health and barrage.health > 0
+			and kind not in [&"idle", &"crawl_to_mount", &"assembly", &"done"])
+		if barrage_health_bar.visible:
+			_place_barrage_health()
+			barrage_health_bar.queue_redraw()
+		else:
+			_barrage_health_flash = 0.0
 	match kind:
 		&"advance_warning": _barrage_hint = "炮阵松锁 · 沿甲板向入口撤离"
 		&"advance": _barrage_hint = "整排推进 · 加速离开红线"
@@ -905,7 +969,7 @@ func _on_barrage_phase_changed(kind: StringName, mode: StringName, opened: int) 
 		&"open":
 			_barrage_hint = "铜芯开放 · 击碎铜芯进入下一形态" if barrage_chase_enabled else "铜芯开放 · 靠近点射扣一格"
 			if barrage_chase_enabled and mode == &"charge":
-				_barrage_hint = "铜芯开放 · 击碎最后的铜芯即可开闸"
+				_barrage_hint = "最后铜芯开放 · 攻击亮起的铜芯"
 		&"interrupted": _barrage_hint = "铜芯命中 · 本轮扫射取消"
 		&"charge":
 			if barrage_chase_enabled and barrage._laser_beat == 1:
@@ -961,9 +1025,10 @@ func _on_barrage_defeated() -> void:
 	if stage != Stage.COMBAT:
 		return
 	stage = Stage.COMPLETE
+	if chase_health_hud != null and chase_health_hud.visible:
+		chase_health_hud.finish()
 	if barrage_audio != null:
 		barrage_audio.clear()
-		play_barrage_cue(&"state/shutdown", barrage_position.global_position)
 	if is_instance_valid(barrage_salvage):
 		barrage_salvage.reset()
 	barrage_art.end_advance()
@@ -986,6 +1051,24 @@ func _on_barrage_defeated() -> void:
 		story_defeated.emit(broken_valves)
 	else:
 		exit_door.set_open(true)
+
+
+func can_start_barrage_finisher() -> bool:
+	if stage != Stage.COMBAT or not is_instance_valid(barrage_finisher) or not barrage_finisher.waiting:
+		return false
+	if hero.is_dead or not hero.controls_enabled or get_tree().paused:
+		return false
+	var foot: Vector2 = runner.feet.global_position
+	var lock := barrage_art.finisher_lock_world()
+	return (foot.distance_squared_to(lock) <= FINISHER_REACH * FINISHER_REACH
+		and combat.cast_wall(foot, lock).is_empty())
+
+
+func try_start_barrage_finisher() -> bool:
+	if not can_start_barrage_finisher() or not barrage.begin_finisher():
+		return false
+	barrage_finisher.begin()
+	return true
 
 
 func _prepare_sorted_actors() -> void:
@@ -1861,6 +1944,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if (not _story_bound and event.is_action_pressed(&"interact") and not event.is_echo()
+			and try_start_barrage_finisher()):
+		get_viewport().set_input_as_handled()
+		return
 	if _story_bound or not ready_for_input or not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	if event.physical_keycode == KEY_F9 and not preview_legacy_combat and not preview_movement_only:
@@ -1956,6 +2043,8 @@ func _process(dt: float) -> void:
 	if _story_bound and not story_active:
 		return
 	super._process(dt)
+	if is_instance_valid(barrage_finisher):
+		barrage_finisher.advance(dt, can_start_barrage_finisher())
 	if stage == Stage.COMBAT and barrage_chase_enabled and is_instance_valid(barrage) and barrage.state == &"advance":
 		var progress := clampf(barrage.elapsed / barrage.duration, 0.0, 1.0)
 		var envelope := sin(PI * progress)

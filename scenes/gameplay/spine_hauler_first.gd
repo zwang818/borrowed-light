@@ -5,6 +5,7 @@ signal finished
 
 const ARENA := preload("res://scenes/gameplay/spine_hauler_first_arena.tscn")
 const HAULER := preload("res://tests/manual/b_combat/spine_hauler/map_hauler.gd")
+const FIRST_HEALTH_HUD := preload("res://scenes/gameplay/spine_hauler_first_health_hud.gd")
 const BOSS_BODY_LAYER := 6
 const SHAKE_SECONDS := 0.30
 const BRIEFING_STEP_SECONDS := 2.0
@@ -17,6 +18,7 @@ var arena: Node2D
 var boss: HAULER
 var encounter: Node2D
 var combat: Node2D
+var health_hud: FIRST_HEALTH_HUD
 var active := false
 
 var _map: Node2D
@@ -39,6 +41,7 @@ func configure(map: Node2D, player: CharacterBody2D) -> void:
 	add_child(arena)
 	encounter = arena.get_node("Encounter")
 	combat = arena.get_node("Combat")
+	combat.show_world_health = false
 	boss = HAULER.new()
 	boss.name = "Hauler"
 	add_child(boss)
@@ -46,11 +49,22 @@ func configure(map: Node2D, player: CharacterBody2D) -> void:
 	boss.armored_obstacle_contact.connect(func(frontal: bool):
 		_shake_left = maxf(_shake_left, 0.24 if frontal else 0.11))
 	encounter.ground_contact.connect(func(_at: Vector2): _shake_left = SHAKE_SECONDS)
+	var health_layer := CanvasLayer.new()
+	health_layer.name = &"FirstHaulerHealthCanvas"
+	health_layer.layer = 2
+	add_child(health_layer)
+	health_hud = FIRST_HEALTH_HUD.new()
+	health_hud.name = &"FirstHaulerHealth"
+	health_hud.configure_first(combat.combat_health, HAULER.FIRST_CHARGE.REQUIRED_ARMOR_HITS)
+	health_layer.add_child(health_hud)
+	_player.died.connect(health_hud.hide)
 	reset()
 
 
 func reset() -> void:
 	_release_player_collision()
+	set_process(false)
+	health_hud.reset()
 	boss.set_physics_process(false)
 	boss.setup(arena, _map, _player, _valve, false)
 	_briefing_stage = Briefing.PENDING
@@ -95,7 +109,21 @@ func try_begin() -> bool:
 	active = true
 	boss.set_physics_process(true)
 	boss.begin()
+	set_process(true)
 	return true
+
+
+func _process(_delta: float) -> void:
+	if _player.is_dead or _briefing_stage != Briefing.DONE \
+		or boss.phase in [boss.Phase.ENTER, boss.Phase.WITHDRAW, boss.Phase.DONE]:
+		health_hud.hide()
+	elif combat.vulnerable and combat.health > 0:
+		health_hud.show_body(combat.health)
+	elif combat.state in [combat.Step.ARMORED, combat.Step.BREAK]:
+		var charge := boss.first_charge
+		health_hud.show_armor(charge.armor_remaining(), charge.locked)
+	else:
+		health_hud.hide()
 
 
 func contains(at: Vector2) -> bool:
@@ -121,12 +149,14 @@ func apply_camera(camera: Camera2D, delta: float) -> void:
 func status_text() -> String:
 	if boss.phase == boss.Phase.ENTER:
 		return "管道深处传来机械声"
-	if boss.phase == boss.Phase.WITHDRAW:
+	if boss.phase == boss.Phase.WITHDRAW or combat.retreat_requested or combat.state == combat.Step.RETREAT:
 		return "回流清运机正在撤出甲板"
 	if _briefing_stage == Briefing.STEP_ONE:
 		return BRIEFING_STEP_ONE_TEXT
 	if _briefing_stage == Briefing.STEP_TWO:
 		return BRIEFING_STEP_TWO_TEXT
+	if health_hud.visible:
+		return ""
 	if combat.state == combat.Step.ARMORED:
 		var charge := boss.first_charge
 		return "已撞击 %d / %d 次" % [charge.armor_hits, charge.REQUIRED_ARMOR_HITS]
@@ -135,6 +165,8 @@ func status_text() -> String:
 
 func _finish() -> void:
 	_release_player_collision()
+	set_process(false)
+	health_hud.reset()
 	boss.set_physics_process(false)
 	finished.emit()
 

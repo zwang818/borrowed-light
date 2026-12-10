@@ -1,0 +1,20 @@
+{
+  "file": "noto_sans_sc_spine_boss_hud.ttf",
+  "family": "Noto Sans SC",
+  "weight": 400,
+  "license": "SIL Open Font License 1.1 (OFL-NotoSansSC.txt)",
+  "css_url": "https://fonts.googleapis.com/css2?family=Noto+Sans+SC%3Awght%40400&text=+%21%22%23%24%25%26%27%28%29%2A%2B%2C-.%2F0123456789%3A%3B%3C%3D%3E%3F%40ABCDEFGHIJKLMNOPQRSTUVWXYZ%5B%5C%5D%5E_%60abcdefghijklmnopqrstuvwxyz%7B%7C%7D~%C2%B7%E4%B9%85%E4%BA%AE%E4%BD%93%E4%BE%A7%E5%81%9C%E5%86%B2%E5%87%BB%E5%88%BA%E5%8D%B3%E5%8F%AF%E5%90%8E%E5%90%91%E5%9B%9E%E5%9C%A8%E5%A2%99%E5%A3%81%E5%A4%B4%E5%AE%83%E5%AE%9A%E5%B0%BD%E5%B7%B2%E5%BC%80%E5%BC%95%E5%BD%A2%E5%BE%85%E6%88%96%E6%8D%A2%E6%91%A7%E6%92%9E%E6%94%BB%E6%94%BE%E6%96%B9%E6%9C%80%E6%9C%BA%E6%9E%B6%E6%A0%87%E6%AD%A3%E6%AF%81%E6%B5%81%E6%B8%85%E7%82%AE%E7%94%A8%E7%94%B2%E7%9A%84%E7%A0%B4%E7%A2%8E%E7%AD%89%E7%BB%88%E7%BB%93%E8%80%90%E8%80%97%E8%83%B8%E8%84%89%E8%85%94%E8%87%82%E8%8A%AF%E8%90%BD%E8%A3%82%E8%A3%85%E8%A7%A3%E8%B5%B7%E8%B8%8F%E8%BA%AB%E8%BF%90%E8%BF%91%E9%93%9C%E9%94%81%E9%94%AE%E9%97%AA%E9%97%B8%E9%98%80%E9%98%B5%E9%9D%A0%E9%9D%A2%E9%BC%A0",
+  "font_url": "https://fonts.gstatic.com/l/font?kit=k3kCo84MPvpLmixcA63oeAL7Iqp5IZJF9bmaG9_FnYxVqvbz3VJq1BJKCGLDfu99DUE6im0C5FsnOZCxYKJ750lvvVJemN5t8hqbpmzMYmJPqbkvzKTKiuBACIkYPkeZ4dQSW2vmhrQ-XDilbWCdoTRXd4UBVt_2QGv9my6xh848sT6HhBobQ6qX5RRw3h2dXx4H3xCZO2OUasWzjyH3YzrY2uw4l7Ve14Z2nWLBz-eU9ppNbHDOPBA5pJ5Qxuf3LKm8yloDCbjHAfPZhzuUqluY7j_F9oqUkKx3Qt_2izED-pb3dJO582Nbdz6fFjQ6Ot0P_pvBPhtk1JYcuoVEnkiFrWjeH7AUh04HjBKySdOmsxQXY4HDg_9ZBNDevMmhInjZ4zPvaQb9Di0DlFREfZQdmPPpKRjxzwy7MmALkCreR9E-p2DTROXyKc2G9ScSWyTGneFUIj1aFnGnqJNwYorj-MPU&skey=cf0bb10b5602fdc3&v=v41",
+  "characters": " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·久亮体侧停冲击刺即可后向回在墙壁头它定尽已开引形待或换摧撞攻放方最机架标正毁流清炮用甲的破碎等终结耐耗胸脉腔臂芯落裂装解起踏身运近铜锁键闪闸阀阵靠面鼠",
+  "sha256": "c6941bcaaf35c2210adeeb8c9066aeea8f07015ec20052a595eeb8a01eb40fec",
+  "victory_title": {
+    "file": "noto_serif_sc_spine_victory.ttf",
+    "family": "Noto Serif SC",
+    "weight": 900,
+    "license": "SIL Open Font License 1.1 (OFL-NotoSerifSC.txt)",
+    "css_url": "https://fonts.googleapis.com/css2?family=Noto+Serif+SC%3Awght%40900&text=%E5%9B%9E%E6%B5%81%E7%BB%88%E6%AD%A2",
+    "font_url": "https://fonts.gstatic.com/l/font?kit=H4cyBXePl9DZ0Xe7gG9cyOj7uK2-n-D2rd4FY7QrrCWv64YM7rNl7OQsNdosbm8&skey=37fe335b8fd815cc&v=v36",
+    "characters": "回流终止",
+    "sha256": "ed1607df56f5d03ba68966f07f026d4f37c6b59defcef962566c6ca458954a6c"
+  }
+}
