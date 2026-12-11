@@ -49,6 +49,8 @@ const REFILL_CHARGING := preload("res://assets/audio/spine_hauler_second/refill/
 const REFILL_COMPLETE := preload("res://assets/audio/spine_hauler_second/refill/complete.wav")
 const INTAKE_ON_REFERENCE := Vector2(756, 646)
 const SUCTION_SECONDS := 5.0
+const STORY_CAMERA_BLEND_SECONDS := 0.5
+const PLAYER_BARRIER_LAYER := 6
 const ENTRY_HEAD_FOOT := Vector2(1102, 203)
 const ENTRY_TAIL_FOOT := Vector2(750, 376)
 const GRIP_FEEDBACK := [Vector2(691, 473), Vector2(807, 409)]
@@ -109,6 +111,8 @@ var _story_player_callback: Callable
 var _story_player_mask: int
 var _story_camera_smoothing := false
 var _story_camera_speed := 0.0
+var _story_camera_entry_offset := Vector2.ZERO
+var _story_camera_blend_left := 0.0
 var stage := Stage.SENTRIES
 var stage_age := 0.0
 var _trial_logging := false
@@ -357,6 +361,32 @@ func story_trigger_reached(world_position: Vector2) -> bool:
 	return second.to_local(world_position).x >= $Second/Spawn.position.x
 
 
+func lock_story_approach(safe_approach: Vector2) -> void:
+	var seal := combat.boundary_shapes[0]
+	var seam := seal.shape as RectangleShape2D
+	var feet := runner.feet.shape as CircleShape2D
+	var clearance := seam.size.x * 0.5 + feet.radius + runner.safe_margin
+	# Old journeys could save on or past the red line before assembly.
+	if seal.to_local(runner.feet.global_position).x >= -clearance:
+		runner.global_position = safe_approach
+		runner.velocity = Vector2.ZERO
+		runner.reset_physics_interpolation()
+	# Reuse the entrance seal while leaving sight lines and projectiles clear.
+	var wall := combat.barriers[0]
+	wall.collision_layer = 0
+	wall.set_collision_layer_value(PLAYER_BARRIER_LAYER, true)
+	runner.set_collision_mask_value(PLAYER_BARRIER_LAYER, true)
+	seal.set_deferred("disabled", false)
+
+
+func touches_story_approach_seal() -> bool:
+	var wall := combat.barriers[0]
+	for index in runner.get_slide_collision_count():
+		if runner.get_slide_collision(index).get_collider() == wall:
+			return true
+	return false
+
+
 func story_checkpoint_spawn() -> Vector2:
 	return second.to_global(second.to_local(chase_valve_center(0)) + Vector2(-82.0, 0.0))
 
@@ -461,7 +491,7 @@ func begin_story(roster: Array[Node2D], resume_checkpoint := false) -> void:
 	story_active = true
 	ready_for_input = true
 	runner.protocol_after_move = _after_runner_move
-	runner.collision_mask |= 32
+	runner.set_collision_mask_value(PLAYER_BARRIER_LAYER, true)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
 	if resume_checkpoint:
@@ -1227,6 +1257,7 @@ func restart(_gate_battle: bool) -> void:
 
 
 func _restart_at(checkpoint: Stage, assembled := false, preserve_player := false) -> void:
+	var previous_view_center := camera.get_screen_center_position()
 	assembled = assembled and not chase_valves.is_empty()
 	if _trial_logging:
 		_trial_state = ""
@@ -1338,7 +1369,14 @@ func _restart_at(checkpoint: Stage, assembled := false, preserve_player := false
 	camera.offset = Vector2.ZERO
 	shake_left = 0.0
 	impact_shake = 0.0
-	_update_camera()
+	if preserve_player:
+		# Seed smoothing at the old screen center, then blend the lead as the player moves.
+		_story_camera_entry_offset = previous_view_center - hero.global_position
+		_story_camera_blend_left = STORY_CAMERA_BLEND_SECONDS
+		camera.global_position = previous_view_center
+	else:
+		_story_camera_blend_left = 0.0
+		_update_camera()
 	camera.reset_smoothing()
 	_refresh_hud()
 
@@ -1908,6 +1946,10 @@ func _update_camera() -> void:
 			zoom = minf(camera_zoom, minf(fit.x, fit.y))
 		else:
 			focus = hero.global_position + (barrage_position.global_position - hero.global_position).limit_length(420.0) * 0.45
+	if _story_camera_blend_left > 0.0:
+		_story_camera_blend_left = maxf(0.0, _story_camera_blend_left - get_process_delta_time())
+		var weight := smoothstep(0.0, STORY_CAMERA_BLEND_SECONDS, _story_camera_blend_left)
+		focus = focus.lerp(hero.global_position + _story_camera_entry_offset, weight)
 	camera.position = focus
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom, minf(1.0, get_process_delta_time() * 6.0))
 

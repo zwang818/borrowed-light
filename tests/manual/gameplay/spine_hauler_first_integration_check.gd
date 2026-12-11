@@ -98,7 +98,8 @@ func armor_hud(remaining: int) -> bool:
 func body_hud(health: int) -> bool:
 	var adapter = room.hauler_first
 	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == -1 \
-		and adapter.health_hud.health == health and not adapter.combat.health_bar.visible
+		and adapter.health_hud.health == health and adapter.health_hud.tactical_prompt.is_empty() \
+		and not adapter.combat.health_bar.visible
 
 
 func shoot_pulse(target: Node2D) -> bool:
@@ -127,9 +128,11 @@ func pulse_resolved(kind: StringName, _at: Vector2, actor: Node2D, damage: int) 
 
 
 func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool:
-	var boss = room.hauler_first.boss
+	var adapter = room.hauler_first
+	var boss = adapter.boss
+	var hud = adapter.health_hud
 	var fight = boss.first_fight
-	var arena: Node2D = room.hauler_first.arena
+	var arena: Node2D = adapter.arena
 	var charge = boss.first_charge
 	var bait := arena.to_global(bait_at)
 	var expected: int = charge.armor_hits + 1
@@ -140,6 +143,10 @@ func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool
 	stand(bait)
 	if not expect(await until(func(): return charge.locked and boss.phase == BOSS.Phase.WINDUP, 180),
 		"Failed to lure armored charge %d toward %s" % [expected, kind]):
+		return false
+	if not expect(await until(func(): return hud.tactical_prompt == hud.DODGE, 4)
+			and hero.controls_enabled and boss.is_physics_processing() and not paused,
+			"The dodge warning must appear under the armor meter as soon as the charge locks"):
 		return false
 	var face: Dictionary = charge.forecast_face.duplicate()
 	var surface: CollisionObject2D = face.get("collider")
@@ -186,8 +193,8 @@ func defeat_hauler() -> bool:
 	var boss = room.hauler_first.boss
 	var fight = boss.first_fight
 	var arena: Node2D = room.hauler_first.arena
-	if not expect(await until(func(): return boss.phase == BOSS.Phase.WATCH and hero.controls_enabled and armor_hud(3), 600),
-			"Landing and briefing did not return player control with the Boss HUD ready"):
+	if not expect(await until(func(): return hero.controls_enabled and armor_hud(ARMOR_PLATES), 600),
+			"Landing did not return player control with the Boss HUD ready"):
 		return false
 	# Isolate the encounter from the room's other enemies while exercising its real collision queries.
 	hero.invulnerability_remaining = 180.0
@@ -271,20 +278,18 @@ func run() -> void:
 		return
 	hero.pulse_gun.wave_resolved.connect(pulse_resolved)
 	var adapter = room.hauler_first
-	if not expect(await until(func(): return adapter._briefing_stage == adapter.Briefing.STEP_ONE, 450)
-			and not hero.controls_enabled and not first_boss.is_physics_processing()
-			and not adapter.health_hud.visible and adapter.status_text() == adapter.BRIEFING_STEP_ONE_TEXT,
-			"First entry should pause for the first two-second briefing prompt"):
+	var hud = adapter.health_hud
+	if not expect(await until(func(): return armor_hud(ARMOR_PLATES), 450)
+			and hud.tactical_prompt == hud.LURE and hero.controls_enabled
+			and first_boss.is_physics_processing() and not paused and not room.status_notice.visible,
+			"The landing must show the live armor meter with the guide and no top notice"):
 		return
-	if not expect(await until(func(): return adapter._briefing_stage == adapter.Briefing.STEP_TWO, 200)
-			and not hero.controls_enabled and not first_boss.is_physics_processing()
-			and not adapter.health_hud.visible and adapter.status_text() == adapter.BRIEFING_STEP_TWO_TEXT,
-			"Briefing should advance to the second two-second prompt while paused"):
-		return
-	if not expect(await until(func(): return first_boss.phase == BOSS.Phase.WATCH and hero.controls_enabled, 200)
-			and adapter._briefing_stage == adapter.Briefing.DONE and first_boss.is_physics_processing()
-			and await until(func(): return armor_hud(ARMOR_PLATES), 10) and adapter.status_text().is_empty(),
-			"Briefing did not hand control back with the three-plate Boss HUD"):
+	var start: Vector2 = hero.global_position
+	Input.action_press(&"move_left")
+	var moved := await until(func(): return hero.global_position.distance_to(start) > 2.0, 8)
+	Input.action_release(&"move_left")
+	if not expect(moved and hud.tactical_prompt == hud.LURE and hero.controls_enabled,
+			"The player must be able to move while the guide is visible"):
 		return
 	hero.invulnerability_remaining = 180.0
 	if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):

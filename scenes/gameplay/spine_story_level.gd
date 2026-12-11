@@ -24,6 +24,8 @@ const ITEMS := preload("res://scenes/gameplay/inventory_items.gd")
 const INTERACTION_RANGE := 44.5
 const REFILL_HINT := "请前往脊液补能处补能"
 const BLUEPRINT_GUIDE := "请通过返程井前往制造台"
+const SCATTER_GATE_HINT := "请先在制造台装配散弹装置，再继续前进。"
+const SCATTER_GATE_HINT_SECONDS := 4.0
 const ILLUSTRATED_DIALOGUE := preload("res://scenes/gameplay/abdomen_voice.gd")
 const RECORD_ALERT_ART := preload("res://assets/backgrounds/spine_dialogue/record-alert.webp")
 const RECORD_REACTION_ART := preload("res://assets/backgrounds/spine_dialogue/record-reaction.webp")
@@ -302,6 +304,8 @@ func _ready() -> void:
 			hero().reset_physics_interpolation()
 		baseline_exit = false
 		exit_gate.set_open(false)
+	if not state.assembled:
+		hauler_second.lock_story_approach(checkpoint_beacons[FLOW.BLUEPRINT_CHECKPOINT].global_position)
 	_footsteps = FOOTSTEPS.new()
 	_footsteps.name = "XiaoyiFootsteps"
 	_footsteps.player = hero()
@@ -691,6 +695,9 @@ func _after_player_move() -> void:
 		var motion := Input.get_vector(player.move_left_action, player.move_right_action,
 			player.move_up_action, player.move_down_action)
 		slider_fixture.push_from(player.map_movement_direction(motion), get_physics_process_delta_time())
+		if not state.assembled and hauler_second.touches_story_approach_seal():
+			status_message = SCATTER_GATE_HINT
+			status_message_left = SCATTER_GATE_HINT_SECONDS
 	_sync_protocol()
 	if not guard_alerted and not hero().is_dead and not hero().has_protocol:
 		guard_alerted = _in_guard_patrol_area(hero().global_position)

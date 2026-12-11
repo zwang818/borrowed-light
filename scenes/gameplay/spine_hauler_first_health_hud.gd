@@ -10,8 +10,8 @@ const PLATE_SPENT := Color("#3b3136")
 const PLATE_CRACK := Color("#a08480")
 const PLATE_GAP := 5.0
 
-const LURE := "引它正撞墙壁或阀体"
-const DODGE := "冲刺方向已锁定 · 向侧面闪开"
+const LURE := "神明：锁定就侧闪，引它撞墙或阀体，三次正撞破甲。"
+const DODGE := "神明：方向锁定，小一，往侧面闪！"
 const BREAK := "头甲正在开裂"
 const EXPOSED := "头甲破裂 · 用脉冲攻击机身"
 
@@ -30,13 +30,14 @@ func reset() -> void:
 
 
 func show_armor(remaining: int, charge_locked: bool) -> void:
-	var cue := BREAK if remaining == 0 else (DODGE if charge_locked else LURE)
-	if visible and armor_remaining == remaining and prompt == cue:
-		return
+	var plates_changed := armor_remaining != remaining
 	armor_remaining = remaining
-	prompt = cue
 	show()
-	queue_redraw()
+	prompt = BREAK if remaining == 0 else ""
+	var advice := "" if remaining == 0 else (DODGE if charge_locked else LURE)
+	set_tactical_prompt(advice, charge_locked or remaining == 0)
+	if plates_changed:
+		queue_redraw()
 
 
 func show_body(body: int) -> void:
@@ -48,6 +49,7 @@ func show_body(body: int) -> void:
 		_trail_health = body
 	_update_health(body)
 	prompt = EXPOSED
+	set_tactical_prompt("", true)
 	set_process(_hit_left > 0.0)
 	queue_redraw()
 
@@ -59,7 +61,7 @@ func _draw() -> void:
 	else:
 		_draw_frame("机体 %d / %d" % [health, _maximum_health])
 		_draw_cells()
-	_draw_prompt(81, STAMP)
+	_draw_prompt(91 if not tactical_prompt.is_empty() else 81, STAMP)
 
 
 func _draw_armor() -> void:

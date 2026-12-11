@@ -71,9 +71,51 @@ func key(code: Key) -> void:
 		root.push_input(event, true)
 
 
+func check_unassembled_approach() -> bool:
+	var line: Marker2D = encounter.combat.near_line
+	var along := line.global_transform.x.normalized()
+	stand(line.to_global(Vector2(-60.0, 0.0)))
+	await physics_frame
+	if not expect(story.status_label.text != story.SCATTER_GATE_HINT,
+			"The assembly hint must wait until the player touches the red line"):
+		return false
+	Input.action_press(MOVE_ACTIONS[0], along.x)
+	Input.action_press(MOVE_ACTIONS[3], -along.y)
+	for tick in 50:
+		await physics_frame
+	for action in MOVE_ACTIONS:
+		Input.action_release(action)
+	var at := line.to_local(hero.global_position)
+	if not expect(hero.controls_enabled and not encounter.story_active and at.x < 0.0 and at.x > -20.0
+			and hero.is_on_wall(), "Owning the blueprint without assembling it must leave a physical barrier at the red line"):
+		return false
+	await process_frame
+	if not expect(story.status_notice.visible and story.status_label.text == story.SCATTER_GATE_HINT and not paused,
+			"Contact with the red line must show the assembly hint without pausing"):
+		return false
+	stand(line.to_global(Vector2(-60.0, 0.0)))
+	if not expect(await until(func(): return not story.status_notice.visible, 270),
+			"The assembly hint must clear after the player leaves the red line"):
+		return false
+	# Recreate a journey saved beyond the red line before it had a barrier.
+	stand(line.to_global(Vector2(65.0, 0.0)))
+	if not expect(story._save_progress(false), "Could not save the legacy approach position"):
+		return false
+	var saved := SAVE.read_save(save_path)
+	story.queue_free()
+	await process_frame
+	if not await load_spine(saved):
+		return false
+	var approach: Node2D = story.checkpoint_beacons[FLOW.BLUEPRINT_CHECKPOINT]
+	return expect(hero.global_position.distance_to(approach.global_position) < 1.0
+		and story.state.scatter_blueprint and not story.state.assembled and not encounter.story_active,
+		"Continuing without the arm must move an old save past the line to the blueprint checkpoint")
+
+
 func enter_encounter() -> bool:
 	var marker: Marker2D = encounter.get_node("Second/Spawn")
 	var along: Vector2 = encounter.second.global_transform.x.normalized()
+	var camera: Camera2D = story.get_node("Camera2D")
 	stand(marker.global_position - along * 120.0)
 	await physics_frame
 	await physics_frame
@@ -82,11 +124,29 @@ func enter_encounter() -> bool:
 		return false
 	Input.action_press(MOVE_ACTIONS[0], along.x)
 	Input.action_press(MOVE_ACTIONS[3], -along.y)
-	var entered := await until(func(): return encounter.story_active, 120)
+	var transition_ticks := ceili(encounter.STORY_CAMERA_BLEND_SECONDS * Engine.physics_ticks_per_second) + 1
+	var kept_moving := true
+	var camera_moved_smoothly := true
+	for tick in 120 + transition_ticks:
+		var previous_feet: Vector2 = hero.global_position
+		var previous_center := camera.get_screen_center_position()
+		await physics_frame
+		if not encounter.story_active:
+			continue
+		var camera_motion := camera.get_screen_center_position() - previous_center
+		camera_moved_smoothly = camera_moved_smoothly and camera_motion.dot(along) >= -0.5
+		kept_moving = kept_moving and hero.controls_enabled and not paused \
+			and (hero.global_position - previous_feet).dot(along) > 1.0
+		transition_ticks -= 1
+		if transition_ticks == 0:
+			break
 	for action in MOVE_ACTIONS:
 		Input.action_release(action)
-	if not expect(entered and encounter.stage == encounter.Stage.SENTRIES,
+	if not expect(transition_ticks == 0 and encounter.stage == encounter.Stage.SENTRIES,
 			"Walking up the formal deck did not start the sentry encounter"):
+		return false
+	if not expect(camera_moved_smoothly and kept_moving,
+			"The camera must follow without jumping backward while the player walks across the boundary"):
 		return false
 	await process_frame
 	if not expect(not encounter.panel.visible and story.status_notice.visible
@@ -488,6 +548,10 @@ func run() -> void:
 	state.hauler_first_cleared = true
 	state.receipt_learned = true
 	state.scatter_blueprint = true
+	if not await load_spine({"first_level_cleared": true, "spine_flow": state}) or not await check_unassembled_approach():
+		return
+	story.queue_free()
+	await process_frame
 	state.assembled = true
 	state.ammo = 2
 	state.checkpoint = "return"
