@@ -1,0 +1,720 @@
+{
+  "frames": [
+    {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        57
+      ],
+      "baton_tip": [
+        27,
+        91
+      ],
+      "filename": "stalk_lit_01",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        58
+      ],
+      "baton_tip": [
+        28,
+        91
+      ],
+      "filename": "stalk_lit_02",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        56
+      ],
+      "baton_tip": [
+        28,
+        90
+      ],
+      "filename": "stalk_lit_03",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 384,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        55
+      ],
+      "baton_tip": [
+        26,
+        88
+      ],
+      "filename": "stalk_lit_04",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 512,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        55
+      ],
+      "baton_tip": [
+        31,
+        91
+      ],
+      "filename": "anticipation_lit_01",
+      "duration": 210
+    },
+    {
+      "frame": {
+        "x": 640,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        54
+      ],
+      "baton_tip": [
+        32,
+        83
+      ],
+      "filename": "anticipation_lit_02",
+      "duration": 210
+    },
+    {
+      "frame": {
+        "x": 768,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        49
+      ],
+      "baton_tip": [
+        27,
+        71
+      ],
+      "filename": "anticipation_lit_03",
+      "duration": 210
+    },
+    {
+      "frame": {
+        "x": 896,
+        "y": 0,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        46
+      ],
+      "baton_tip": [
+        51,
+        21
+      ],
+      "filename": "anticipation_lit_04",
+      "duration": 140
+    },
+    {
+      "frame": {
+        "x": 0,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        50
+      ],
+      "baton_tip": [
+        51,
+        29
+      ],
+      "filename": "baton_swing_lit_01",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 128,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        50
+      ],
+      "baton_tip": [
+        12,
+        70
+      ],
+      "filename": "baton_swing_lit_02",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 256,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        56
+      ],
+      "baton_tip": [
+        13,
+        81
+      ],
+      "filename": "baton_swing_lit_03",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 384,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        57
+      ],
+      "baton_tip": [
+        25,
+        92
+      ],
+      "filename": "baton_swing_lit_04",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 512,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        53
+      ],
+      "baton_tip": [
+        28,
+        82
+      ],
+      "filename": "withdraw_lit_01",
+      "duration": 92
+    },
+    {
+      "frame": {
+        "x": 640,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        57
+      ],
+      "baton_tip": [
+        40,
+        84
+      ],
+      "filename": "withdraw_lit_02",
+      "duration": 92
+    },
+    {
+      "frame": {
+        "x": 768,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        56
+      ],
+      "baton_tip": [
+        39,
+        84
+      ],
+      "filename": "withdraw_lit_03",
+      "duration": 92
+    },
+    {
+      "frame": {
+        "x": 896,
+        "y": 112,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        62
+      ],
+      "baton_tip": [
+        60,
+        78
+      ],
+      "filename": "withdraw_lit_04",
+      "duration": 135
+    },
+    {
+      "frame": {
+        "x": 0,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        57
+      ],
+      "baton_tip": [
+        27,
+        91
+      ],
+      "filename": "stalk_dark_01",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 128,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        58
+      ],
+      "baton_tip": [
+        28,
+        91
+      ],
+      "filename": "stalk_dark_02",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 256,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        56
+      ],
+      "baton_tip": [
+        28,
+        90
+      ],
+      "filename": "stalk_dark_03",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 384,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        55
+      ],
+      "baton_tip": [
+        26,
+        88
+      ],
+      "filename": "stalk_dark_04",
+      "duration": 125
+    },
+    {
+      "frame": {
+        "x": 512,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        55
+      ],
+      "baton_tip": [
+        31,
+        91
+      ],
+      "filename": "anticipation_dark_01",
+      "duration": 210
+    },
+    {
+      "frame": {
+        "x": 640,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        54
+      ],
+      "baton_tip": [
+        32,
+        83
+      ],
+      "filename": "anticipation_dark_02",
+      "duration": 210
+    },
+    {
+      "frame": {
+        "x": 768,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        49
+      ],
+      "baton_tip": [
+        27,
+        71
+      ],
+      "filename": "anticipation_dark_03",
+      "duration": 210
+    },
+    {
+      "frame": {
+        "x": 896,
+        "y": 224,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        46
+      ],
+      "baton_tip": [
+        51,
+        21
+      ],
+      "filename": "anticipation_dark_04",
+      "duration": 140
+    },
+    {
+      "frame": {
+        "x": 0,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        50
+      ],
+      "baton_tip": [
+        51,
+        29
+      ],
+      "filename": "baton_swing_dark_01",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 128,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        50
+      ],
+      "baton_tip": [
+        12,
+        70
+      ],
+      "filename": "baton_swing_dark_02",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 256,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        56
+      ],
+      "baton_tip": [
+        13,
+        81
+      ],
+      "filename": "baton_swing_dark_03",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 384,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        57
+      ],
+      "baton_tip": [
+        25,
+        92
+      ],
+      "filename": "baton_swing_dark_04",
+      "duration": 55
+    },
+    {
+      "frame": {
+        "x": 512,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        53
+      ],
+      "baton_tip": [
+        28,
+        82
+      ],
+      "filename": "withdraw_dark_01",
+      "duration": 92
+    },
+    {
+      "frame": {
+        "x": 640,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        57
+      ],
+      "baton_tip": [
+        40,
+        84
+      ],
+      "filename": "withdraw_dark_02",
+      "duration": 92
+    },
+    {
+      "frame": {
+        "x": 768,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        56
+      ],
+      "baton_tip": [
+        39,
+        84
+      ],
+      "filename": "withdraw_dark_03",
+      "duration": 92
+    },
+    {
+      "frame": {
+        "x": 896,
+        "y": 336,
+        "w": 128,
+        "h": 112
+      },
+      "optics": [
+        55,
+        62
+      ],
+      "baton_tip": [
+        60,
+        78
+      ],
+      "filename": "withdraw_dark_04",
+      "duration": 135
+    }
+  ],
+  "meta": {
+    "image": "night_cleaner.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 1024,
+      "h": 448
+    },
+    "frame_size": [
+      128,
+      112
+    ],
+    "pivot": [
+      70,
+      91
+    ],
+    "direction": "SW",
+    "source": "ImageGen with the Borrowed Light Thorax palette reference, PixelFX for red optics, electric arc and metal scrape"
+  },
+  "clips": {
+    "stalk_lit": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "loop": true,
+      "duration_ms": [
+        125,
+        125,
+        125,
+        125
+      ]
+    },
+    "anticipation_lit": {
+      "frames": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "loop": false,
+      "duration_ms": [
+        210,
+        210,
+        210,
+        140
+      ]
+    },
+    "baton_swing_lit": {
+      "frames": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "loop": false,
+      "duration_ms": [
+        55,
+        55,
+        55,
+        55
+      ]
+    },
+    "withdraw_lit": {
+      "frames": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "loop": false,
+      "duration_ms": [
+        92,
+        92,
+        92,
+        135
+      ]
+    },
+    "stalk_dark": {
+      "frames": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "loop": true,
+      "duration_ms": [
+        125,
+        125,
+        125,
+        125
+      ]
+    },
+    "anticipation_dark": {
+      "frames": [
+        20,
+        21,
+        22,
+        23
+      ],
+      "loop": false,
+      "duration_ms": [
+        210,
+        210,
+        210,
+        140
+      ]
+    },
+    "baton_swing_dark": {
+      "frames": [
+        24,
+        25,
+        26,
+        27
+      ],
+      "loop": false,
+      "duration_ms": [
+        55,
+        55,
+        55,
+        55
+      ]
+    },
+    "withdraw_dark": {
+      "frames": [
+        28,
+        29,
+        30,
+        31
+      ],
+      "loop": false,
+      "duration_ms": [
+        92,
+        92,
+        92,
+        135
+      ]
+    }
+  }
+}

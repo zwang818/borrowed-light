@@ -1,0 +1,202 @@
+{
+  "texture": "floor_arc.png",
+  "frame_size": [
+    128,
+    48
+  ],
+  "grid": [
+    5,
+    4
+  ],
+  "origin": [
+    16,
+    25
+  ],
+  "reference_segment_length": 94,
+  "direction": "positive_x",
+  "fps": 25,
+  "duration_ms": 800,
+  "loop": false,
+  "frames": [
+    {
+      "rect": [
+        0,
+        0,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        128,
+        0,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        256,
+        0,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        384,
+        0,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        512,
+        0,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        0,
+        48,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        128,
+        48,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        256,
+        48,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        384,
+        48,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        512,
+        48,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        0,
+        96,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        128,
+        96,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        256,
+        96,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        384,
+        96,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        512,
+        96,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        0,
+        144,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        128,
+        144,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        256,
+        144,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        384,
+        144,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    },
+    {
+      "rect": [
+        512,
+        144,
+        128,
+        48
+      ],
+      "duration_ms": 40
+    }
+  ]
+}

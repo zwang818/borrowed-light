@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://tests/manual/a_map/thorax_preview.tscn" id="1_chest"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/night_cleaner/night_cleaner_preview.gd" id="2_preview"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/night_cleaner/night_cleaner_pipe.gd" id="3_pipe"]
+[ext_resource type="AudioStream" path="res://tests/manual/b_combat/audio/enemy_hit.wav" id="4_contact"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/night_cleaner/night_cleaner_player.gd" id="5_player"]
+
+[node name="NightCleanerPreview" instance=ExtResource("1_chest")]
+script = ExtResource("2_preview")
+
+[node name="Player" parent="." index="1"]
+script = ExtResource("5_player")
+
+[node name="ContactEffects" type="Node2D" parent="."]
+z_index = 5
+
+[node name="ContactAudio" type="AudioStreamPlayer2D" parent="."]
+stream = ExtResource("4_contact")
+pitch_scale = 0.9
+max_distance = 400.0
+
+[node name="LeftNearPipe" type="Node2D" parent="." index="6"]
+position = Vector2(505, 1060)
+z_index = 1
+script = ExtResource("3_pipe")

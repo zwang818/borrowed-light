@@ -122,8 +122,22 @@ func is_target_inside() -> bool:
 	return _target_inside
 
 
+func contains_interior(world_position: Vector2) -> bool:
+	var local := to_local(world_position)
+	return Rect2(56.0, 81.0, 128.0, 99.0).has_point(local) or DOORWAY_RECT.has_point(local)
+
+
 func is_sealed() -> bool:
 	return _sealed
+
+
+func is_door_closed() -> bool:
+	if not _sealed or not is_equal_approx(_seal_progress, 1.0):
+		return false
+	if not is_instance_valid(_door_blocker):
+		return true
+	var shape := _door_blocker.get_node_or_null("Collision") as CollisionShape2D
+	return shape != null and not shape.disabled
 
 
 func _sync_door_blocker(blocked: bool) -> void:
