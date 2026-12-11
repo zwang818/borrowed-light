@@ -1,7 +1,9 @@
 extends Node2D
 ## The map owns local lighting only. A caller supplies its player's interaction position.
 signal switch_pulled(switch_id: String)
+signal switch_timing_changed(switch_id: StringName, phase: int)
 
+const TIMED_LIGHTING := preload("res://scenes/levels/thorax/timed_lighting.gd")
 const REACH := 96.0
 const DARK_AMBIENT := Color("626c82")
 
@@ -16,8 +18,11 @@ var _light_clock := 0.0
 var _switches: Array[Marker2D] = []
 var _circuits: Dictionary[String, Array] = {}
 var _active: Dictionary[String, bool] = {}
+var timed_clock := TIMED_LIGHTING.new()
+var _timed_switches: Dictionary[String, Marker2D] = {}
 
 func _ready() -> void:
+	timed_clock.phase_changed.connect(_on_timed_phase_changed)
 	var falloff := Gradient.new()
 	falloff.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
 	falloff.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.52), Color(1, 1, 1, 0)])
@@ -60,6 +65,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_light_clock += delta
 	_update_core_glow()
+	var flash := 0.35 if floori(_light_clock * 8.0) % 2 == 0 else 1.0
+	for id in _timed_switches:
+		var caution: bool = timed_clock.phase(StringName(id)) == TIMED_LIGHTING.Phase.WARNING
+		_set_warning_flash(_timed_switches[id], flash if caution else 1.0)
+
+func _physics_process(delta: float) -> void:
+	timed_clock.advance(delta)
 
 func _update_core_glow() -> void:
 	# Uneven dips, with a steady minimum so the door remains a landmark.
@@ -75,6 +87,7 @@ func set_inspection_mode(enabled: bool) -> void:
 	_refresh()
 
 func reset_lighting() -> void:
+	reset_timed_switches()
 	_active.clear()
 	_light_clock = 0.0
 	_refresh()
@@ -96,12 +109,57 @@ func switch_near(world_position: Vector2) -> Marker2D:
 
 func pull_switch(world_position: Vector2) -> bool:
 	var marker := switch_near(world_position)
-	if marker == null or _active.has(marker.object_id):
+	if marker == null or not can_pull_switch(marker.object_id):
 		return false
-	_active[marker.object_id] = true
-	_refresh()
+	if _timed_switches.has(marker.object_id):
+		if not timed_clock.pull(StringName(marker.object_id)):
+			return false
+	else:
+		_active[marker.object_id] = true
+		_refresh()
 	switch_pulled.emit(marker.object_id)
 	return true
+
+func can_pull_switch(switch_id: String) -> bool:
+	if _timed_switches.has(switch_id):
+		return timed_clock.phase(StringName(switch_id)) == TIMED_LIGHTING.Phase.READY
+	return not _active.has(switch_id)
+
+func register_timed_switch(switch_id: String) -> void:
+	if _timed_switches.has(switch_id):
+		return
+	for marker in _switches:
+		if marker.object_id == switch_id:
+			_timed_switches[switch_id] = marker
+			timed_clock.register(StringName(switch_id))
+			if _active.has(switch_id):
+				timed_clock.pull(StringName(switch_id))
+			return
+
+func reset_timed_switches() -> void:
+	timed_clock.reset()
+	for id in _timed_switches:
+		_set_warning_flash(_timed_switches[id], 1.0)
+		_on_timed_phase_changed(StringName(id), TIMED_LIGHTING.Phase.READY)
+
+
+func _set_warning_flash(marker: Marker2D, brightness: float) -> void:
+	var window: Polygon2D = marker.get_node("Breaker/PowerWindow")
+	if is_equal_approx(window.self_modulate.a, brightness):
+		return
+	window.self_modulate.a = brightness
+	for fixture in _circuits[marker.linked_ids[0]]:
+		fixture.set_warning_brightness(brightness)
+
+
+func _on_timed_phase_changed(switch_id: StringName, phase: int) -> void:
+	var id := String(switch_id)
+	if phase == TIMED_LIGHTING.Phase.LIT or phase == TIMED_LIGHTING.Phase.WARNING:
+		_active[id] = true
+	else:
+		_active.erase(id)
+	_refresh()
+	switch_timing_changed.emit(switch_id, phase)
 
 func is_switch_on(switch_id: String) -> bool:
 	return _active.has(switch_id)
@@ -109,11 +167,18 @@ func is_switch_on(switch_id: String) -> bool:
 func lit_switch_ids() -> Array:
 	return _active.keys()
 
-func restore_lit_switches(ids: Array) -> void:
+func restore_lit_switches(ids: Array, timed_state: Variant = null) -> void:
+	reset_timed_switches()
 	_active.clear()
 	for marker in _switches:
 		if marker.object_id in ids:
-			_active[marker.object_id] = true
+			if _timed_switches.has(marker.object_id):
+				if not (timed_state is Dictionary):
+					timed_clock.pull(StringName(marker.object_id))
+			else:
+				_active[marker.object_id] = true
+	if timed_state is Dictionary:
+		timed_clock.restore_remaining(timed_state)
 	_refresh()
 
 func _refresh() -> void:

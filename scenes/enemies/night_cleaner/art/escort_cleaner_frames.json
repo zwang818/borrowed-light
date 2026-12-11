@@ -1,0 +1,463 @@
+{
+  "pursuer": {
+    "texture": "night_cleaner_pursuer.png",
+    "frame_size": [
+      144,
+      112
+    ],
+    "grid": [
+      4,
+      2
+    ],
+    "foot_origin": [
+      88,
+      91
+    ],
+    "art_facing": "down-left",
+    "frames": [
+      {
+        "name": "drag_1",
+        "rect": [
+          0,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 125,
+        "baton_tip": [
+          42,
+          85
+        ],
+        "eyes": [
+          [
+            66,
+            56
+          ],
+          [
+            70,
+            56
+          ]
+        ]
+      },
+      {
+        "name": "drag_2",
+        "rect": [
+          144,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 125,
+        "baton_tip": [
+          40,
+          86
+        ],
+        "eyes": [
+          [
+            62,
+            57
+          ],
+          [
+            66,
+            56
+          ]
+        ]
+      },
+      {
+        "name": "tracking_windup",
+        "rect": [
+          288,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 570,
+        "baton_tip": [
+          47,
+          78
+        ],
+        "eyes": [
+          [
+            59,
+            55
+          ],
+          [
+            62,
+            54.5
+          ]
+        ]
+      },
+      {
+        "name": "locked_windup",
+        "rect": [
+          432,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 250,
+        "baton_tip": [
+          65,
+          17
+        ],
+        "eyes": [
+          [
+            60.5,
+            47
+          ],
+          [
+            65,
+            46.5
+          ]
+        ]
+      },
+      {
+        "name": "dash_start",
+        "rect": [
+          0,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 105,
+        "baton_tip": [
+          55,
+          66
+        ],
+        "eyes": [
+          [
+            64.5,
+            55
+          ],
+          [
+            68.5,
+            54.5
+          ]
+        ]
+      },
+      {
+        "name": "sweep_contact",
+        "rect": [
+          144,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 135,
+        "baton_tip": [
+          19,
+          71
+        ],
+        "eyes": [
+          [
+            58,
+            57
+          ],
+          [
+            63,
+            56.5
+          ]
+        ]
+      },
+      {
+        "name": "follow_through",
+        "rect": [
+          288,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 280,
+        "baton_tip": [
+          24,
+          86
+        ],
+        "eyes": [
+          [
+            51.5,
+            63
+          ],
+          [
+            56.5,
+            63
+          ]
+        ]
+      },
+      {
+        "name": "recover",
+        "rect": [
+          432,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 300,
+        "baton_tip": [
+          40,
+          84
+        ],
+        "eyes": [
+          [
+            57,
+            60.5
+          ],
+          [
+            61,
+            60
+          ]
+        ]
+      }
+    ],
+    "clips": {
+      "stalk": {
+        "frames": [
+          0,
+          1
+        ],
+        "loop": true
+      },
+      "short_sweep": {
+        "frames": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "loop": false
+      }
+    }
+  },
+  "blocker": {
+    "texture": "night_cleaner_blocker.png",
+    "frame_size": [
+      144,
+      112
+    ],
+    "grid": [
+      4,
+      2
+    ],
+    "foot_origin": [
+      88,
+      91
+    ],
+    "art_facing": "down-left",
+    "frames": [
+      {
+        "name": "low_guard",
+        "rect": [
+          0,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 180,
+        "baton_tip": [
+          40,
+          86
+        ],
+        "eyes": [
+          [
+            66,
+            57
+          ],
+          [
+            70.5,
+            55.5
+          ]
+        ]
+      },
+      {
+        "name": "plant",
+        "rect": [
+          144,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 175,
+        "baton_tip": [
+          37,
+          86
+        ],
+        "eyes": [
+          [
+            62,
+            55
+          ],
+          [
+            67,
+            54.5
+          ]
+        ]
+      },
+      {
+        "name": "side_windup",
+        "rect": [
+          288,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 260,
+        "baton_tip": [
+          80,
+          76
+        ],
+        "eyes": [
+          [
+            64.5,
+            55
+          ],
+          [
+            69,
+            54.5
+          ]
+        ]
+      },
+      {
+        "name": "side_lock",
+        "rect": [
+          432,
+          0,
+          144,
+          112
+        ],
+        "duration_ms": 315,
+        "baton_tip": [
+          114,
+          46
+        ],
+        "eyes": [
+          [
+            75.5,
+            55
+          ],
+          [
+            78.5,
+            52.5
+          ]
+        ]
+      },
+      {
+        "name": "wide_sweep",
+        "rect": [
+          0,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 120,
+        "baton_tip": [
+          111,
+          77
+        ],
+        "eyes": [
+          [
+            70,
+            57.5
+          ],
+          [
+            74.5,
+            56.5
+          ]
+        ]
+      },
+      {
+        "name": "ground_contact",
+        "rect": [
+          144,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 130,
+        "baton_tip": [
+          25,
+          87
+        ],
+        "eyes": [
+          [
+            63,
+            55
+          ],
+          [
+            66.5,
+            53.5
+          ]
+        ]
+      },
+      {
+        "name": "pull_back",
+        "rect": [
+          288,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 260,
+        "baton_tip": [
+          31,
+          86
+        ],
+        "eyes": [
+          [
+            59,
+            53
+          ],
+          [
+            63,
+            52.5
+          ]
+        ]
+      },
+      {
+        "name": "recover",
+        "rect": [
+          432,
+          112,
+          144,
+          112
+        ],
+        "duration_ms": 340,
+        "baton_tip": [
+          37,
+          84
+        ],
+        "eyes": [
+          [
+            56,
+            55
+          ],
+          [
+            60,
+            54.5
+          ]
+        ]
+      }
+    ],
+    "clips": {
+      "guard": {
+        "frames": [
+          0
+        ],
+        "loop": true
+      },
+      "block_sweep": {
+        "frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "loop": false
+      }
+    },
+    "spawn_ground_arc_on_frame": 5
+  }
+}

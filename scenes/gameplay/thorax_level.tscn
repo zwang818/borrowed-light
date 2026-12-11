@@ -3,7 +3,8 @@
 [ext_resource type="Script" path="res://scenes/gameplay/thorax_level.gd" id="1_level"]
 [ext_resource type="PackedScene" path="res://scenes/levels/thorax/thorax_graybox.tscn" id="2_map"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
-[ext_resource type="Script" path="res://scenes/gameplay/spine_flow_player.gd" id="4_player_script"]
+[ext_resource type="Script" path="res://scenes/gameplay/thorax_player.gd" id="4_player_script"]
+[ext_resource type="PackedScene" path="res://scenes/npcs/thorax_twin/thorax_left_rescue.tscn" id="5_left_rescue"]
 
 [sub_resource type="Gradient" id="Gradient_light"]
 offsets = PackedFloat32Array(0, 0.36, 0.76, 1)
@@ -53,3 +54,5 @@ limit_smoothed = true
 position_smoothing_speed = 8.0
 
 [node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="LeftRescue" parent="." instance=ExtResource("5_left_rescue")]

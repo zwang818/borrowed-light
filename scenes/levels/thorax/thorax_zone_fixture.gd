@@ -25,11 +25,11 @@ const WINDOW_COLOR := Color("ffdc9e")
 var _pool: PointLight2D
 var _fade: Tween
 var _powered := false
+var _warning_brightness := 1.0
 var _brightness := 0.0:
 	set(value):
 		_brightness = value
-		_pool.energy = ENERGIES[style] * energy_scale * value
-		queue_redraw()
+		_update_brightness()
 
 
 func _draw() -> void:
@@ -38,7 +38,7 @@ func _draw() -> void:
 	draw_texture_rect(housing, Rect2(-extent * 0.5, extent), false)
 	if _brightness > 0.0:
 		for window: Rect2 in WINDOWS[style]:
-			draw_rect(window, Color(WINDOW_COLOR, _brightness))
+			draw_rect(window, Color(WINDOW_COLOR, _brightness * _warning_brightness))
 
 
 func configure_pool(texture: Texture2D) -> void:
@@ -67,3 +67,15 @@ func set_powered(powered: bool, cast_light: bool) -> void:
 		_fade.tween_property(self, "_brightness", 1.0, 0.26)
 	else:
 		_brightness = 0.0
+
+
+func set_warning_brightness(amount: float) -> void:
+	if is_equal_approx(_warning_brightness, amount):
+		return
+	_warning_brightness = amount
+	_update_brightness()
+
+
+func _update_brightness() -> void:
+	_pool.energy = ENERGIES[style] * energy_scale * _brightness * _warning_brightness
+	queue_redraw()

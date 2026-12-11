@@ -1,5 +1,7 @@
 extends Node2D
-## The journey version of A's thorax map, with persistent lighting and equipment.
+## The journey version of the thorax map, including the left rescue encounter.
+
+signal right_control_power_changed(powered: bool)
 
 const JOURNEY := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
@@ -16,6 +18,8 @@ const VISUAL := preload("res://tests/manual/b_combat/xiaoyi_scatter_pose_visual.
 @onready var core_door: Marker2D = $Map/Markers/CoreDoor
 @onready var player = $Player
 @onready var camera: Camera2D = $Camera
+@onready var left_rescue = $LeftRescue
+@onready var night_encounter = $Map/NightCleanerEncounter
 
 var transfer_payload: Dictionary = {}
 var save_path := ""
@@ -28,6 +32,9 @@ var status: NOTICE
 var switch_prompt: NOTICE
 var ammo: AMMO
 var arrival_notice_left := 0.0
+var right_control_powered: bool:
+	get:
+		return is_instance_valid(left_rescue) and left_rescue.right_control_powered
 
 
 func _ready() -> void:
@@ -41,6 +48,8 @@ func _ready() -> void:
 	save_data = session.get("data", {}).duplicate(true)
 	state = FLOW.sanitize(session.get("state", save_data.get("spine_flow", {})))
 	state.room = "spine"
+	for marker in $Map/Markers.get_children():
+		marker.show_guide = false
 	_setup_interface()
 	player.restore_player(spawn.global_position, clampi(int(session.get("health", player.max_health)), 1, player.max_health), [&"pulse_gun"])
 	player.scatter_unlocked = state.assembled
@@ -63,6 +72,13 @@ func _ready() -> void:
 	player.facing.add_child(visual)
 	while not visual.preparation_complete:
 		await get_tree().process_frame
+	night_encounter.configure(player)
+	left_rescue.configure(map, player, camera)
+	night_encounter.enable_escort_battle(left_rescue)
+	left_rescue.snapshot_changed.connect(_save_journey)
+	left_rescue.phase_changed.connect(_on_rescue_phase_changed)
+	left_rescue.dialogue_changed.connect(func(open: bool): $HUD.visible = not open)
+	left_rescue.right_control_power_changed.connect(right_control_power_changed.emit)
 	if transfer_payload.is_empty() and save_data.get("scene") == JOURNEY.THORAX:
 		_restore_room(save_data.snapshot)
 	_update_camera()
@@ -101,7 +117,7 @@ func _setup_interface() -> void:
 	health.offset_bottom = -20.0
 	health.set_health(player.health, player.max_health)
 	player.health_changed.connect(health.set_health)
-	player.died.connect(func(): menus.show_death(false))
+	player.died.connect(_on_player_died)
 	ammo = AMMO.new()
 	ammo.attach_above_health(health)
 	player.pressure_changed.connect(_update_ammo)
@@ -114,11 +130,15 @@ func _make_notice(preset: int, offset: float) -> NOTICE:
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$HUD.add_child(center)
-	center.set_anchors_preset(preset)
+	center.set_anchors_and_offsets_preset(preset)
+	center.anchor_left = 0.0
+	center.anchor_right = 1.0
+	center.offset_left = 24.0
+	center.offset_right = -24.0
 	center.offset_top = offset
 	center.offset_bottom = offset + 38.0
-	center.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	var banner := NOTICE.new()
+	banner.label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	center.add_child(banner)
 	return banner
 
@@ -141,16 +161,40 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_camera()
 	var marker = lighting.switch_near(player.global_position)
-	var can_pull: bool = marker != null and not lighting.is_switch_on(marker.object_id) and not player.is_dead
-	switch_prompt.visible = can_pull
-	if can_pull:
-		switch_prompt.label.text = "[%s] 拉下电闸" % INPUT.action_label(&"interact")
+	var can_interact: bool = player.controls_enabled and not player.is_dead
+	var can_talk: bool = can_interact and left_rescue.is_interaction_available()
+	var can_pull: bool = can_interact and marker != null and lighting.can_pull_switch(marker.object_id)
+	var escort_cover: bool = can_interact and left_rescue.escort_cover_state != left_rescue.CoverState.NONE
+	switch_prompt.visible = can_talk or can_pull or escort_cover
+	if can_talk:
+		switch_prompt.label.text = "%s  [%s] 交互" % [left_rescue.story_hint(), INPUT.action_label(&"interact")]
+	elif can_pull:
+		switch_prompt.label.text = "[%s] %s" % [INPUT.action_label(&"interact"), _breaker_prompt(marker.object_id)]
+	elif escort_cover:
+		switch_prompt.label.text = left_rescue.story_hint()
 	arrival_notice_left = maxf(0.0, arrival_notice_left - delta)
 	status.visible = arrival_notice_left > 0.0
 
 
+func _breaker_prompt(id: String) -> String:
+	match id:
+		"p3_left_near_switch": return "拉下左近电闸，驱离追击者"
+		"p3_left_far_switch": return "拉下左远电闸，驱离截路者"
+	return "拉下电闸"
+
+
+func _input(event: InputEvent) -> void:
+	if entry_ready and left_rescue.is_dialogue_open() and left_rescue.handle_input(event):
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not entry_ready or not player.controls_enabled or event.is_echo():
+	if not entry_ready or player.is_dead or event.is_echo():
+		return
+	if left_rescue.handle_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if not player.controls_enabled:
 		return
 	if event.is_action_pressed("interact") and lighting.pull_switch(player.global_position):
 		_show_notice("区域灯已亮")
@@ -162,6 +206,23 @@ func _show_notice(message: String) -> void:
 	status.label.text = message
 	status.show()
 	arrival_notice_left = 4.0
+
+
+func _on_rescue_phase_changed(phase: int) -> void:
+	var hint: String = left_rescue.story_hint()
+	if not hint.is_empty() and phase in [
+		left_rescue.Phase.POWER_SWITCH, left_rescue.Phase.WAKING, left_rescue.Phase.TALK_READY,
+		left_rescue.Phase.STANDING, left_rescue.Phase.ESCORT, left_rescue.Phase.ENTER_CHAMBER,
+		left_rescue.Phase.SEAT_BRIDGE, left_rescue.Phase.COMPLETE,
+	]:
+		_show_notice(hint)
+
+
+func _on_player_died() -> void:
+	night_encounter.on_player_death()
+	_update_ammo(player.pressure)
+	var checkpoint: Vector2 = left_rescue.retry_position()
+	menus.show_death(checkpoint.is_finite(), "重试将回到护送检查点" if checkpoint.is_finite() else "")
 
 
 func _update_ammo(amount: int) -> void:
@@ -179,6 +240,8 @@ func _toggle_inventory() -> bool:
 	if inventory.visible:
 		inventory.dismiss()
 		return true
+	if entry_ready and left_rescue.is_dialogue_open():
+		return true
 	if not entry_ready or menus.page != menus.Page.CLOSED or player.is_dead:
 		return false
 	player.pulse_gun.cancel()
@@ -188,10 +251,18 @@ func _toggle_inventory() -> bool:
 
 func _retry() -> void:
 	menus.close_and_resume()
-	player.restore_player(spawn.global_position, player.max_health, [&"pulse_gun"])
+	var progress: Dictionary = left_rescue.snapshot()
+	left_rescue.restore_snapshot(progress)
+	$HUD.show()
+	night_encounter.reset_encounter()
+	var checkpoint: Vector2 = left_rescue.retry_position()
+	if not checkpoint.is_finite():
+		checkpoint = spawn.global_position
+	player.restore_player(checkpoint, player.max_health, [&"pulse_gun"])
 	_update_ammo(player.pressure)
 	_update_camera()
 	camera.reset_smoothing()
+	_save_journey()
 
 
 func _return_to_title() -> void:
@@ -205,7 +276,7 @@ func is_entry_ready() -> bool:
 
 func on_entry_revealed() -> void:
 	if player.is_dead:
-		menus.show_death(false)
+		_on_player_died()
 	elif not transfer_payload.is_empty() or save_data.is_empty():
 		_show_notice("循着核心门的灯光前进。")
 
@@ -232,7 +303,11 @@ func _save_journey() -> bool:
 	candidate.spine_flow = FLOW.sanitize(state)
 	candidate.achievements = menus.saved_achievement_ids()
 	candidate.snapshot = JOURNEY.SNAPSHOT.capture(self, player, [], $EnemyProjectiles)
-	candidate.snapshot.room = {"lit_switches": lighting.lit_switch_ids()}
+	candidate.snapshot.room = {
+		"lit_switches": lighting.lit_switch_ids(),
+		"escort_lights": night_encounter.clock.snapshot_remaining(),
+		"thorax_twin": left_rescue.snapshot(),
+	}
 	if JOURNEY.write_save(save_path, candidate, JOURNEY.THORAX) != OK:
 		_show_notice("存档失败，请检查磁盘空间或文件权限。")
 		return false
@@ -242,6 +317,10 @@ func _save_journey() -> bool:
 
 func _restore_room(snapshot: Dictionary) -> void:
 	JOURNEY.SNAPSHOT.restore(player, [], $EnemyProjectiles, snapshot)
+	night_encounter.reset_encounter()
 	var saved_switches: Variant = snapshot.room.get("lit_switches")
-	if saved_switches is Array:
-		lighting.restore_lit_switches(saved_switches)
+	var escort_lights: Variant = snapshot.room.get("escort_lights")
+	lighting.restore_lit_switches(saved_switches if saved_switches is Array else [], escort_lights)
+	var saved_rescue: Variant = snapshot.room.get("thorax_twin")
+	left_rescue.restore_snapshot(saved_rescue if saved_rescue is Dictionary else {})
+	player.controls_enabled = not player.is_dead

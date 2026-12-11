@@ -25,6 +25,9 @@
 [ext_resource type="Script" path="res://scenes/levels/thorax/thorax_left_bridge_cabinet.gd" id="left_bridge_cabinet"]
 [ext_resource type="Script" path="res://scenes/levels/thorax/thorax_right_gantry.gd" id="right_gantry"]
 [ext_resource type="Script" path="res://scenes/levels/thorax/thorax_right_bridge_cabinet.gd" id="right_bridge_cabinet"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_night_cleaner_encounter.gd" id="night_encounter"]
+[ext_resource type="Script" path="res://scenes/levels/thorax/night_cleaner_pipe.gd" id="night_pipe"]
+
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_beacon"]
 resource_local_to_scene = true
@@ -400,6 +403,7 @@ script = ExtResource("isolation_chamber")
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="DoorLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+z_index = 5
 
 [node name="DoorIndicators" type="Node2D" parent="Art/LeftIsolationChamber/DoorLayer"]
 z_index = 2
@@ -550,6 +554,7 @@ object_id = "p3_core_maintenance_console"
 object_type = "terminal"
 room_id = "p3_thorax"
 footprint = Vector2(28, 20)
+show_guide = false
 metadata/role = "core_maintenance_console"
 linked_ids = Array[String](["p3_left_bridge_socket", "p3_right_bridge_socket"])
 
@@ -560,6 +565,7 @@ object_id = "p3_left_isolation_chamber"
 object_type = "terminal"
 room_id = "p3_thorax"
 footprint = Vector2(128, 128)
+show_guide = false
 metadata/role = "isolation_chamber"
 
 [node name="LeftSealingConsole" type="Marker2D" parent="Markers"]
@@ -569,6 +575,7 @@ object_id = "p3_left_sealing_console"
 object_type = "terminal"
 room_id = "p3_thorax"
 footprint = Vector2(28, 22)
+show_guide = false
 metadata/role = "sealing_console"
 linked_ids = Array[String](["p3_left_isolation_chamber"])
 
@@ -579,6 +586,7 @@ object_id = "p3_left_bridge_cabinet"
 object_type = "terminal"
 room_id = "p3_thorax"
 footprint = Vector2(92, 78)
+show_guide = false
 metadata/role = "left_bridge_cabinet"
 linked_ids = Array[String](["p3_left_isolation_chamber"])
 
@@ -610,6 +618,27 @@ room_id = "p3_thorax"
 footprint = Vector2(92, 78)
 metadata/role = "right_bridge_cabinet"
 linked_ids = Array[String](["p3_right_gantry_console"])
+
+[node name="TwinRest" type="Marker2D" parent="Markers"]
+position = Vector2(620, 1440)
+script = ExtResource("3_marker")
+object_id = "p3_left_twin_rest"
+object_type = "spawn"
+room_id = "p3_thorax"
+footprint = Vector2(26, 26)
+show_guide = false
+metadata/role = "npc_rest"
+
+[node name="TwinReleaseLever" type="Marker2D" parent="Markers"]
+position = Vector2(710, 1450)
+script = ExtResource("3_marker")
+object_id = "p3_left_backup_supply"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(29, 29)
+show_guide = false
+metadata/role = "backup_supply"
+linked_ids = Array[String](["p3_left_twin_rest"])
 
 [node name="LeftNearSwitch" type="Marker2D" parent="Markers"]
 position = Vector2(458.72, 941.88)
@@ -704,7 +733,7 @@ style = 2
 light_radius = 260.0
 
 [node name="LeftFarSwitch" type="Marker2D" parent="Markers"]
-position = Vector2(596, 756)
+position = Vector2(755.76, 695.6)
 script = ExtResource("3_marker")
 object_id = "p3_left_far_switch"
 object_type = "terminal"
@@ -986,6 +1015,16 @@ script = ExtResource("6_lighting")
 
 [node name="Ambient" type="CanvasModulate" parent="Lighting"]
 
+[node name="NightCleanerEncounter" type="Node2D" parent="."]
+visible = false
+script = ExtResource("night_encounter")
+patrol_bounds = Rect2(429, 903, 215, 402)
+
+[node name="Pipe" type="Node2D" parent="NightCleanerEncounter"]
+position = Vector2(505, 1000)
+z_index = 1
+script = ExtResource("night_pipe")
+
 [node name="RouteWaypoints" type="Node2D" parent="."]
 
 [node name="CenterRoute" type="Node2D" parent="RouteWaypoints"]
@@ -1164,3 +1203,43 @@ position = Vector2(2498.52, 1270.88)
 
 [node name="Point10" type="Marker2D" parent="RouteWaypoints/RightOuterRoute"]
 position = Vector2(2265.4, 1180.64)
+
+[node name="TwinEscort" type="Node2D" parent="RouteWaypoints"]
+
+[node name="Point00" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(590, 1336)
+
+[node name="Point01" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(535, 1221)
+
+[node name="Point02" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(530, 1050)
+
+[node name="Point03" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(527, 951)
+
+[node name="Point04" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(529, 867)
+
+[node name="Point05" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(556, 833)
+
+[node name="Point06" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(570, 795)
+
+[node name="Point07" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(619, 774)
+
+[node name="Point08" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(696, 752)
+
+[node name="Point09" type="Marker2D" parent="RouteWaypoints/TwinEscort"]
+position = Vector2(764, 722)
+
+[node name="TwinChamberEntry" type="Node2D" parent="RouteWaypoints"]
+
+[node name="Point00" type="Marker2D" parent="RouteWaypoints/TwinChamberEntry"]
+position = Vector2(764, 677)
+
+[node name="Point01" type="Marker2D" parent="RouteWaypoints/TwinChamberEntry"]
+position = Vector2(764, 608)

@@ -1,0 +1,66 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scenes/enemies/night_cleaner/night_cleaner_paralysis.gd" id="1_arcs"]
+[ext_resource type="Texture2D" path="res://addons/pixelfx_particles/textures/dot2.png" id="2_spark"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_current"]
+light_mode = 1
+
+[sub_resource type="Gradient" id="Gradient_sparks"]
+offsets = PackedFloat32Array(0, 0.33, 0.78, 1)
+colors = PackedColorArray(0.84, 0.96, 1, 1, 0.41, 0.78, 1, 1, 0.22, 0.54, 1, 0.72, 0.15, 0.32, 0.82, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture_sparks"]
+gradient = SubResource("Gradient_sparks")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_sparks"]
+particle_flag_disable_z = true
+emission_shape = 3
+emission_box_extents = Vector3(2, 6, 0)
+direction = Vector3(-1, -0.18, 0)
+spread = 46.0
+initial_velocity_min = 28.0
+initial_velocity_max = 68.0
+gravity = Vector3(0, 21, 0)
+scale_min = 0.9
+scale_max = 1.4
+color_ramp = SubResource("GradientTexture_sparks")
+
+[node name="NightCleanerParalysis" type="Node2D"]
+z_index = 4
+texture_filter = 1
+material = SubResource("CanvasItemMaterial_current")
+script = ExtResource("1_arcs")
+effect_id = "night_cleaner/paralysis"
+duration = 0.3
+fps = 60
+canvas_size = Vector2i(64, 48)
+origin = Vector2i(32, 40)
+show_actor = false
+
+[node name="LeftSparks" type="GPUParticles2D" parent="."]
+use_parent_material = true
+position = Vector2(-17, -15)
+amount = 4
+process_material = SubResource("ParticleProcessMaterial_sparks")
+texture = ExtResource("2_spark")
+lifetime = 0.17
+one_shot = true
+explosiveness = 0.28
+use_fixed_seed = true
+seed = 17351
+local_coords = true
+
+[node name="RightSparks" type="GPUParticles2D" parent="."]
+use_parent_material = true
+position = Vector2(17, -13)
+scale = Vector2(-1, 1)
+amount = 4
+process_material = SubResource("ParticleProcessMaterial_sparks")
+texture = ExtResource("2_spark")
+lifetime = 0.17
+one_shot = true
+explosiveness = 0.34
+use_fixed_seed = true
+seed = 24983
+local_coords = true

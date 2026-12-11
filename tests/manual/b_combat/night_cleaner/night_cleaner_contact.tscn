@@ -1,0 +1,24 @@
+[gd_scene format=4]
+
+[ext_resource type="PackedScene" path="res://tests/manual/b_combat/spine_hauler/art/stationary_barrage_fx/sweep_impact.tscn" id="1_impact"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/night_cleaner/night_cleaner_contact.gd" id="2_flash"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_flash"]
+light_mode = 1
+
+[node name="NightCleanerContact" instance=ExtResource("1_impact")]
+material = SubResource("CanvasItemMaterial_flash")
+scale = Vector2(1.18, 1.18)
+script = ExtResource("2_flash")
+effect_id = "night_cleaner/contact_spark"
+duration = 0.28
+speed = 1.15
+
+[node name="ContactFlash" parent="." index="1"]
+self_modulate = Color(1, 1, 1, 0)
+
+[node name="WallChips" parent="." index="3"]
+amount = 2
+
+[node name="RustRubbleDust" parent="." index="4"]
+visible = false
