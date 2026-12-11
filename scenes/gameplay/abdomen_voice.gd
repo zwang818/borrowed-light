@@ -56,6 +56,12 @@ const EFFECT_POINTS: Array[Vector4] = [
 	Vector4(0.50, 0.45, 0.0, 0.0),
 	Vector4(0.50, 0.45, 0.0, 0.0),
 	Vector4(0.52, 0.48, 0.0, 0.0),
+	Vector4(0.54, 0.48, 0.0, 0.0),
+	Vector4(0.56, 0.55, 0.0, 0.0),
+	Vector4(0.56, 0.53, 0.0, 0.0),
+	Vector4(0.46, 0.47, 0.66, 0.53),
+	Vector4(0.49, 0.52, 0.0, 0.0),
+	Vector4(0.58, 0.55, 0.0, 0.0),
 ]
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
