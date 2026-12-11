@@ -47,6 +47,9 @@ const REAR_READER_ART := preload("res://assets/backgrounds/spine_dialogue/rear-r
 const RETURN_SHAFT_ART := preload("res://assets/backgrounds/spine_dialogue/return-shaft.webp")
 const DUCT_SLIDE := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
 const TERMINAL_CLEAR_ART := preload("res://assets/backgrounds/spine_dialogue/terminal-clear.webp")
+const SIDE_PIPE_ART := preload("res://assets/backgrounds/spine_dialogue/side-01.webp")
+const SIDE_SEAM_ART := preload("res://assets/backgrounds/spine_dialogue/side-02.webp")
+const SIDE_OPEN_ART := preload("res://assets/backgrounds/spine_dialogue/side-03.webp")
 const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord",
 	"ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
@@ -903,7 +906,7 @@ func _interact(key: String) -> void:
 				_illustrate(["小一：装甲下面，好像有气流。"], [SERVICE_HATCH_ART], 27,
 					[RECORD_TICK], "结束通讯", Callable())
 			else:
-				_illustrate(["开启检修盖板"], [SERVICE_HATCH_ART], 28, [DUCT_SLIDE],
+				_illustrate(["开启检修盖板"], [SIDE_OPEN_ART], 40, [DUCT_SLIDE],
 					"开启检修盖板", _open_maintenance_hatch)
 		"MaintenanceRecord":
 			_illustrate(["记录：较早，返程路线已预约。", "记录：较晚，收到求救通讯。", "小一：这条返程记录……比那次通话还早。"],
@@ -1140,7 +1143,14 @@ func _recover_first_fall() -> void:
 		return
 	state.first_fall = true
 	map.set_service_passage_state(map.ServicePassage.REVEALED)
-	_talk("通讯重新接通",["神明|等一下……我记得装甲下面有一道检修缝。你顺着那根回流管找找。", "小一|我看见接缝里的灯了。我会从下面过去。"],_preview_maintenance_hatch,true)
+	_present_service_route()
+
+func _present_service_route() -> void:
+	_begin_dialogue(_preview_maintenance_hatch, true)
+	illustrated_dialogue.present(dialog_token, [
+		"神明：等一下……我记得装甲下面有一道检修缝。你顺着那根回流管找找。",
+		"小一：我看见接缝里的灯了。我会从下面过去。",
+	], [SIDE_PIPE_ART, SIDE_SEAM_ART], "返回", 38, [TERMINAL_CUE, RECORD_TICK])
 
 func _restore_first_fall_player() -> void:
 	hero().restore_player(first_fall_spawn.global_position,hero().max_health,[&"pulse_gun"])

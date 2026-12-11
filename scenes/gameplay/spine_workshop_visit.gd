@@ -27,6 +27,14 @@ func _setup_hud() -> void:
 	pressure_panel = AMMO_DISPLAY.new()
 	pressure_panel.attach_above_health(health_display)
 
+const CRAFT_ART: Array[Texture2D] = [
+	preload("res://assets/backgrounds/abdomen_dialogue/scatter-assembly-01.webp"),
+	preload("res://assets/backgrounds/abdomen_dialogue/scatter-assembly-02.webp"),
+	preload("res://assets/backgrounds/abdomen_dialogue/scatter-assembly-03.webp"),
+]
+var craft_dialogue: ABDOMEN_VOICE
+
+
 func _ready() -> void:
 	if transfer_payload.is_empty() and get_tree().has_meta("journey_session"):
 		var session: Dictionary = get_tree().get_meta("journey_session")
@@ -82,7 +90,10 @@ func _ready() -> void:
 	camera.reset_smoothing()
 	flow_state.room = "workshop"
 	interaction_sheet.finished.disconnect(finish_interaction)
-	interaction_sheet.finished.connect(_finish_craft_dialogue)
+	craft_dialogue = ABDOMEN_VOICE.new()
+	add_child(craft_dialogue)
+	craft_dialogue.layer = 121
+	craft_dialogue.finished.connect(_finish_craft_dialogue)
 	interaction_sheet.presentation_theme = preload("res://scenes/gameplay/spine_flow_theme.tres")
 	if not pending_live_snapshot.is_empty():
 		super._restore_room_snapshot(pending_live_snapshot)
@@ -156,24 +167,25 @@ func _on_blueprint_submitted(item: StringName) -> void:
 	visit_busy = true
 	craft_token += 1
 	get_tree().paused = true
-	_play_mechanical(MODULE_SEAT_AUDIO, player.global_position, -4.0, 320.0, true)
-	interaction_sheet.present(craft_token, {
-		"title": "腹腔原制造台 · 右臂装配", "category": "通讯", "summary": "", "confirm": "完成装配",
-		"dialogue": [
-			{"speaker": "小一", "text": "图纸和右臂接口对上了。"},
-			{"speaker": "神明", "text": "把散射模块接入右臂。"},
-		],
-	})
+	craft_dialogue.present(craft_token, [
+		"小一：图纸和右臂接口对上了。",
+		"神明：把散射模块接入右臂。",
+		"完成装配",
+	], CRAFT_ART, "完成装配", 41, [
+		preload("res://assets/audio/mechanicals/06_terminal_power.wav"),
+		MODULE_SEAT_AUDIO,
+		preload("res://assets/audio/mechanicals/08_duct_latch.wav"),
+	])
 
 func _toggle_pause() -> void:
-	if visit_busy and is_instance_valid(interaction_sheet.overlay):
-		interaction_sheet.dismiss()
+	if visit_busy and is_instance_valid(craft_dialogue) and craft_dialogue.visible:
 		_finish_craft_dialogue(craft_token, false)
 		return
 	super._toggle_pause()
 
 func _finish_craft_dialogue(token: int, completed: bool) -> void:
 	if token != craft_token or not visit_busy: return
+	craft_dialogue.dismiss()
 	visit_busy = false
 	get_tree().paused = false
 	if not completed or not _inventory_items().has(ITEMS.SCATTER_BLUEPRINT): return
