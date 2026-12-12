@@ -22,7 +22,7 @@ void fragment() {
 	vec3 amber = vec3(1.0, 0.67, 0.30);
 	float beam = 0.0;
 
-	if (shot == 0 || shot == 1 || shot == 4 || shot == 5 || shot == 10 || shot == 12) {
+	if (shot == 0 || shot == 1 || shot == 4 || shot == 5 || shot == 10 || shot == 12 || shot == 41) {
 		float sweep = clamp((t - 0.28) / 0.92, 0.0, 1.0);
 		vec2 cursor = mix(target, secondary, sweep);
 		float active = smoothstep(0.30, 0.42, t) * (1.0 - smoothstep(1.08, 1.2, t));
@@ -63,10 +63,10 @@ void fragment() {
 		amber = vec3(1.0, 0.23, 0.12);
 		float warning = step(0.56, fract(t * 2.0));
 		beam += warning * soft_disc(pixel, target, vec2(0.085, 0.095)) * 0.76;
-	} else if (shot == 13 || shot == 26) {
+	} else if (shot == 13 || shot == 26 || shot == 38 || shot == 40) {
 		float open_light = smoothstep(0.18, 0.95, t) * (1.0 - smoothstep(1.85, 2.4, t));
 		beam += open_light * soft_disc(pixel, target, vec2(0.024 + open_light * 0.057, 0.42)) * 0.78;
-	} else if (shot == 6) {
+	} else if (shot == 6 || shot == 42) {
 		float spark_time = max(t - 0.54, 0.0);
 		float burst = step(0.54, t) * (1.0 - smoothstep(0.0, 0.44, spark_time));
 		beam += 0.55 * burst * soft_disc(pixel, target, vec2(0.09, 0.11));
