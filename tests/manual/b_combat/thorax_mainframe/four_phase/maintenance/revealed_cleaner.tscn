@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/enemies/night_cleaner/night_cleaner.tscn" id="1_cleaner"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/four_phase/maintenance/revealed_cleaner.gd" id="2_exposed"]
+
+[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_torso"]
+radius = 22.0
+height = 62.0
+
+[node name="RevealedCleaner" instance=ExtResource("1_cleaner")]
+visible = false
+z_index = 9
+collision_mask = 524289
+script = ExtResource("2_exposed")
+
+[node name="CollisionShape2D" parent="." index="0"]
+position = Vector2(0, -18)
+shape = SubResource("CapsuleShape2D_torso")
+
+[node name="BurnAnchor" type="Marker2D" parent="."]
+position = Vector2(0, -26)

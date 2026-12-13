@@ -1,0 +1,107 @@
+{
+  "fps": 24,
+  "sheets": {
+    "lungs": {
+      "file": "lungs.png",
+      "columns": 8,
+      "cell": [
+        360,
+        296
+      ],
+      "pivot": [
+        136,
+        159
+      ],
+      "count": 36
+    },
+    "breach": {
+      "file": "breach.png",
+      "columns": 6,
+      "cell": [
+        464,
+        472
+      ],
+      "pivot": [
+        208,
+        172
+      ],
+      "count": 48
+    },
+    "pump": {
+      "file": "pump.png",
+      "columns": 9,
+      "cell": [
+        224,
+        196
+      ],
+      "pivot": [
+        112,
+        98
+      ],
+      "count": 50
+    },
+    "relief": {
+      "file": "relief.png",
+      "columns": 5,
+      "cell": [
+        176,
+        148
+      ],
+      "pivot": [
+        29,
+        98
+      ],
+      "count": 20
+    }
+  },
+  "clips": {
+    "unfold": {
+      "sheet": "lungs",
+      "start": 0,
+      "count": 20,
+      "loop": false
+    },
+    "compress": {
+      "sheet": "lungs",
+      "start": 20,
+      "count": 16,
+      "loop": false
+    },
+    "shear": {
+      "sheet": "breach",
+      "start": 0,
+      "count": 30,
+      "loop": false
+    },
+    "wire": {
+      "sheet": "breach",
+      "start": 30,
+      "count": 18,
+      "loop": true
+    },
+    "unseal": {
+      "sheet": "pump",
+      "start": 0,
+      "count": 12,
+      "loop": false
+    },
+    "exposed": {
+      "sheet": "pump",
+      "start": 12,
+      "count": 18,
+      "loop": true
+    },
+    "rupture": {
+      "sheet": "pump",
+      "start": 30,
+      "count": 20,
+      "loop": false
+    },
+    "vent": {
+      "sheet": "relief",
+      "start": 0,
+      "count": 20,
+      "loop": true
+    }
+  }
+}

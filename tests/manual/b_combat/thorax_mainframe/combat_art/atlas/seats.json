@@ -1,0 +1,37 @@
+{
+  "cell": [
+    256,
+    176
+  ],
+  "pivot": [
+    128,
+    103
+  ],
+  "columns": 12,
+  "clips": {
+    "rise": {
+      "start": 0,
+      "count": 32,
+      "fps": 24,
+      "loop": false
+    },
+    "idle": {
+      "start": 32,
+      "count": 48,
+      "fps": 24,
+      "loop": true
+    },
+    "armed": {
+      "start": 80,
+      "count": 24,
+      "fps": 24,
+      "loop": true
+    },
+    "jaws": {
+      "start": 104,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}

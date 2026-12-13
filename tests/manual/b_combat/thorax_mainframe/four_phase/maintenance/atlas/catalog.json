@@ -1,0 +1,426 @@
+{
+  "tools/clamp": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/welder": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 24,
+    "start": 24,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/cutter": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 24,
+    "start": 48,
+    "loop": true,
+    "cap": 10000
+  },
+  "tools/magnet": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 24,
+    "start": 72,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/joint": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 24,
+    "start": 96,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/clamp_broken": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 20,
+    "start": 120,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/welder_broken": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 20,
+    "start": 140,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/cutter_broken": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 20,
+    "start": 160,
+    "loop": false,
+    "cap": 10000
+  },
+  "tools/magnet_broken": {
+    "images": [
+      [
+        "tools.png",
+        16,
+        144,
+        112,
+        108,
+        56
+      ]
+    ],
+    "count": 20,
+    "start": 180,
+    "loop": false,
+    "cap": 10000
+  },
+  "fx/weld": {
+    "images": [
+      [
+        "weld.png",
+        6,
+        256,
+        184,
+        128,
+        124
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": true,
+    "cap": 10000
+  },
+  "fx/arc": {
+    "images": [
+      [
+        "arc.png",
+        6,
+        272,
+        228,
+        136,
+        114
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": true,
+    "cap": 10000
+  },
+  "fx/steam": {
+    "images": [
+      [
+        "steam.png",
+        6,
+        200,
+        200,
+        100,
+        176
+      ]
+    ],
+    "count": 30,
+    "start": 0,
+    "loop": false,
+    "cap": 10000
+  },
+  "fx/suction": {
+    "images": [
+      [
+        "suction.png",
+        6,
+        312,
+        224,
+        156,
+        112
+      ]
+    ],
+    "count": 36,
+    "start": 0,
+    "loop": true,
+    "cap": 10000
+  },
+  "fx/blast": {
+    "images": [
+      [
+        "blast.png",
+        6,
+        336,
+        352,
+        168,
+        176
+      ]
+    ],
+    "count": 36,
+    "start": 0,
+    "loop": false,
+    "cap": 10000
+  },
+  "fx/impact": {
+    "images": [
+      [
+        "impact.png",
+        6,
+        328,
+        192,
+        164,
+        113
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": false,
+    "cap": 10000
+  },
+  "fx/cut": {
+    "images": [
+      [
+        "cut.png",
+        6,
+        224,
+        144,
+        172,
+        88
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": true,
+    "cap": 10000
+  },
+  "relay/deploy": {
+    "images": [
+      [
+        "deploy_0.png",
+        4,
+        848,
+        432,
+        424,
+        396
+      ],
+      [
+        "deploy_1.png",
+        4,
+        848,
+        432,
+        424,
+        396
+      ]
+    ],
+    "count": 48,
+    "start": 0,
+    "loop": false,
+    "cap": 36
+  },
+  "relay/cycle": {
+    "images": [
+      [
+        "cycle_0.png",
+        4,
+        848,
+        432,
+        424,
+        396
+      ]
+    ],
+    "count": 32,
+    "start": 0,
+    "loop": true,
+    "cap": 32
+  },
+  "relay/offline": {
+    "images": [
+      [
+        "offline_0.png",
+        4,
+        848,
+        432,
+        424,
+        396
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": false,
+    "cap": 24
+  },
+  "relay/trip_left": {
+    "images": [
+      [
+        "trip_left_0.png",
+        9,
+        444,
+        432,
+        424,
+        396
+      ]
+    ],
+    "count": 18,
+    "start": 0,
+    "loop": false,
+    "cap": 18
+  },
+  "relay/relay_sealed": {
+    "images": [
+      [
+        "relay_sealed_0.png",
+        1,
+        192,
+        160,
+        96,
+        81
+      ]
+    ],
+    "count": 1,
+    "start": 0,
+    "loop": false,
+    "cap": 1
+  },
+  "relay/relay_ready": {
+    "images": [
+      [
+        "relay_ready_0.png",
+        21,
+        192,
+        160,
+        96,
+        81
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": true,
+    "cap": 42
+  },
+  "relay/relay_open": {
+    "images": [
+      [
+        "relay_open_0.png",
+        12,
+        192,
+        160,
+        96,
+        81
+      ]
+    ],
+    "count": 12,
+    "start": 0,
+    "loop": false,
+    "cap": 12
+  },
+  "relay/relay_live": {
+    "images": [
+      [
+        "relay_live_0.png",
+        21,
+        192,
+        160,
+        96,
+        81
+      ]
+    ],
+    "count": 24,
+    "start": 0,
+    "loop": true,
+    "cap": 42
+  },
+  "relay/relay_break": {
+    "images": [
+      [
+        "relay_break_0.png",
+        19,
+        192,
+        160,
+        96,
+        81
+      ]
+    ],
+    "count": 19,
+    "start": 0,
+    "loop": false,
+    "cap": 19
+  },
+  "relay/arm_link": {
+    "images": [
+      [
+        "arm_link_0.png",
+        2,
+        260,
+        68,
+        25,
+        34
+      ]
+    ],
+    "count": 2,
+    "start": 0,
+    "loop": false,
+    "cap": 2
+  }
+}

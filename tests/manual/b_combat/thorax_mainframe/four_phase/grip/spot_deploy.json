@@ -1,0 +1,23 @@
+{
+  "file": "spot_deploy.png",
+  "fps": 24,
+  "columns": 10,
+  "cell": [
+    120,
+    112
+  ],
+  "pivot": [
+    60,
+    56
+  ],
+  "count": 60,
+  "clips": {
+    "deploy": {
+      "start": 0,
+      "count": 60,
+      "loop": false
+    }
+  },
+  "start": "transparent",
+  "finish": "spot.on[0]"
+}
