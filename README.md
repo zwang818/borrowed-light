@@ -171,3 +171,7 @@ res://
 在 Godot 打开 `tests/manual/b_combat/spine_hauler/spine_hauler_second_playtest.tscn` 再按 **F6** 可独立试玩 Valve2。该灰盒支持 **F9** 跳到登台检查点、**P** 重置当前检查点。命令行克隆后可用 `git lfs pull` 取齐 Boss 图集。 [战斗灰盒与动作帧](tests/manual/b_combat/spine_hauler/README.md)
 
 打开 `scenes/gameplay/spine_story_playtest.tscn` 按 F6，从仅有左臂的入口独立体验输能脊柱。正常 F5 旅程经过第二关出口时，会播放过场并进入第三关胸腔。具体路线见 [第二关试玩说明](docs/spine_playable_flow.md)，胸腔入口和照明见 [第三关地图说明](docs/thorax_map.md)。
+
+### 第三关 Boss 独立试玩
+
+用 Godot 4.7.2 打开 [胸腔维护总机灰盒](tests/manual/b_combat/thorax_mainframe/thorax_mainframe_playtest.tscn)，按 **F6**，在门左控制台按 **E** 开战。**F1** 选择完整战斗或单个形态，**F2** 查看判定，**P** 重试。灰盒预置双桥片和三种武器，独立于 F5 旅程和存档。详见[打法、回归与接入接口](tests/manual/b_combat/thorax_mainframe/README.md)。

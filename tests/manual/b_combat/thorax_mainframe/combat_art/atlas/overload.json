@@ -1,0 +1,73 @@
+{
+  "cell": [
+    304,
+    248
+  ],
+  "pivot": [
+    152,
+    169
+  ],
+  "columns": 13,
+  "clips": {
+    "watch": {
+      "start": 0,
+      "count": 1,
+      "fps": 24,
+      "loop": false
+    },
+    "press": {
+      "start": 1,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "deploy": {
+      "start": 13,
+      "count": 41,
+      "fps": 24,
+      "loop": false
+    },
+    "armed": {
+      "start": 54,
+      "count": 24,
+      "fps": 24,
+      "loop": true
+    },
+    "eyes": {
+      "start": 78,
+      "count": 18,
+      "fps": 24,
+      "loop": false
+    },
+    "eyes_fire": {
+      "start": 96,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "crown": {
+      "start": 108,
+      "count": 22,
+      "fps": 24,
+      "loop": false
+    },
+    "crown_fire": {
+      "start": 130,
+      "count": 13,
+      "fps": 24,
+      "loop": false
+    },
+    "vent": {
+      "start": 143,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "power_off": {
+      "start": 155,
+      "count": 50,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}

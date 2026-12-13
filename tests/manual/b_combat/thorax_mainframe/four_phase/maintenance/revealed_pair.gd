@@ -1,0 +1,110 @@
+extends Node2D
+## Only this fight can permanently burn out the two cleaners' camouflage.
+## The protocol advances both enemies from its own physics clock.
+
+const CLEANER := preload("revealed_cleaner.tscn")
+const UNIT := preload("revealed_cleaner.gd")
+const LOCK_INTERVAL := 1.9
+
+var units: Array[UNIT] = []
+var _boss
+var _released := false
+var _exposed := false
+var _lock_left := 0.0
+var _priority := 0
+
+
+func setup(boss: Node2D) -> void:
+	_boss = boss
+	name = "RevealedPair"
+	for i in 2:
+		var unit := CLEANER.instantiate() as UNIT
+		unit.name = "WestCleaner" if i == 0 else "EastCleaner"
+		unit.stalk_speed = 105.0 if i == 0 else 88.0
+		unit.reserve_attack = _reserve_attack.bind(i)
+		unit.attack_contact.connect(_on_contact)
+		add_child(unit)
+		units.append(unit)
+
+
+func reset() -> void:
+	_released = false
+	_exposed = false
+	_lock_left = 0.0
+	_priority = 0
+	for unit in units:
+		unit.deactivate()
+	if is_instance_valid(_boss.player):
+		_boss.player.clear_paralysis()
+
+
+func power_down() -> void:
+	_exposed = false
+	_lock_left = 0.0
+	for unit in units:
+		unit.power_down()
+	if is_instance_valid(_boss.player):
+		_boss.player.clear_paralysis()
+
+
+func collapse(elapsed: float, delta: float) -> void:
+	for i in units.size():
+		units[i].settle(maxf(0.0, elapsed - 0.09 * i), delta)
+
+
+func release_pair() -> void:
+	if _released:
+		return
+	_released = true
+	# Use the two grilles on the row away from Xiao Yi, clear of the giant hands.
+	var player: Node2D = _boss.player
+	var row := "South" if player.global_position.y < _boss.room.arena_bounds.get_center().y else "Center"
+	for i in units.size():
+		var grate := _boss.room.map.get_node("Art/" + row + ("WestVent" if i == 0 else "EastVent")) as Sprite2D
+		var origin := grate.to_global(grate.get_rect().get_center())
+		# The west vent sits against the console. The torso needs room above its feet.
+		if row == "Center":
+			origin.y += 24.0
+		units[i].release_from(player, origin, _boss.room.arena_bounds, _boss.effects)
+
+
+func reveal() -> void:
+	if not _released or _exposed:
+		return
+	_exposed = true
+	_lock_left = 0.6
+	for unit in units:
+		unit.reveal()
+
+
+func living() -> int:
+	var count := 0
+	for unit in units:
+		if unit.health > 0:
+			count += 1
+	return count
+
+
+func tick(delta: float) -> void:
+	if not _exposed:
+		return
+	_lock_left = maxf(0.0, _lock_left - delta)
+	var first := _priority
+	for i in 2:
+		units[(first + i) % 2].advance(delta)
+		# A fatal strike may have synchronously reset the protocol.
+		if not _exposed:
+			return
+
+
+func _reserve_attack(index: int) -> bool:
+	if _lock_left > 0.0:
+		return false
+	_lock_left = LOCK_INTERVAL
+	_priority = 1 - index
+	return true
+
+
+func _on_contact(_at: Vector2) -> void:
+	if _exposed and not _boss.player.is_dead and _boss.player.apply_night_cleaner_hit():
+		_boss.room.request_shake(2.2, 0.12)

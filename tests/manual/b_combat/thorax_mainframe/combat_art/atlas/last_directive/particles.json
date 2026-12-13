@@ -1,0 +1,55 @@
+{
+  "cell": [
+    128,
+    128
+  ],
+  "columns": 16,
+  "pivot": [
+    64,
+    64
+  ],
+  "clips": {
+    "arc": {
+      "start": 0,
+      "count": 16,
+      "fps": 30,
+      "loop": false
+    },
+    "impact": {
+      "start": 16,
+      "count": 16,
+      "fps": 24,
+      "loop": false
+    },
+    "vent": {
+      "start": 32,
+      "count": 16,
+      "fps": 20,
+      "loop": false
+    },
+    "charge": {
+      "start": 48,
+      "count": 16,
+      "fps": 24,
+      "loop": false
+    },
+    "counter": {
+      "start": 64,
+      "count": 16,
+      "fps": 24,
+      "loop": false
+    },
+    "muzzle": {
+      "start": 80,
+      "count": 16,
+      "fps": 36,
+      "loop": false
+    },
+    "sparks": {
+      "start": 96,
+      "count": 16,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}

@@ -1,0 +1,416 @@
+{
+  "gate_canvas_size": [
+    461,
+    341
+  ],
+  "parts": {
+    "neck_column": {
+      "file": "neck_column.png",
+      "size": [
+        88,
+        132
+      ],
+      "pivot": [
+        44,
+        76
+      ]
+    },
+    "head_cranium": {
+      "file": "head_cranium.png",
+      "size": [
+        176,
+        136
+      ],
+      "pivot": [
+        88,
+        114
+      ]
+    },
+    "head_brow": {
+      "file": "head_brow.png",
+      "size": [
+        164,
+        66
+      ],
+      "pivot": [
+        82,
+        16
+      ]
+    },
+    "head_cheek_L": {
+      "file": "head_cheek_L.png",
+      "size": [
+        54,
+        68
+      ],
+      "pivot": [
+        40,
+        22
+      ]
+    },
+    "head_cheek_R": {
+      "file": "head_cheek_R.png",
+      "size": [
+        54,
+        68
+      ],
+      "pivot": [
+        14,
+        22
+      ]
+    },
+    "head_jaw": {
+      "file": "head_jaw.png",
+      "size": [
+        112,
+        58
+      ],
+      "pivot": [
+        56,
+        10
+      ]
+    },
+    "head_eyes_lit": {
+      "file": "head_eyes_lit.png",
+      "size": [
+        96,
+        32
+      ],
+      "pivot": [
+        48,
+        16
+      ]
+    },
+    "chest_center_sternum": {
+      "file": "chest_center_sternum.png",
+      "size": [
+        120,
+        124
+      ],
+      "pivot": [
+        60,
+        62
+      ]
+    },
+    "chest_clavicle_L": {
+      "file": "chest_clavicle_L.png",
+      "size": [
+        204,
+        156
+      ],
+      "pivot": [
+        182,
+        78
+      ]
+    },
+    "chest_clavicle_R": {
+      "file": "chest_clavicle_R.png",
+      "size": [
+        204,
+        156
+      ],
+      "pivot": [
+        22,
+        78
+      ]
+    },
+    "pauldron_t1_L": {
+      "file": "pauldron_t1_L.png",
+      "size": [
+        200,
+        180
+      ],
+      "pivot": [
+        126,
+        120
+      ]
+    },
+    "pauldron_t1_R": {
+      "file": "pauldron_t1_R.png",
+      "size": [
+        200,
+        180
+      ],
+      "pivot": [
+        74,
+        120
+      ]
+    },
+    "pauldron_t2_L": {
+      "file": "pauldron_t2_L.png",
+      "size": [
+        200,
+        180
+      ],
+      "pivot": [
+        126,
+        120
+      ]
+    },
+    "pauldron_t2_R": {
+      "file": "pauldron_t2_R.png",
+      "size": [
+        200,
+        180
+      ],
+      "pivot": [
+        74,
+        120
+      ]
+    },
+    "pauldron_t3_L": {
+      "file": "pauldron_t3_L.png",
+      "size": [
+        200,
+        180
+      ],
+      "pivot": [
+        126,
+        120
+      ]
+    },
+    "pauldron_t3_R": {
+      "file": "pauldron_t3_R.png",
+      "size": [
+        200,
+        180
+      ],
+      "pivot": [
+        74,
+        120
+      ]
+    },
+    "forearm_piston_core_L": {
+      "file": "forearm_piston_core_L.png",
+      "size": [
+        108,
+        164
+      ],
+      "pivot": [
+        54,
+        18
+      ]
+    },
+    "forearm_piston_core_R": {
+      "file": "forearm_piston_core_R.png",
+      "size": [
+        108,
+        164
+      ],
+      "pivot": [
+        54,
+        18
+      ]
+    },
+    "fist_body_L": {
+      "file": "fist_body_L.png",
+      "size": [
+        136,
+        94
+      ],
+      "pivot": [
+        68,
+        14
+      ]
+    },
+    "fist_body_R": {
+      "file": "fist_body_R.png",
+      "size": [
+        136,
+        94
+      ],
+      "pivot": [
+        68,
+        14
+      ]
+    },
+    "fist_knuckles_L": {
+      "file": "fist_knuckles_L.png",
+      "size": [
+        128,
+        58
+      ],
+      "pivot": [
+        64,
+        8
+      ]
+    },
+    "fist_knuckles_R": {
+      "file": "fist_knuckles_R.png",
+      "size": [
+        128,
+        58
+      ],
+      "pivot": [
+        64,
+        8
+      ]
+    },
+    "fist_thumb_L": {
+      "file": "fist_thumb_L.png",
+      "size": [
+        56,
+        78
+      ],
+      "pivot": [
+        40,
+        22
+      ]
+    },
+    "fist_thumb_R": {
+      "file": "fist_thumb_R.png",
+      "size": [
+        56,
+        78
+      ],
+      "pivot": [
+        16,
+        22
+      ]
+    }
+  },
+  "gate": {
+    "size": [
+      461,
+      341
+    ],
+    "lintel_box": [
+      176,
+      0,
+      285,
+      86
+    ],
+    "lintel_hinge_L": [
+      182,
+      44
+    ],
+    "lintel_hinge_R": [
+      279,
+      44
+    ]
+  },
+  "ribs": {
+    "left": {
+      "shoulder": [
+        114.04,
+        74.43
+      ],
+      "elbow": [
+        39.62,
+        203.39
+      ],
+      "wrist": [
+        89.88,
+        289.94
+      ],
+      "parts": {
+        "upper": {
+          "file": "rib_upper_L.png",
+          "size": [
+            124,
+            160
+          ],
+          "pivot_local": [
+            94.71,
+            20.77
+          ],
+          "dormant_top_left_in_gate": [
+            19.33,
+            53.66
+          ]
+        },
+        "lower": {
+          "file": "rib_lower_L.png",
+          "size": [
+            72,
+            99
+          ],
+          "pivot_local": [
+            19.32,
+            19.04
+          ],
+          "dormant_top_left_in_gate": [
+            20.3,
+            184.35
+          ]
+        },
+        "cap": {
+          "file": "rib_cap_L.png",
+          "size": [
+            39,
+            39
+          ],
+          "pivot_local": [
+            22.23,
+            32.89
+          ],
+          "dormant_top_left_in_gate": [
+            67.65,
+            257.05
+          ]
+        }
+      }
+    },
+    "right": {
+      "shoulder": [
+        346.96,
+        74.43
+      ],
+      "elbow": [
+        421.38,
+        203.39
+      ],
+      "wrist": [
+        371.12,
+        289.94
+      ],
+      "parts": {
+        "upper": {
+          "file": "rib_upper_R.png",
+          "size": [
+            124,
+            160
+          ],
+          "pivot_local": [
+            29.0,
+            20.77
+          ],
+          "dormant_top_left_in_gate": [
+            317.96,
+            53.66
+          ]
+        },
+        "lower": {
+          "file": "rib_lower_R.png",
+          "size": [
+            72,
+            99
+          ],
+          "pivot_local": [
+            53.16,
+            19.04
+          ],
+          "dormant_top_left_in_gate": [
+            368.22,
+            184.35
+          ]
+        },
+        "cap": {
+          "file": "rib_cap_R.png",
+          "size": [
+            39,
+            39
+          ],
+          "pivot_local": [
+            16.43,
+            32.89
+          ],
+          "dormant_top_left_in_gate": [
+            354.69,
+            257.05
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,281 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/combat_art/art_room.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://scenes/levels/thorax/thorax_graybox.tscn" id="2_map"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/four_phase/maintenance/contact_player.gd" id="4_thermal"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/four_phase/encounter.gd" id="5_boss"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/combat_art/combat_layers.gd" id="6_art"]
+[ext_resource type="Theme" path="res://scenes/gameplay/spine_flow_theme.tres" id="7_theme"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/four_phase/seat.gd" id="8_seat"]
+
+[sub_resource type="Gradient" id="Gradient_lamp"]
+offsets = PackedFloat32Array(0.0, 0.35, 0.78, 1.0)
+colors = PackedColorArray(1, 1, 1, 0.98, 1, 1, 1, 0.85, 1, 1, 1, 0.27, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="Texture_lamp"]
+gradient = SubResource("Gradient_lamp")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="RectangleShape2D" id="Shape_limit_preview"]
+
+[sub_resource type="StyleBoxFlat" id="Style_panel"]
+content_margin_left = 13.0
+content_margin_top = 10.0
+content_margin_right = 13.0
+content_margin_bottom = 10.0
+bg_color = Color(0.034, 0.061, 0.095, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.38, 0.43, 0.49, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="Style_health_bg"]
+bg_color = Color(0.16, 0.19, 0.24, 1)
+
+[sub_resource type="StyleBoxFlat" id="Style_health_fill"]
+bg_color = Color(0.91, 0.59, 0.31, 1)
+
+[sub_resource type="CanvasItemMaterial" id="Material_exit"]
+light_mode = 1
+
+[node name="ThoraxMainframePlaytest" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_room")
+
+[node name="Background" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Dark" type="ColorRect" parent="Background"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.038, 0.052, 0.091, 1)
+
+[node name="Map" parent="." instance=ExtResource("2_map")]
+
+[node name="ArenaLight" type="PointLight2D" parent="."]
+position = Vector2(1425.04, 851)
+color = Color(0.77, 0.86, 1, 1)
+energy = 0.54
+texture = SubResource("Texture_lamp")
+texture_scale = 3.7
+
+[node name="LeftDeckLight" type="PointLight2D" parent="."]
+position = Vector2(805, 927)
+color = Color(0.71, 0.82, 1, 1)
+energy = 0.54
+texture = SubResource("Texture_lamp")
+texture_scale = 3.1
+
+[node name="RightDeckLight" type="PointLight2D" parent="."]
+position = Vector2(2060, 1020)
+color = Color(0.71, 0.82, 1, 1)
+energy = 0.54
+texture = SubResource("Texture_lamp")
+texture_scale = 3.1
+
+[node name="LeftSeat" type="Node2D" parent="."]
+position = Vector2(727, 844)
+z_index = 1
+script = ExtResource("8_seat")
+
+[node name="RightSeat" type="Node2D" parent="."]
+position = Vector2(2087, 952)
+z_index = 1
+script = ExtResource("8_seat")
+
+[node name="CoreAnchor" type="Marker2D" parent="."]
+position = Vector2(1425.04, 630)
+
+[node name="ExitGuide" type="Node2D" parent="."]
+visible = false
+position = Vector2(1425.04, 535.8)
+z_index = 1
+
+[node name="FloorShaft" type="Polygon2D" parent="ExitGuide"]
+material = SubResource("Material_exit")
+polygon = PackedVector2Array(-25, -14, 25, -14, 61, 92, 116, 218, -116, 218, -61, 92)
+vertex_colors = PackedColorArray(1, 0.85, 0.53, 0.52, 1, 0.85, 0.53, 0.52, 1, 0.77, 0.36, 0.24, 1, 0.63, 0.2, 0, 1, 0.63, 0.2, 0, 1, 0.77, 0.36, 0.24)
+
+[node name="ExitGlow" type="PointLight2D" parent="ExitGuide"]
+position = Vector2(0, 25)
+color = Color(1.0, 0.76, 0.40, 1.0)
+energy = 1.18
+texture = SubResource("Texture_lamp")
+texture_scale = 0.90
+
+[node name="FarChevron" type="Line2D" parent="ExitGuide"]
+position = Vector2(0, 44)
+points = PackedVector2Array(-19, 10, 0, 0, 19, 10)
+width = 3.0
+default_color = Color(1, 0.79, 0.46, 0.88)
+
+[node name="NearChevron" type="Line2D" parent="ExitGuide"]
+position = Vector2(0, 16)
+points = PackedVector2Array(-19, 10, 0, 0, 19, 10)
+width = 3.0
+default_color = Color(1, 0.86, 0.59, 0.95)
+
+[node name="DeckLimit" type="StaticBody2D" parent="."]
+collision_layer = 524288
+collision_mask = 0
+
+[node name="North" type="CollisionShape2D" parent="DeckLimit"]
+shape = SubResource("Shape_limit_preview")
+
+[node name="South" type="CollisionShape2D" parent="DeckLimit"]
+shape = SubResource("Shape_limit_preview")
+
+[node name="West" type="CollisionShape2D" parent="DeckLimit"]
+shape = SubResource("Shape_limit_preview")
+
+[node name="East" type="CollisionShape2D" parent="DeckLimit"]
+shape = SubResource("Shape_limit_preview")
+
+[node name="Rim" type="Line2D" parent="DeckLimit"]
+z_index = 1
+width = 2.0
+default_color = Color(0.54, 0.69, 0.8, 0.35)
+
+[node name="Boss" type="Node2D" parent="."]
+script = ExtResource("5_boss")
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+position = Vector2(1165, 741)
+z_index = 10
+script = ExtResource("4_thermal")
+
+[node name="PersonalLight" type="PointLight2D" parent="Player"]
+color = Color(1, 0.92, 0.77, 1)
+energy = 0.64
+shadow_enabled = true
+texture = SubResource("Texture_lamp")
+texture_scale = 1.65
+
+[node name="LocatorOutline" type="Line2D" parent="Player"]
+z_index = 6
+material = SubResource("Material_exit")
+points = PackedVector2Array(-13, -78, 0, -69, 13, -78)
+width = 11.0
+default_color = Color(0.02, 0.065, 0.11, 0.95)
+
+[node name="Locator" type="Line2D" parent="Player/LocatorOutline"]
+material = SubResource("Material_exit")
+points = PackedVector2Array(-12, -78, 0, -70, 12, -78)
+width = 5.0
+default_color = Color(0.6, 0.96, 0.96, 1)
+
+[node name="Camera" type="Camera2D" parent="."]
+zoom = Vector2(0.35, 0.35)
+
+[node name="ReactionArt" type="Node2D" parent="."]
+process_physics_priority = 90
+process_priority = 90
+script = ExtResource("6_art")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="PanelContainer" parent="HUD"]
+offset_left = 16.0
+offset_top = 8.0
+offset_right = 350.0
+mouse_filter = 2
+theme = ExtResource("7_theme")
+theme_override_styles/panel = SubResource("Style_panel")
+
+[node name="Rows" type="VBoxContainer" parent="HUD/Panel"]
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="StageTitle" type="Label" parent="HUD/Panel/Rows"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.98, 0.88, 0.72, 1)
+theme_override_font_sizes/font_size = 22
+text = "胸腔维护总机"
+
+[node name="BossHealth" type="ProgressBar" parent="HUD/Panel/Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 8)
+mouse_filter = 2
+theme_override_styles/background = SubResource("Style_health_bg")
+theme_override_styles/fill = SubResource("Style_health_fill")
+show_percentage = false
+max_value = 1.0
+step = 0.0
+
+[node name="Parts" type="Label" parent="HUD/Panel/Rows"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.94, 0.73, 0.43, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="Stats" type="Label" parent="HUD/Panel/Rows"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 17
+
+[node name="Stage" type="Label" parent="HUD/Panel/Rows"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(0.62, 0.84, 0.86, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 2
+text = "正在准备战斗灰盒"
+
+[node name="Threat" type="Label" parent="HUD/Panel/Rows"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(1.0, 0.49, 0.36, 1.0)
+theme_override_font_sizes/font_size = 16
+
+[node name="Help" type="PanelContainer" parent="HUD"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -56.0
+offset_bottom = -16.0
+grow_vertical = 0
+mouse_filter = 2
+theme = ExtResource("7_theme")
+theme_override_styles/panel = SubResource("Style_panel")
+
+[node name="Controls" type="Label" parent="HUD/Help"]
+theme_override_font_sizes/font_size = 16
+text = "WASD 移动   左键攻击   1 脉冲   2 散射   3 热工   Esc 暂停   P 重试"
+
+[node name="IntroCaption" type="CenterContainer" parent="HUD"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+anchor_right = 1.0
+offset_top = -132.0
+offset_bottom = -62.0
+mouse_filter = 2
+theme = ExtResource("7_theme")
+
+[node name="IntroLine" type="Label" parent="HUD/IntroCaption"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(1, 0.88, 0.62, 1)
+theme_override_colors/font_shadow_color = Color(0.08, 0.04, 0.02, 1)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 25
+
+[node name="PausedPanel" type="CenterContainer" parent="HUD"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("7_theme")
+
+[node name="Label" type="Label" parent="HUD/PausedPanel"]
+theme_override_colors/font_color = Color(1, 0.90, 0.76, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 30
+text = "已暂停 · Esc 继续"

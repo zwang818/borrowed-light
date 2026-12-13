@@ -1,0 +1,19 @@
+{
+  "cell": [
+    576,
+    496
+  ],
+  "pivot": [
+    288,
+    248
+  ],
+  "columns": 7,
+  "clips": {
+    "burst": {
+      "start": 0,
+      "count": 48,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}

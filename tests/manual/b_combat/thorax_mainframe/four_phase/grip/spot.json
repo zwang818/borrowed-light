@@ -1,0 +1,43 @@
+{
+  "cell": [
+    120,
+    112
+  ],
+  "pivot": [
+    60,
+    56
+  ],
+  "columns": 10,
+  "clips": {
+    "on": {
+      "start": 0,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "scan": {
+      "start": 12,
+      "count": 24,
+      "fps": 24,
+      "loop": true
+    },
+    "lock": {
+      "start": 36,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "fire": {
+      "start": 48,
+      "count": 10,
+      "fps": 24,
+      "loop": false
+    },
+    "off": {
+      "start": 58,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}

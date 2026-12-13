@@ -1,0 +1,105 @@
+{
+  "fps": 24,
+  "frames": 42,
+  "paired_order": [
+    "left",
+    "right"
+  ],
+  "world_scale": 2,
+  "origin": "captured_feet",
+  "wrist_offset": [
+    0,
+    -188
+  ],
+  "clips": {
+    "capture": [
+      0,
+      7
+    ],
+    "lift": [
+      7,
+      20
+    ],
+    "charge": [
+      20,
+      25
+    ],
+    "crush": [
+      26,
+      31
+    ],
+    "release": [
+      32,
+      41
+    ]
+  },
+  "cues": {
+    "catch": 7,
+    "lift": 20,
+    "impact": 26,
+    "release": 32,
+    "finish": 41
+  },
+  "layers": [
+    {
+      "name": "Back",
+      "file": "grip_palm.png",
+      "columns": 7,
+      "rows": 12,
+      "cell": [
+        256,
+        192
+      ],
+      "pivot": [
+        128,
+        132
+      ],
+      "paired": true
+    },
+    {
+      "name": "Xiaoyi",
+      "file": "grip_actor.png",
+      "columns": 7,
+      "rows": 6,
+      "cell": [
+        80,
+        80
+      ],
+      "pivot": [
+        40,
+        56
+      ],
+      "paired": false
+    },
+    {
+      "name": "Digits",
+      "file": "grip_digits.png",
+      "columns": 7,
+      "rows": 12,
+      "cell": [
+        256,
+        192
+      ],
+      "pivot": [
+        128,
+        132
+      ],
+      "paired": true
+    },
+    {
+      "name": "Break",
+      "file": "grip_discharge.png",
+      "columns": 7,
+      "rows": 6,
+      "cell": [
+        352,
+        288
+      ],
+      "pivot": [
+        176,
+        160
+      ],
+      "paired": false
+    }
+  ]
+}

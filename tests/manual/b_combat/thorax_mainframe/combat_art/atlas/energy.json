@@ -1,0 +1,49 @@
+{
+  "cell": [
+    176,
+    160
+  ],
+  "pivot": [
+    90,
+    84
+  ],
+  "columns": 12,
+  "clips": {
+    "pulse": {
+      "start": 0,
+      "count": 12,
+      "fps": 24,
+      "loop": true
+    },
+    "sphere": {
+      "start": 12,
+      "count": 12,
+      "fps": 24,
+      "loop": true
+    },
+    "surge": {
+      "start": 24,
+      "count": 12,
+      "fps": 24,
+      "loop": true
+    },
+    "plate": {
+      "start": 36,
+      "count": 9,
+      "fps": 24,
+      "loop": false
+    },
+    "lure": {
+      "start": 45,
+      "count": 18,
+      "fps": 24,
+      "loop": false
+    },
+    "reticle": {
+      "start": 63,
+      "count": 19,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}
