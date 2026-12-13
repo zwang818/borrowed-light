@@ -164,6 +164,12 @@ func get_shot_origin(mode: int) -> Dictionary:
 	var hit := get_world_2d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var target: Object = preload("res://scenes/weapons/laser_trace.gd").damage_receiver(hit.collider)
+		if (mode == AttackMode.SCATTER and (hit.collider.collision_layer & 1) == 0
+				and is_instance_valid(target) and target.has_method("allows_scatter_presplit")
+				and target.allows_scatter_presplit() and hit.position != global_position):
+			# When the muzzle reaches the armor, start the fan on the player's side of the contact.
+			var start := Vector2(hit.position).move_toward(global_position, 6.0)
+			return {"position": start, "blocked": false, "target": null}
 		if (hit.collider.collision_layer & 1) != 0 or not is_instance_valid(target) or not target.has_method("apply_damage"):
 			target = null
 		return {"position": hit.position, "blocked": true, "target": target, "normal": hit.normal}

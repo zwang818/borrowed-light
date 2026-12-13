@@ -13,6 +13,7 @@ const CLIPS := [
 ]
 const HEAVY_SPEED := 520.0
 const SPLIT_DISTANCE := 130.0
+const TARGET_SPLIT_LEAD := 32.0
 const FRAGMENT_SPEED := 650.0
 const FRAGMENT_RANGE := 152.0
 const ANGLES := [-28.0, -14.0, 0.0, 14.0, 28.0]
@@ -24,6 +25,7 @@ enum Clip { HEAVY, SPLIT, FRAGMENT, BLAST }
 class Pellet:
 	var art: AnimatedSprite2D
 	var direction: Vector2
+	var index := 0
 	var remaining := FRAGMENT_RANGE
 	var excluded: Array[RID] = []
 	var excluded_actor: Node2D
@@ -108,15 +110,25 @@ func damageable_actor(contact: Dictionary) -> Node2D:
 
 func advance_heavy(delta: float) -> void:
 	var travelled := minf(delta * HEAVY_SPEED, heavy_remaining)
-	var end := heavy.global_position + global_transform.x.normalized() * travelled
-	var contact := cast(heavy.global_position, end)
+	var from := heavy.global_position
+	var axis := global_transform.x.normalized()
+	var end := from + axis * travelled
+	var contact := cast(from, end + axis * TARGET_SPLIT_LEAD)
 	if not contact.is_empty():
-		resolve_shell(contact.position, damageable_actor(contact), contact.normal)
-	else:
-		heavy.global_position = end
-		heavy_remaining -= travelled
-		if heavy_remaining <= 0.00001:
-			split_shell(end, null)
+		var actor := damageable_actor(contact)
+		var distance := from.distance_to(contact.position)
+		if actor != null and actor.has_method("allows_scatter_presplit") and actor.allows_scatter_presplit():
+			# This ray meets the armor before any wall. Leave room for the whole fan.
+			var split_distance := clampf(distance - TARGET_SPLIT_LEAD, 0.0, travelled)
+			split_shell(from + axis * split_distance, null)
+			return
+		if distance <= travelled + 0.00001:
+			resolve_shell(contact.position, actor, contact.normal)
+			return
+	heavy.global_position = end
+	heavy_remaining -= travelled
+	if heavy_remaining <= 0.00001:
+		split_shell(end, null)
 
 
 func resolve_shell(at: Vector2, actor: Node2D, normal: Vector2) -> void:
@@ -145,6 +157,7 @@ func split_shell(at: Vector2, first_actor: Node2D) -> void:
 func add_pellet(at: Vector2, direction: Vector2, remaining: float, excluded_actor: Node2D) -> void:
 	var pellet := Pellet.new()
 	pellet.direction = direction
+	pellet.index = pellets.size()
 	pellet.remaining = remaining
 	pellet.excluded_actor = excluded_actor
 	if is_instance_valid(excluded_actor):
@@ -178,9 +191,12 @@ func advance_pellet(pellet: Pellet, delta: float) -> bool:
 		var normal: Vector2 = contact.normal
 		if normal.is_zero_approx():
 			normal = -pellet.direction
+		var fragment_impact := is_instance_valid(actor) and actor.has_method("receive_scatter_fragment")
 		var surface_impact := is_instance_valid(actor) and actor.has_method("receive_scatter_contact")
 		if is_instance_valid(actor):
-			if surface_impact:
+			if fragment_impact:
+				actor.receive_scatter_fragment(1, get_instance_id(), pellet.index, contact.position, normal)
+			elif surface_impact:
 				actor.receive_scatter_contact(1, get_instance_id(), contact.position, normal)
 			elif actor.has_method("receive_scatter_hit"):
 				actor.receive_scatter_hit(1, get_instance_id())
@@ -188,7 +204,7 @@ func advance_pellet(pellet: Pellet, delta: float) -> bool:
 				actor.take_weapon_contact(1, contact.position)
 			elif actor.has_method("apply_damage"):
 				actor.apply_damage(1)
-		if not surface_impact:
+		if not (fragment_impact or surface_impact):
 			blast(contact.position, normal if actor == null else Vector2.ZERO)
 		fragment_resolved.emit(&"enemy" if actor != null else &"wall", contact.position, actor)
 	else:
