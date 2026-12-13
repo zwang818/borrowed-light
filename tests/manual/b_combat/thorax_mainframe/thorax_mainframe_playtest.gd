@@ -100,6 +100,9 @@ func _ready() -> void:
 		await get_tree().process_frame
 	player.equip_thermal_module(false)
 	boss.configure_room(self)
+	var music := preload("res://scenes/gameplay/thorax_music.gd").new()
+	add_child(music)
+	music.bind_boss(self)
 	intro_seen = STARTS.is_practice(start_point)
 	boss.health_changed.connect(_on_health_changed)
 	boss.phase_changed.connect(_on_phase_changed)

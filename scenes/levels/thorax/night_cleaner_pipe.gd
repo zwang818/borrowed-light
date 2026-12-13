@@ -29,3 +29,15 @@ func _draw() -> void:
 	var indicator := Color("f3ac75") if warning else Color("6c574e")
 	draw_rect(Rect2(-30, -3, 3, 5), indicator)
 	draw_rect(Rect2(25, -3, 3, 5), indicator)
+	for x in range(-20,23,6):
+		draw_line(Vector2(x,-4),Vector2(x-3,5),Color("22324b"),2)
+		draw_line(Vector2(x+1,-4),Vector2(x-2,3),Color("405470"),1)
+	for side in [-1,1]:
+		for y in [-7,7]:
+			var point := Vector2(side*26,y)
+			draw_circle(point,2.3,Color("0c1423"))
+			draw_circle(point,1.3,Color("cea36b"))
+		for i in 3:
+			var p := Vector2(side*(9+i*5),10)
+			draw_line(p,p+Vector2(2,-3),Color("bf9053"),2)
+	draw_line(Vector2(-21,-9),Vector2(19,-10),Color("8193ac"),1.5)

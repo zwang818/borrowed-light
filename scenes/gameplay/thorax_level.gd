@@ -275,6 +275,8 @@ func is_entry_ready() -> bool:
 
 
 func on_entry_revealed() -> void:
+	if not has_node("ThoraxMusic"):
+		add_child(preload("res://scenes/gameplay/thorax_music.gd").new())
 	if player.is_dead:
 		_on_player_died()
 	elif not transfer_payload.is_empty() or save_data.is_empty():

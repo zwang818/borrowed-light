@@ -38,6 +38,7 @@ var _nearby_switch: Marker2D
 var _guide_labels: Array[Label] = []
 
 func _ready() -> void:
+	add_child(preload("res://scenes/gameplay/thorax_music.gd").new())
 	DisplayServer.window_set_title("借光 · 胸腔场景")
 	RenderingServer.set_default_clear_color(Color("090c19"))
 	$Overlay/Panel/Margin/Rows/Controls.add_theme_font_override("font", LABEL_FONT)
