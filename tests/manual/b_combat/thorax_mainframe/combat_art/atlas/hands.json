@@ -1,0 +1,91 @@
+{
+  "cell": [
+    240,
+    176
+  ],
+  "pivot": [
+    120,
+    16
+  ],
+  "columns": 12,
+  "clips": {
+    "lift_l": {
+      "start": 0,
+      "count": 18,
+      "fps": 24,
+      "loop": false
+    },
+    "lift_r": {
+      "start": 18,
+      "count": 18,
+      "fps": 24,
+      "loop": false
+    },
+    "drop_l": {
+      "start": 36,
+      "count": 5,
+      "fps": 24,
+      "loop": false
+    },
+    "drop_r": {
+      "start": 41,
+      "count": 5,
+      "fps": 24,
+      "loop": false
+    },
+    "hit_l": {
+      "start": 46,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "hit_r": {
+      "start": 58,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "sweep_l": {
+      "start": 70,
+      "count": 18,
+      "fps": 24,
+      "loop": false
+    },
+    "sweep_r": {
+      "start": 88,
+      "count": 18,
+      "fps": 24,
+      "loop": false
+    },
+    "clap_l": {
+      "start": 106,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "clap_r": {
+      "start": 118,
+      "count": 12,
+      "fps": 24,
+      "loop": false
+    },
+    "trap_l": {
+      "start": 130,
+      "count": 24,
+      "fps": 24,
+      "loop": true
+    },
+    "brace_l": {
+      "start": 154,
+      "count": 24,
+      "fps": 24,
+      "loop": true
+    },
+    "brace_r": {
+      "start": 178,
+      "count": 24,
+      "fps": 24,
+      "loop": true
+    }
+  }
+}

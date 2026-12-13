@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://tests/manual/b_combat/thorax_mainframe/thorax_mainframe_playtest.tscn" id="1_room"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/four_phase/maintenance/practice.gd" id="2_entry"]
+
+[node name="MaintenancePractice" instance=ExtResource("1_room")]
+script = ExtResource("2_entry")

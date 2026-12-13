@@ -1,0 +1,564 @@
+{
+  "wrist_vent": {
+    "texture": "wrist_vent.png",
+    "frame_size": [
+      92,
+      76
+    ],
+    "grid": [
+      5,
+      3
+    ],
+    "origin": [
+      46,
+      62
+    ],
+    "filter": "nearest",
+    "frames": [
+      {
+        "rect": [
+          0,
+          0,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          92,
+          0,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          184,
+          0,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          276,
+          0,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          368,
+          0,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          76,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          92,
+          76,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          184,
+          76,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          276,
+          76,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          368,
+          76,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          152,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          92,
+          152,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          184,
+          152,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          276,
+          152,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          368,
+          152,
+          92,
+          76
+        ],
+        "duration_ms": 50
+      }
+    ],
+    "clips": {
+      "main": {
+        "frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14
+        ],
+        "loop": false
+      }
+    }
+  },
+  "palm_contact": {
+    "texture": "palm_contact.png",
+    "frame_size": [
+      168,
+      72
+    ],
+    "grid": [
+      5,
+      3
+    ],
+    "origin": [
+      84,
+      48
+    ],
+    "filter": "nearest",
+    "frames": [
+      {
+        "rect": [
+          0,
+          0,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          168,
+          0,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          336,
+          0,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          504,
+          0,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          672,
+          0,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          72,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          168,
+          72,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          336,
+          72,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          504,
+          72,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          672,
+          72,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          144,
+          168,
+          72
+        ],
+        "duration_ms": 50
+      }
+    ],
+    "clips": {
+      "main": {
+        "frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "loop": false
+      }
+    }
+  },
+  "optic_charge": {
+    "texture": "optic_charge.png",
+    "frame_size": [
+      88,
+      72
+    ],
+    "grid": [
+      5,
+      3
+    ],
+    "origin": [
+      44,
+      36
+    ],
+    "filter": "nearest",
+    "frames": [
+      {
+        "rect": [
+          0,
+          0,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          88,
+          0,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          176,
+          0,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          264,
+          0,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          352,
+          0,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          72,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          88,
+          72,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          176,
+          72,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          264,
+          72,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          352,
+          72,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          144,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          88,
+          144,
+          88,
+          72
+        ],
+        "duration_ms": 50
+      }
+    ],
+    "clips": {
+      "main": {
+        "frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "loop": false
+      }
+    }
+  },
+  "short_pulse": {
+    "texture": "short_pulse.png",
+    "frame_size": [
+      216,
+      68
+    ],
+    "grid": [
+      5,
+      2
+    ],
+    "origin": [
+      23,
+      34
+    ],
+    "filter": "nearest",
+    "direction": "positive_x",
+    "reference_length": 180,
+    "frames": [
+      {
+        "rect": [
+          0,
+          0,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          216,
+          0,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          432,
+          0,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          648,
+          0,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          864,
+          0,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          0,
+          68,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          216,
+          68,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      },
+      {
+        "rect": [
+          432,
+          68,
+          216,
+          68
+        ],
+        "duration_ms": 50
+      }
+    ],
+    "clips": {
+      "main": {
+        "frames": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "loop": false
+      }
+    }
+  }
+}

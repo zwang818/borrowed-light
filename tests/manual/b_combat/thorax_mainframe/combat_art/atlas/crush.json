@@ -1,0 +1,25 @@
+{
+  "cell": [
+    480,
+    320
+  ],
+  "pivot": [
+    240,
+    196
+  ],
+  "columns": 8,
+  "clips": {
+    "break_l": {
+      "start": 0,
+      "count": 24,
+      "fps": 24,
+      "loop": false
+    },
+    "break_r": {
+      "start": 24,
+      "count": 24,
+      "fps": 24,
+      "loop": false
+    }
+  }
+}

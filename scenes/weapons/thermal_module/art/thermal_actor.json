@@ -1,0 +1,968 @@
+{
+  "axis": "+X",
+  "coordinates": "frame-local pixels, top-left origin",
+  "texture_filter": "nearest",
+  "grid": [
+    8,
+    5
+  ],
+  "arm": {
+    "file": "xiaoyi_thermal_arm.png",
+    "frame_size": [
+      64,
+      32
+    ],
+    "shoulder": [
+      9,
+      17
+    ]
+  },
+  "animations": {
+    "quick_mount": {
+      "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "duration_ms": 545,
+      "loop": false
+    },
+    "ready": {
+      "frames": [
+        6
+      ],
+      "duration_ms": 120,
+      "loop": false
+    },
+    "tank_ignite": {
+      "frames": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "duration_ms": 785,
+      "loop": false
+    },
+    "spray_start": {
+      "frames": [
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "duration_ms": 365,
+      "loop": false
+    },
+    "spray_hold": {
+      "frames": [
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "duration_ms": 536,
+      "loop": true
+    },
+    "spray_end": {
+      "frames": [
+        29,
+        30,
+        31,
+        32,
+        33,
+        34
+      ],
+      "duration_ms": 455,
+      "loop": false
+    }
+  },
+  "frames": [
+    {
+      "index": 0,
+      "duration_ms": 100,
+      "arm_rect": [
+        0,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": null,
+      "east_rect": [
+        0,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": null,
+      "preview_aim_deg": 10
+    },
+    {
+      "index": 1,
+      "duration_ms": 85,
+      "arm_rect": [
+        64,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        53,
+        10
+      ],
+      "east_rect": [
+        96,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        76,
+        44
+      ],
+      "preview_aim_deg": 10
+    },
+    {
+      "index": 2,
+      "duration_ms": 75,
+      "arm_rect": [
+        128,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        50,
+        13
+      ],
+      "east_rect": [
+        192,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        72,
+        46
+      ],
+      "preview_aim_deg": 10
+    },
+    {
+      "index": 3,
+      "duration_ms": 65,
+      "arm_rect": [
+        192,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        47,
+        15
+      ],
+      "east_rect": [
+        288,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        69,
+        48
+      ],
+      "preview_aim_deg": 10
+    },
+    {
+      "index": 4,
+      "duration_ms": 100,
+      "arm_rect": [
+        256,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        384,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        65,
+        49
+      ],
+      "preview_aim_deg": 10,
+      "event": "latch_snap"
+    },
+    {
+      "index": 5,
+      "duration_ms": 120,
+      "arm_rect": [
+        320,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        480,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        62,
+        59
+      ],
+      "preview_aim_deg": 27
+    },
+    {
+      "index": 6,
+      "duration_ms": 120,
+      "arm_rect": [
+        384,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        576,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        62,
+        59
+      ],
+      "preview_aim_deg": 27
+    },
+    {
+      "index": 7,
+      "duration_ms": 85,
+      "arm_rect": [
+        448,
+        0,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        672,
+        0,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        62,
+        59
+      ],
+      "preview_aim_deg": 27
+    },
+    {
+      "index": 8,
+      "duration_ms": 80,
+      "arm_rect": [
+        0,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        0,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        65,
+        53
+      ],
+      "preview_aim_deg": 17
+    },
+    {
+      "index": 9,
+      "duration_ms": 85,
+      "arm_rect": [
+        64,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        96,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        48
+      ],
+      "preview_aim_deg": 9
+    },
+    {
+      "index": 10,
+      "duration_ms": 90,
+      "arm_rect": [
+        128,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        192,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        48
+      ],
+      "preview_aim_deg": 9,
+      "event": "ignition_burst"
+    },
+    {
+      "index": 11,
+      "duration_ms": 90,
+      "arm_rect": [
+        192,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        288,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        48
+      ],
+      "preview_aim_deg": 9
+    },
+    {
+      "index": 12,
+      "duration_ms": 95,
+      "arm_rect": [
+        256,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        384,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        48
+      ],
+      "preview_aim_deg": 9
+    },
+    {
+      "index": 13,
+      "duration_ms": 95,
+      "arm_rect": [
+        320,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        480,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        48
+      ],
+      "preview_aim_deg": 9
+    },
+    {
+      "index": 14,
+      "duration_ms": 75,
+      "arm_rect": [
+        384,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        576,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        64,
+        54
+      ],
+      "preview_aim_deg": 19
+    },
+    {
+      "index": 15,
+      "duration_ms": 90,
+      "arm_rect": [
+        448,
+        32,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        672,
+        80,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        62,
+        59
+      ],
+      "preview_aim_deg": 27
+    },
+    {
+      "index": 16,
+      "duration_ms": 80,
+      "arm_rect": [
+        0,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        0,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        62,
+        59
+      ],
+      "preview_aim_deg": 27
+    },
+    {
+      "index": 17,
+      "duration_ms": 80,
+      "arm_rect": [
+        64,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        96,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        66,
+        51
+      ],
+      "preview_aim_deg": 14
+    },
+    {
+      "index": 18,
+      "duration_ms": 75,
+      "arm_rect": [
+        128,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        192,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        45
+      ],
+      "preview_aim_deg": 4
+    },
+    {
+      "index": 19,
+      "duration_ms": 65,
+      "arm_rect": [
+        192,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        288,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0,
+      "event": "stream_begin"
+    },
+    {
+      "index": 20,
+      "duration_ms": 65,
+      "arm_rect": [
+        256,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        43,
+        17
+      ],
+      "east_rect": [
+        384,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        66,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 21,
+      "duration_ms": 67,
+      "arm_rect": [
+        320,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        480,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 22,
+      "duration_ms": 67,
+      "arm_rect": [
+        384,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        43,
+        17
+      ],
+      "east_rect": [
+        576,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        66,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 23,
+      "duration_ms": 67,
+      "arm_rect": [
+        448,
+        64,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        43,
+        17
+      ],
+      "east_rect": [
+        672,
+        160,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        66,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 24,
+      "duration_ms": 67,
+      "arm_rect": [
+        0,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        0,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 25,
+      "duration_ms": 67,
+      "arm_rect": [
+        64,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        96,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 26,
+      "duration_ms": 67,
+      "arm_rect": [
+        128,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        43,
+        17
+      ],
+      "east_rect": [
+        192,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        66,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 27,
+      "duration_ms": 67,
+      "arm_rect": [
+        192,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        288,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 28,
+      "duration_ms": 67,
+      "arm_rect": [
+        256,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        384,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 29,
+      "duration_ms": 70,
+      "arm_rect": [
+        320,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        480,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0,
+      "event": "stream_end"
+    },
+    {
+      "index": 30,
+      "duration_ms": 70,
+      "arm_rect": [
+        384,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        576,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 31,
+      "duration_ms": 70,
+      "arm_rect": [
+        448,
+        96,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        672,
+        240,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        43
+      ],
+      "preview_aim_deg": 0
+    },
+    {
+      "index": 32,
+      "duration_ms": 75,
+      "arm_rect": [
+        0,
+        128,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        0,
+        320,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        67,
+        46
+      ],
+      "preview_aim_deg": 5
+    },
+    {
+      "index": 33,
+      "duration_ms": 80,
+      "arm_rect": [
+        64,
+        128,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        96,
+        320,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        65,
+        52
+      ],
+      "preview_aim_deg": 15
+    },
+    {
+      "index": 34,
+      "duration_ms": 90,
+      "arm_rect": [
+        128,
+        128,
+        64,
+        32
+      ],
+      "arm_muzzle": [
+        44,
+        17
+      ],
+      "east_rect": [
+        192,
+        320,
+        96,
+        80
+      ],
+      "east_muzzle": [
+        62,
+        59
+      ],
+      "preview_aim_deg": 27
+    }
+  ]
+}
