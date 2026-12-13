@@ -211,6 +211,21 @@ func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2, powered := false) 
 		draw_polyline(run, SHADOW, 5.2)
 		draw_polyline(run, Color("2d3d58"), 3.0)
 		draw_polyline(highlight, Color("647893"), 0.7)
+	for station in range(30, int(_run_length(path)) - 8, 37):
+		var remaining_distance := float(station)
+		for i in range(1, path.size()):
+			var section := path[i] - path[i-1]
+			if remaining_distance > section.length():
+				remaining_distance -= section.length()
+				continue
+			var axis := section.normalized()
+			var center := path[i-1] + axis * remaining_distance
+			if center.distance_to(clamp_anchor) > 9.0:
+				var normal := axis.orthogonal() * 4.6
+				draw_line(center-normal,center+normal,SHADOW,4.5)
+				draw_line(center-normal,center+normal,Color("8a7257"),2.6)
+				draw_line(center-normal*0.65,center,Color("dabb84"),1.6)
+			break
 	if powered:
 		var lit_tip := PackedVector2Array([path[0] + Vector2(0, 2.2)])
 		var remaining := INF if _core_illuminate_run else 55.0
@@ -245,3 +260,9 @@ func _rounded(points: PackedVector2Array, reach: float) -> PackedVector2Array:
 			result.append(pre.lerp(p, t).lerp(p.lerp(post, t), t))
 	result.append(points[-1])
 	return result
+
+func _run_length(path: PackedVector2Array) -> float:
+	var length := 0.0
+	for i in range(1,path.size()):
+		length += path[i-1].distance_to(path[i])
+	return length

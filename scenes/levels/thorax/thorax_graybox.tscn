@@ -29,6 +29,17 @@
 [ext_resource type="Script" path="res://scenes/levels/thorax/night_cleaner_pipe.gd" id="night_pipe"]
 
 
+[ext_resource type="Script" path="res://scenes/levels/thorax/thorax_inlay.gd" id="inlay"]
+[ext_resource type="Shader" path="res://scenes/levels/thorax/thorax_finish.gdshader" id="finish"]
+
+[ext_resource type="Shader" path="res://scenes/levels/thorax/thorax_etching.gdshader" id="etching"]
+
+[sub_resource type="ShaderMaterial" id="EtchedMetal"]
+shader = ExtResource("etching")
+
+[sub_resource type="ShaderMaterial" id="FinishedSteel"]
+shader = ExtResource("finish")
+
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_beacon"]
 resource_local_to_scene = true
 shader = ExtResource("5_beacon")
@@ -98,21 +109,25 @@ build_mode = 1
 [node name="Facilities" type="Node2D" parent="."]
 
 [node name="LeftDrumBank" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(99.64, 471.88, 161.68, 366.6, 283.88, 329, 370.36, 268.84, 406.08, 208.68, 507.6, 206.8, 556.48, 144.76, 652.36, 141, 742.6, 186.12, 799, 206.8, 876.08, 227.48, 887.36, 295.16, 829.08, 323.36, 783.96, 347.8, 714.4, 396.68, 646.72, 423, 607.24, 464.36, 633.56, 490.68, 629.8, 622.28, 599.72, 695.6, 537.68, 735.08, 453.08, 757.64, 282, 765.16, 261.32, 665.52, 176.72, 658, 103.4, 607.24, 78.96, 564)
 color = Color(0.26, 0.35, 0.50, 1)
 
 [node name="LeftSwitchingStation" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(125.96, 1069.72, 169.2, 1034, 315.84, 1022.72, 377.88, 1050.92, 406.08, 1088.52, 404.2, 1135.52, 312.08, 1158.08, 261.32, 1180.64, 188, 1176.88, 131.6, 1143.04)
 color = Color(0.26, 0.35, 0.50, 1)
 
 [node name="LeftInnerIsland" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(562.12, 851.64, 611, 812.16, 787.72, 799, 849.76, 819.68, 883.6, 855.4, 891.12, 896.76, 846, 924.96, 603.48, 923.08, 564, 900.52)
 color = Color(0.26, 0.35, 0.50, 1)
 
 [node name="LeftOuterIsland" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(667.4, 1131.76, 710.64, 1094.16, 874.2, 1090.4, 924.96, 1131.76, 924.96, 1169.36, 879.84, 1197.56, 714.4, 1195.68, 667.4, 1171.24)
 color = Color(0.26, 0.35, 0.50, 1)
@@ -123,16 +138,19 @@ polygon = PackedVector2Array(2333.08, 535.8, 2363.16, 471.88, 2404.52, 411.72, 2
 color = Color(0.26, 0.35, 0.50, 1)
 
 [node name="RightNorthRack" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(2404.52, 906.16, 2562.44, 778.32, 2648.92, 750.12, 2677.12, 772.68, 2671.48, 844.12, 2573.72, 926.84, 2455.28, 970.08, 2400.76, 945.64)
 color = Color(0.26, 0.35, 0.50, 1)
 
 [node name="RightSouthRack" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(2381.96, 1131.76, 2524.84, 1011.44, 2613.2, 996.4, 2652.68, 1028.36, 2658.32, 1081, 2575.6, 1154.32, 2491, 1203.2, 2391.36, 1208.84, 2366.92, 1184.4)
 color = Color(0.26, 0.35, 0.50, 1)
 
 [node name="RightInnerIsland" parent="Facilities" instance=ExtResource("2_wall")]
+material = SubResource("FinishedSteel")
 self_modulate = Color(1, 1, 1, 0)
 polygon = PackedVector2Array(1927, 953.16, 1985.28, 908.04, 2167.64, 900.52, 2227.8, 924.96, 2242.84, 970.08, 2210.88, 1013.32, 1981.52, 1015.2, 1930.76, 990.76)
 color = Color(0.26, 0.35, 0.50, 1)
@@ -229,6 +247,10 @@ z_index = -3
 scale = Vector2(1.88, 1.88)
 script = ExtResource("8_structure")
 
+[node name="Mounts" type="Node2D" parent="Art"]
+script = ExtResource("inlay")
+material = SubResource("EtchedMetal")
+
 [node name="EdgingAndCables" type="Node2D" parent="Art"]
 scale = Vector2(1.88, 1.88)
 script = ExtResource("8_structure")
@@ -283,42 +305,53 @@ texture = SubResource("AtlasTexture_grate")
 centered = false
 
 [node name="LeftDrumBank" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(75.2000, 95.8800)
 scale = Vector2(2.0997, 1.7021)
 texture = ExtResource("drums")
 centered = false
 
+[node name="DrumInlay" type="Node2D" parent="Art"]
+script = ExtResource("inlay")
+material = SubResource("EtchedMetal")
+
 [node name="LeftSwitchingStation" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(125.9600, 1002.0400)
 scale = Vector2(0.7864, 0.5512)
 texture = ExtResource("station")
 centered = false
 
 [node name="LeftInnerIsland" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(560.2400, 765.1600)
 scale = Vector2(0.7757, 0.5743)
 texture = ExtResource("island")
 centered = false
 
 [node name="LeftOuterIsland" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(661.7600, 1054.6800)
 scale = Vector2(0.6223, 0.5059)
 texture = ExtResource("island")
 centered = false
 
 [node name="RightInnerIsland" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(1925.1200, 887.3600)
 scale = Vector2(0.7581, 0.4717)
 texture = ExtResource("island")
 centered = false
 
 [node name="RightNorthRack" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(2395.1200, 746.3600)
 scale = Vector2(0.7056, 0.5792)
 texture = ExtResource("rack")
 centered = false
 
 [node name="RightSouthRack" type="Sprite2D" parent="Art"]
+material = SubResource("FinishedSteel")
 position = Vector2(2365.0400, 990.7600)
 scale = Vector2(0.7474, 0.5694)
 texture = ExtResource("rack")
@@ -333,14 +366,18 @@ script = ExtResource("right_gantry")
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="TowerLayer" type="Node2D" parent="Art/RightGantry"]
+material = SubResource("FinishedSteel")
 
 [node name="BaffleLayer" type="Node2D" parent="Art/RightGantry"]
+material = SubResource("FinishedSteel")
 z_index = 2
 
 [node name="TrolleyLayer" type="Node2D" parent="Art/RightGantry"]
+material = SubResource("FinishedSteel")
 z_index = 10
 
 [node name="BoomLayer" type="Node2D" parent="Art/RightGantry"]
+material = SubResource("FinishedSteel")
 z_index = 11
 
 [node name="BoomIndicators" type="Node2D" parent="Art/RightGantry/BoomLayer"]
@@ -352,15 +389,21 @@ material = SubResource("CanvasItemMaterial_core_indicators")
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="ConsoleLayer" type="Node2D" parent="Art/RightGantry"]
+material = SubResource("FinishedSteel")
 z_index = 1
 
 [node name="ConsoleIndicators" type="Node2D" parent="Art/RightGantry/ConsoleLayer"]
 material = SubResource("CanvasItemMaterial_core_indicators")
 
+[node name="GantryInlay" type="Node2D" parent="Art"]
+script = ExtResource("inlay")
+material = SubResource("EtchedMetal")
+
 [node name="RightBridgeCabinet" type="Node2D" parent="Art"]
 script = ExtResource("right_bridge_cabinet")
 
 [node name="CabinetLayer" type="Node2D" parent="Art/RightBridgeCabinet"]
+material = SubResource("FinishedSteel")
 z_index = 1
 
 [node name="CabinetIndicators" type="Node2D" parent="Art/RightBridgeCabinet/CabinetLayer"]
@@ -388,12 +431,20 @@ texture = ExtResource("core")
 centered = false
 material = SubResource("ShaderMaterial_beacon")
 
+[node name="GateInlay" type="Node2D" parent="Art"]
+script = ExtResource("inlay")
+material = SubResource("EtchedMetal")
+
 [node name="CoreService" type="Node2D" parent="Art"]
 self_modulate = Color(1.42, 1.39, 1.32, 1)
 script = ExtResource("core_service")
 
 [node name="Indicators" type="Node2D" parent="Art/CoreService"]
 material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="Fascia" type="Node2D" parent="Art"]
+script = ExtResource("inlay")
+material = SubResource("EtchedMetal")
 
 [node name="LeftIsolationChamber" type="Node2D" parent="Art"]
 position = Vector2(644, 468)
@@ -410,18 +461,21 @@ z_index = 2
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="WallsLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+material = SubResource("FinishedSteel")
 z_index = 1
 
 [node name="WallIndicators" type="Node2D" parent="Art/LeftIsolationChamber/WallsLayer"]
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="ConsoleLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+material = SubResource("FinishedSteel")
 z_index = 1
 
 [node name="ConsoleIndicators" type="Node2D" parent="Art/LeftIsolationChamber/ConsoleLayer"]
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="CanopyLayer" type="Node2D" parent="Art/LeftIsolationChamber"]
+material = SubResource("FinishedSteel")
 z_index = 11
 
 [node name="CanopyIndicators" type="Node2D" parent="Art/LeftIsolationChamber/CanopyLayer"]
@@ -436,10 +490,16 @@ script = ExtResource("left_bridge_cabinet")
 material = SubResource("CanvasItemMaterial_core_indicators")
 
 [node name="CabinetLayer" type="Node2D" parent="Art/LeftBridgeCabinet"]
+material = SubResource("FinishedSteel")
 z_index = 1
 
 [node name="CabinetIndicators" type="Node2D" parent="Art/LeftBridgeCabinet/CabinetLayer"]
 material = SubResource("CanvasItemMaterial_core_indicators")
+
+[node name="ChamberInlay" type="Node2D" parent="Art"]
+z_index = 1
+script = ExtResource("inlay")
+material = SubResource("EtchedMetal")
 
 [node name="Reservations" type="Node2D" parent="."]
 visible = false
