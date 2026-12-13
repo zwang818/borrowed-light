@@ -236,7 +236,16 @@ func check_legacy_thorax() -> bool:
 	var lighting_switch = room.map.get_node("Markers/RightNearSwitch")
 	if not expect(await walk_near(lighting_switch.global_position, 39.0), "Could not walk to the first ordinary lighting switch"):
 		return false
+	await physics_frame
+	var cue = room.breaker_points[lighting_switch]
+	if not expect(room.breaker_points.size() == 4 and cue.visible and cue._rectangle_focused, "Ready breaker shows the gold E cue"):
+		return false
+	if not await capture("breaker"):
+		return false
 	await press(&"interact")
+	await physics_frame
+	if not expect(not cue.visible, "A powered breaker has no interaction cue"):
+		return false
 	var circuit: String = lighting_switch.object_id
 	var old := SAVE.read_save(save_path)
 	if not expect(room.lighting.is_switch_on(circuit) and old.snapshot.room.lit_switches.has(circuit),
@@ -444,6 +453,13 @@ func check_wake_and_dialogue() -> bool:
 		return false
 	if not expect(await walk_near(rescue.get_objective_position()), "Approach the damaged twin in the formal map"):
 		return false
+	await physics_frame
+	if not expect(room.switch_prompt.visible and room.switch_prompt.label.text.ends_with("检查受损的机器人")
+			and room.switch_prompt.size.is_equal_approx(Vector2(392, 34)), "Inspection uses the shared action strip"):
+		return false
+	if not expect(rescue.interaction_cue.visible and rescue.interaction_cue._rectangle_focused
+			and not rescue.get_node("TwinObjective").visible, "Gold E cue replaces the twin diamond"):
+		return false
 	if not await capture("inspect"):
 		return false
 	if not await advance_to(phase.POWER_SWITCH, "inspect the damaged twin"):
@@ -466,6 +482,7 @@ func check_wake_and_dialogue() -> bool:
 	var lamps = room.lighting.lit_switch_ids()
 	var selected: int = player.selected_mode
 	if not expect(rescue.is_dialogue_open() and not player.controls_enabled
+			and not room.switch_prompt.is_visible_in_tree() and not room.status.is_visible_in_tree()
 			and xiaoyi_portrait.is_visible_in_tree() and twin_portrait.is_visible_in_tree(),
 			"Both portraits must display and the dialogue must take movement focus"):
 		return false
@@ -611,8 +628,15 @@ func seal_and_collect() -> bool:
 			and chamber.is_sealed() and cabinet.is_unlocked() and not cabinet.is_taken(),
 			"The chest light must go dark before the sealed chamber releases the left bridge"):
 		return false
-	if not await advance_to(phase.SEAT_BRIDGE, "take the left bridge from its physical cabinet"):
+	if not await walk_near(rescue.get_objective_position()):
 		return false
+	await press(&"interact")
+	if not expect(rescue.is_dialogue_open() and not rescue.has_left_bridge, "Cabinet dialogue before pickup"):
+		return false
+	await press(&"interact")
+	if not expect(room.item_acquisition.visible, "Award after dialogue"):
+		return false
+	room.item_acquisition.dismiss()
 	var saved := SAVE.read_save(save_path)
 	return expect(cabinet.is_taken() and rescue.has_left_bridge and not rescue.right_control_powered
 		and saved.snapshot.room.get("thorax_twin", {}).get("phase") == "SEAT_BRIDGE",
@@ -655,6 +679,9 @@ func check_socket_continue() -> bool:
 	if not expect(await walk_near(socket.global_position), "Walk to the actual central left bridge socket"):
 		return false
 	await press(&"interact")
+	if not expect(room.item_submission.visible, "Confirm left bridge submission"):
+		return false
+	room.item_submission._confirm.pressed.emit()
 	if not expect(await until(func(): return rescue.phase == phase.COMPLETE, 110)
 			and not rescue.has_left_bridge and right_bridge_energized() and power_events == [true],
 			"Using the central socket must seat the bridge and emit exactly one true right-control event"):
@@ -688,7 +715,7 @@ func check_socket_continue() -> bool:
 
 func restored_lighting_matches(saved: Dictionary) -> bool:
 	var timed: Array[String] = []
-	for name in ["LeftNearSwitch", "LeftFarSwitch"]:
+	for name in ["LeftNearSwitch", "LeftFarSwitch", "RightNearSwitch", "RightFarSwitch"]:
 		timed.append(room.map.get_node("Markers/" + name).object_id)
 	var saved_lamps: Array = saved.get("lit_switches", [])
 	var current_lamps: Array = room.lighting.lit_switch_ids()

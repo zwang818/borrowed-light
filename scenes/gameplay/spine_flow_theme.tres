@@ -3,9 +3,10 @@
 [ext_resource type="FontFile" uid="uid://dmm1ng6gqrbwv" path="res://assets/fonts/noto_sans_sc_spine_flow.ttf" id="1_font"]
 [ext_resource type="FontFile" uid="uid://db60oy3wh7prc" path="res://assets/fonts/noto_sans_sc_protocol_glyphs.ttf" id="2_glyphs"]
 [ext_resource type="FontFile" uid="uid://d4d81fmk0k0co" path="res://assets/fonts/noto_sans_sc_gameplay_ui.ttf" id="3_gameplay"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_thorax_salvage.ttf" id="4_salvage"]
 
 [sub_resource type="FontVariation" id="FontVariation_spine"]
-fallbacks = Array[Font]([ExtResource("2_glyphs"), ExtResource("3_gameplay")])
+fallbacks = Array[Font]([ExtResource("2_glyphs"), ExtResource("3_gameplay"), ExtResource("4_salvage")])
 base_font = ExtResource("1_font")
 
 [resource]

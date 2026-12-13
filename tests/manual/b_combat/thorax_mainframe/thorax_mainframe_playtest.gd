@@ -57,8 +57,8 @@ var passage_open := false
 var completed := false
 var left_bridge_ready := true
 var right_bridge_ready := true
-@onready var selector := SELECTOR.new()
-@onready var contacts := CONTACTS.new()
+var selector: SELECTOR
+var contacts: CONTACTS
 
 var _encounter_started := false
 var _intro_line_left := 0.0
@@ -78,10 +78,7 @@ func _ready() -> void:
 	_update_camera(0.0, true)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_install_pause_input()
-	add_child(contacts)
-	contacts.setup(self)
-	add_child(selector)
-	selector.setup(self)
+	_setup_practice_tools()
 	player.set_collision_mask_value(FENCE_BIT, true)
 	player.pressure_limited = true
 	player.scatter_unlocked = true
@@ -112,6 +109,15 @@ func _ready() -> void:
 	reset_playtest()
 	entry_ready = true
 	_refresh_hud()
+
+
+func _setup_practice_tools() -> void:
+	contacts = CONTACTS.new()
+	selector = SELECTOR.new()
+	add_child(contacts)
+	contacts.setup(self)
+	add_child(selector)
+	selector.setup(self)
 
 
 func select_start(id: int) -> void:
@@ -175,9 +181,10 @@ func _toggle_pause() -> void:
 
 
 func reset_playtest() -> void:
-	selector.close()
-	if get_tree().paused:
-		get_tree().paused = false
+	if is_instance_valid(selector):
+		selector.close()
+		if get_tree().paused:
+			get_tree().paused = false
 	_paused_panel.hide()
 	_encounter_started = false
 	completed = false

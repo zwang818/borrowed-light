@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Confirms the single blueprint required by the current workbench.
+## Confirms the item required by the current device.
 
 signal confirmed(item: StringName)
 
@@ -12,6 +12,9 @@ const STEEL := Color("17282f")
 var _frame: PanelContainer
 var _preview: TextureRect
 var _item_name: Label
+var _quantity: Label
+var _title: Label
+var _question: Label
 var _cancel: Button
 var _confirm: Button
 var _required_item: StringName
@@ -44,7 +47,7 @@ func _ready() -> void:
 	layout.add_theme_constant_override("separation", 10)
 	_frame.add_child(layout)
 	_build_header(layout)
-	_label(layout, "提交这份图纸，开始装配？", 17, PALE)
+	_question = _label(layout, "", 17, PALE)
 	_build_preview(layout)
 	_build_actions(layout)
 	get_viewport().size_changed.connect(_resize_frame)
@@ -54,9 +57,9 @@ func _build_header(layout: Control) -> void:
 	var header := PanelContainer.new()
 	header.add_theme_stylebox_override("panel", _plate(STEEL, Color("567176"), 5))
 	layout.add_child(header)
-	var title_label := _label(header, "提交图纸", 21, GOLD)
-	title_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	title_label.custom_minimum_size.y = 32
+	_title = _label(header, "", 21, GOLD)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title.custom_minimum_size.y = 32
 
 	var close := _button(header, "×", Color("253b41"), Color("6e8789"), PALE)
 	close.accessibility_name = "关闭"
@@ -78,7 +81,7 @@ func _build_preview(layout: Control) -> void:
 	caption.add_theme_constant_override("separation", 0)
 	layout.add_child(caption)
 	_item_name = _label(caption, "", 16, PALE)
-	_label(caption, "1 / 1", 15, GOLD)
+	_quantity = _label(caption, "", 15, GOLD)
 
 func _build_actions(layout: Control) -> void:
 	var actions := HBoxContainer.new()
@@ -91,9 +94,20 @@ func _build_actions(layout: Control) -> void:
 	_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_confirm.pressed.connect(_confirm_submission)
 
-func present(item: StringName) -> void:
+func present(item: StringName, available := true) -> void:
+	_quantity.text = "1 / 1" if available else "0 / 1"
+	_confirm.disabled = not available
 	_required_item = item
 	var info: Dictionary = CATALOG.ITEMS[item]
+	if item == CATALOG.STARTUP_CHIP:
+		_title.text = "提交启动芯片"
+		_question.text = "将启动芯片插入吊臂控制台？"
+	elif item in [CATALOG.LEFT_BRIDGE, CATALOG.RIGHT_BRIDGE]:
+		_title.text = "提交桥片"
+		_question.text = "将%s插入核心门%s槽？" % [info.name, "左" if item == CATALOG.LEFT_BRIDGE else "右"]
+	else:
+		_title.text = "提交图纸"
+		_question.text = "提交这份图纸，开始装配？"
 	_item_name.text = info.name
 	_preview.texture = info.image
 	if not visible:
@@ -108,7 +122,7 @@ func dismiss() -> void:
 		get_tree().paused = _was_paused
 
 func _confirm_submission() -> void:
-	if not visible:
+	if not visible or _confirm.disabled:
 		return
 	var item := _required_item
 	dismiss()

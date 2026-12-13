@@ -3,6 +3,7 @@ extends RefCounted
 const DEFAULT_PATH := "user://journey_save.json"
 const SCENE := "res://scenes/gameplay/abdomen_level.tscn"
 const SPINE := "res://scenes/gameplay/spine_level.tscn"
+const CORE := "res://scenes/gameplay/core_entry.tscn"
 const THORAX := "res://scenes/gameplay/thorax_level.tscn"
 const ABDOMEN_CHECKPOINT := "p1_first_combat"
 const ABDOMEN_BOSS_CHECKPOINT := "p1_boss_approach"
@@ -30,11 +31,11 @@ static func _read(path: String) -> Dictionary:
 			if data.get("scene") != SCENE or data.has("snapshot"):
 				return {}
 		2:
-			if data.get("scene") not in [SCENE, SPINE, THORAX] or not _valid_snapshot(data.get("snapshot")):
+			if data.get("scene") not in [SCENE, SPINE, THORAX, CORE] or not valid_snapshot(data.get("snapshot")):
 				return {}
 		_:
 			return {}
-	if data.get("scene") in [SPINE, THORAX] and data.get("first_level_cleared") != true:
+	if data.get("scene") in [SPINE, THORAX, CORE] and data.get("first_level_cleared") != true:
 		return {}
 	if not data.get("saved_at") is String or not data.get("ducts") is Array or not data.get("explored") is Array:
 		return {}
@@ -81,11 +82,11 @@ static func resume_scene(data: Dictionary) -> String:
 
 static func before_spine(data: Dictionary) -> Dictionary:
 	var previous := data.duplicate(true)
-	for key in ["spine_flow", "scatter_unlocked", "snapshot"]:
+	for key in ["spine_flow", "scatter_unlocked", "snapshot", "spine_departure"]:
 		previous.erase(key)
 	return previous
 
-static func _valid_snapshot(snapshot: Variant) -> bool:
+static func valid_snapshot(snapshot: Variant) -> bool:
 	if not snapshot is Dictionary or not snapshot.get("player") is Dictionary or not snapshot.get("enemies") is Dictionary:
 		return false
 	var player: Dictionary = snapshot.player

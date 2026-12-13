@@ -48,6 +48,20 @@ func configure(player: Node2D) -> void:
 	show()
 
 
+func enable_right_patrols() -> void:
+	_add_patrol($"../Markers/RightNearSwitch", Vector2(2499, 1271), Rect2(1850, 977, 935, 420))
+	_add_patrol($"../Markers/RightFarSwitch", Vector2(1930, 720), Rect2(1830, 510, 950, 467))
+
+
+func _add_patrol(marker: Marker2D, origin: Vector2, bounds: Rect2) -> void:
+	var pipe := preload("res://scenes/levels/thorax/night_cleaner_pipe.gd").new()
+	add_child(pipe)
+	pipe.global_position = origin
+	var actor := _create_cleaner(marker, pipe, marker.name + "Patrol")
+	actor.configure(_player, origin, bounds, _deck)
+	actor.set_zone_lit(_lighting.is_switch_on(marker.object_id))
+
+
 func enable_escort_battle(rescue: Node2D) -> void:
 	if is_instance_valid(blocker):
 		return

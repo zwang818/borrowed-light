@@ -173,12 +173,12 @@ func restore_lit_switches(ids: Array, timed_state: Variant = null) -> void:
 	for marker in _switches:
 		if marker.object_id in ids:
 			if _timed_switches.has(marker.object_id):
-				if not (timed_state is Dictionary):
+				if not (timed_state is Dictionary) or not timed_state.has(marker.object_id):
 					timed_clock.pull(StringName(marker.object_id))
 			else:
 				_active[marker.object_id] = true
 	if timed_state is Dictionary:
-		timed_clock.restore_remaining(timed_state)
+		timed_clock.restore_remaining(timed_clock.snapshot_remaining().merged(timed_state, true))
 	_refresh()
 
 func _refresh() -> void:

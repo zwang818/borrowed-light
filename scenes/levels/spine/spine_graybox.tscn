@@ -3473,6 +3473,14 @@ target_room_id = "p2_thorax_landing"
 target_entry_id = "p2_thorax_entry"
 metadata/preview_target = true
 
+[node name="HaulerSalvage" type="Marker2D" parent="Markers"]
+position = Vector2(10260, -1852)
+script = ExtResource("3_marker")
+object_id = "p2_hauler_salvage"
+object_type = "terminal"
+room_id = "p2_spine_upper"
+show_guide = false
+
 [node name="BlueprintDuct" type="Marker2D" parent="Markers" unique_id=1874975790]
 position = Vector2(7690.8013, -968.5302)
 script = ExtResource("3_marker")

@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/gameplay/core_entry.gd" id="1_core"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="Script" path="res://scenes/gameplay/thorax_player.gd" id="3_actor"]
+[ext_resource type="Theme" path="res://scenes/gameplay/spine_flow_theme.tres" id="4_theme"]
+
+[node name="CoreEntry" type="Node2D"]
+script = ExtResource("1_core")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector2(0, 156)
+script = ExtResource("3_actor")
+
+[node name="Camera" type="Camera2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Title" type="Label" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 40.0
+offset_bottom = 82.0
+theme = ExtResource("4_theme")
+theme_override_colors/font_color = Color(1, 0.85, 0.58, 1)
+theme_override_font_sizes/font_size = 24
+text = "第四关   ·   核心接口"
+horizontal_alignment = 1

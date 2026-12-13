@@ -13,6 +13,7 @@ const LEVEL_CARDS := {
 	"res://scenes/gameplay/spine_level.tscn": SPINE_CARD,
 	"res://scenes/gameplay/spine_story_playtest.tscn": SPINE_CARD,
 	"res://scenes/gameplay/thorax_level.tscn": THORAX_CARD,
+	"res://scenes/gameplay/thorax_finale.tscn": THORAX_CARD,
 }
 const FRAME_CACHE := preload("res://scenes/gameplay/prepared_sprite_frames.gd")
 var minimum_seconds := 3.0

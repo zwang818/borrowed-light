@@ -219,6 +219,10 @@ func _item_card(info: Dictionary) -> Button:
 	var caption := _label(content, 13, TEXT)
 	caption.text = info.name
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if thumbnail.texture == null:
+		thumbnail.hide()
+		caption.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return card
 
 func _select_item(item: StringName) -> void:
@@ -233,6 +237,7 @@ func _select_item(item: StringName) -> void:
 	var info: Dictionary = CATALOG.ITEMS[item]
 	_detail_title.text = info.name
 	_detail_image.texture = info.image
+	_preview_frame.visible = _detail_image.texture != null
 	_description.text = info.description
 
 func _resize_frame() -> void:
