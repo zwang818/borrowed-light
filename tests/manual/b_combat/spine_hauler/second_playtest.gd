@@ -160,7 +160,7 @@ var wrecks: Array[Dictionary] = []
 var covers: Array[CollisionPolygon2D] = []
 signal chase_valve_broken(index: int, at: Vector2)
 signal chase_valve_hit(index: int, remaining: int, at: Vector2)
-const CHASE_VALVE_MAX_HEALTH := 3
+const CHASE_VALVE_MAX_HEALTH := 2
 const CHASE_VALVE_NAMES := ["Valve3", "Valve4", "Valve2", "Valve1"]
 var chase_valves: Array[CollisionPolygon2D] = []
 var barrage_stops := PackedVector2Array()
@@ -543,6 +543,7 @@ func show_story_victory(broken_valves: int) -> void:
 	for index in mini(broken_valves, _chase_fixtures.size()):
 		var fixture := _chase_fixtures[index]
 		fixture.health = 0
+		fixture.shattered = true
 		fixture.visual.hide()
 		fixture.occluder.hide()
 		fixture.art.hide()
@@ -766,10 +767,10 @@ func _prepare_chase_fixtures() -> void:
 		art.name = &"DamageAtlas"
 		visual.get_parent().add_child(art)
 		art.global_transform = Transform2D(0.0, visual.global_position)
-		art.break_impact.connect(_on_chase_valve_break_impact)
+		art.break_impact.connect(_on_chase_valve_break_impact.bind(chase_valves.size() - 1))
 		_chase_fixtures.append({"body": body, "layer": body.collision_layer, "mask": body.collision_mask,
 			"disabled": cover.disabled, "visual": visual, "occluder": occluder, "shadow": occluder.visible,
-			"art": art, "health": CHASE_VALVE_MAX_HEALTH, "projectiles": {}})
+			"art": art, "health": CHASE_VALVE_MAX_HEALTH, "shattered": false, "revision": 0, "projectiles": {}})
 
 	# Measure from the row once so its front keeps the same gap at each stop.
 	var row_offset := _barrage_origin.x - second.to_local(chase_valve_center(0)).x
@@ -803,6 +804,10 @@ func chase_valve_health(index: int) -> int:
 	return int(_chase_fixtures[index].health) if index >= 0 and index < _chase_fixtures.size() else 0
 
 
+func chase_valve_is_shattered(index: int) -> bool:
+	return index >= 0 and index < _chase_fixtures.size() and bool(_chase_fixtures[index].shattered)
+
+
 func chase_valve_clip(index: int) -> StringName:
 	return _chase_fixtures[index].art.clip if index >= 0 and index < _chase_fixtures.size() else &""
 
@@ -810,30 +815,38 @@ func chase_valve_clip(index: int) -> StringName:
 func damage_chase_valve(index: int, wall: Dictionary, at: Vector2, projectile_id: int = 0) -> bool:
 	if stage != Stage.COMBAT or barrage == null or index != barrage.chase_segment or chase_valve_health(index) == 0:
 		return false
+	if wall.get("projectile_kind", &"") not in [&"fireball", &"breach"]:
+		return false
 	var fixture := _chase_fixtures[index]
 	var body: StaticBody2D = fixture.body
 	if wall.get("collider") != body and wall.get("rid", RID()) != body.get_rid():
 		return false
 	var impact_id := projectile_id if projectile_id != 0 else int(wall.get("projectile_id", 0))
-	if impact_id != 0:
-		if fixture.projectiles.has(impact_id):
-			return false
-		fixture.projectiles[impact_id] = true
+	if impact_id == 0 or fixture.projectiles.has(impact_id):
+		return false
+	fixture.projectiles[impact_id] = true
 	var remaining := chase_valve_health(index) - 1
 	fixture.health = remaining
+	fixture.revision += 1
 	fixture.visual.hide()
 	fixture.art.take_hit(remaining, at)
-	if remaining == 0:
-		fixture.occluder.hide()
-		_sync_chase_valve.call_deferred(index)
-		barrage_salvage.register_wreck(index, fixture.art.global_position)
 	chase_valve_hit.emit(index, remaining, at)
-	if remaining == 0:
-		chase_valve_broken.emit(index, at)
 	return remaining == 0
 
 
-func _on_chase_valve_break_impact(at: Vector2) -> void:
+func _on_chase_valve_break_impact(at: Vector2, index: int) -> void:
+	_finalize_chase_valve_shatter.call_deferred(index, _chase_fixtures[index].revision, at)
+
+
+func _finalize_chase_valve_shatter(index: int, revision: int, at: Vector2) -> void:
+	var fixture := _chase_fixtures[index]
+	if fixture.revision != revision or fixture.health != 0 or fixture.shattered:
+		return
+	fixture.shattered = true
+	fixture.occluder.hide()
+	_sync_chase_valve(index)
+	barrage_salvage.register_wreck(index, fixture.art.global_position)
+	chase_valve_broken.emit(index, at)
 	if stage == Stage.COMBAT:
 		_play_at(IMPACT, at, -5.0, 0.78)
 		impact_shake = maxf(impact_shake, 0.17)
@@ -852,7 +865,7 @@ func _refresh_salvage_lamps(_remaining: int) -> void:
 
 func _sync_chase_valve(index: int) -> void:
 	var fixture := _chase_fixtures[index]
-	var broken := chase_valve_health(index) == 0
+	var broken := chase_valve_is_shattered(index)
 	fixture.body.collision_layer = 0 if broken else fixture.layer
 	fixture.body.collision_mask = 0 if broken else fixture.mask
 	chase_valves[index].disabled = broken or bool(fixture.disabled)
@@ -1185,7 +1198,7 @@ func _prepare_breakable_valve2() -> void:
 func cover_is_live(cover: CollisionPolygon2D) -> bool:
 	var index := chase_valves.find(cover)
 	if index >= 0:
-		return chase_valve_health(index) > 0 and not bool(_chase_fixtures[index].disabled)
+		return not chase_valve_is_shattered(index) and not bool(_chase_fixtures[index].disabled)
 	return is_instance_valid(cover) and not cover.disabled and (cover != _valve2 or not valve2_broken)
 
 
@@ -1277,6 +1290,8 @@ func _restart_at(checkpoint: Stage, assembled := false, preserve_player := false
 			for index in _chase_fixtures.size():
 				var fixture := _chase_fixtures[index]
 				fixture.health = CHASE_VALVE_MAX_HEALTH
+				fixture.shattered = false
+				fixture.revision += 1
 				fixture.projectiles.clear()
 				fixture.visual.show()
 				fixture.occluder.visible = fixture.shadow

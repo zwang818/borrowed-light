@@ -253,7 +253,9 @@ func check_stationary_suction() -> bool:
 	assert(room.stage == room.Stage.COMBAT and room.barrage.state in [&"rest", &"aim"])
 	assert(room.barrage.health == 30 and room.barrage.salvage_charge == 0 and room.barrage_art.visible)
 	assert(intake_wrecks.remaining_count() == 0 and not room.suction_sound.playing)
-	assert(room.chase_valve_health(0) == 3 and room.chase_valve_health(3) == 3)
+	assert(room.chase_valves.size() == 4)
+	for index in room.chase_valves.size():
+		assert(room.chase_valve_health(index) == 2 and room.cover_is_live(room.chase_valves[index]))
 	print("SECOND_SUCTION_WRECK_CLIMB_AND_BATTLE_P_PASS pieces=", all_pieces)
 	return true
 
@@ -350,7 +352,9 @@ func retry_stationary_suction(all_pieces: int) -> bool:
 	assert(room.death_menu.page == room.MENUS.Page.CLOSED and not paused)
 	assert(hero.visible and hero.controls_enabled and hero.health == hero.max_health and not hero.is_dead)
 	assert(hero.global_position.is_equal_approx(wreck_checkpoint_start) and room.wrecks == wreck_checkpoint)
-	assert(room.live_ids.is_empty() and not room.capture_art.visible and room.suction_sound.playing)
+	assert(room.live_ids.is_empty() and not room.capture_art.visible)
+	assert(room.barrage_audio.voices.any(func(voice: AudioStreamPlayer2D) -> bool:
+		return voice.playing and voice.get_meta(&"cue", &"") == &"entry/suction"))
 	assert(room.sentry_wreck_intake.remaining_count() == all_pieces and room.barrage.salvage_charge == 0)
 	assert(room.sentry_wreck_intake.framing_points() == wreck_checkpoint_ground)
 	assert(room.sentry_intake_vfx.visible and room.sentry_intake_vfx._contacts.is_empty()
