@@ -144,7 +144,20 @@ func run() -> void:
 		check(thorax.lighting.is_switch_on(switch_id) and thorax.player.pressure == 3 and thorax.player.health == 2
 			and thorax.player.global_position.is_equal_approx(saved_position),
 			"Continue restores the third-level location, lighting and player state")
-		thorax.queue_free()
+		thorax.player.pressure = 0
+		thorax.player.health = 1
+		thorax.player.set_attack_mode(thorax.player.AttackMode.LASER)
+		thorax.menus.toggle_pause()
+		thorax.menus.restart_level_requested.emit()
+		if await wait_for(func(): return current_scene != null and not root.has_node("EntryLoading") and not paused):
+			var fresh = current_scene
+			check(fresh.player.global_position.is_equal_approx(fresh.spawn.global_position) and
+				fresh.player.health == 2 and fresh.player.pressure == 3 and
+				fresh.player.selected_mode == fresh.player.AttackMode.SCATTER and fresh.lighting.lit_switch_ids().is_empty(),
+				"Pause restart restores the original Spine handoff even after Continue")
+			fresh.queue_free()
+		else:
+			check(false, "Pause restart did not return to Thorax")
 		await process_frame
 	SAVE.erase(PATH)
 	print("THORAX JOURNEY CHECK: ", "PASS" if failures.is_empty() else failures)

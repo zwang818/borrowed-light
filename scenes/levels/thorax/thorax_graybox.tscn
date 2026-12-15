@@ -540,6 +540,17 @@ room_id = "p3_thorax"
 footprint = Vector2(22.01, 22.01)
 metadata/role = "spine_arrival"
 
+[node name="SpineServicePassage" type="Marker2D" parent="Markers"]
+position = Vector2(1425.04, 1680)
+script = ExtResource("3_marker")
+object_id = "p3_spine_service_passage"
+object_type = "terminal"
+room_id = "p3_thorax"
+footprint = Vector2(48, 48)
+show_guide = false
+target_room_id = "p2_thorax_landing"
+target_entry_id = "p2_thorax_entry"
+
 [node name="BossRetry" type="Marker2D" parent="Markers"]
 position = Vector2(1423.16, 1364.88)
 script = ExtResource("3_marker")
@@ -588,7 +599,7 @@ target_room_id = "p4_core"
 target_entry_id = "p4_core_entry"
 
 [node name="LeftBridgeSocket" type="Marker2D" parent="Markers"]
-position = Vector2(1272.76, 601.6)
+position = Vector2(1224, 583)
 script = ExtResource("3_marker")
 object_id = "p3_left_bridge_socket"
 object_type = "terminal"
@@ -598,7 +609,7 @@ metadata/role = "bridge_socket"
 linked_ids = Array[String](["p3_core_door"])
 
 [node name="RightBridgeSocket" type="Marker2D" parent="Markers"]
-position = Vector2(1581.08, 601.6)
+position = Vector2(1626, 583)
 script = ExtResource("3_marker")
 object_id = "p3_right_bridge_socket"
 object_type = "terminal"
@@ -608,7 +619,7 @@ metadata/role = "bridge_socket"
 linked_ids = Array[String](["p3_core_door"])
 
 [node name="CoreMaintenanceConsole" type="Marker2D" parent="Markers"]
-position = Vector2(1165, 741)
+position = Vector2(1081.5, 732)
 script = ExtResource("3_marker")
 object_id = "p3_core_maintenance_console"
 object_type = "terminal"

@@ -79,7 +79,7 @@ func _rollback() -> void:
 	tree.current_scene = source
 	source.process_mode = source_mode
 	source_removed = false
-	if source.has_method("flow_transfer_cancelled"): source.flow_transfer_cancelled()
+	if restart_session.is_empty() and source.has_method("flow_transfer_cancelled"): source.flow_transfer_cancelled()
 
 func _fail() -> void:
 	_rollback()
@@ -87,5 +87,5 @@ func _fail() -> void:
 
 func _cancel() -> void:
 	_rollback()
-	if is_instance_valid(source) and source.has_method("flow_transfer_cancelled"): source.flow_transfer_cancelled()
+	if restart_session.is_empty() and is_instance_valid(source) and source.has_method("flow_transfer_cancelled"): source.flow_transfer_cancelled()
 	super._cancel()

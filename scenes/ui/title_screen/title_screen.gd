@@ -129,13 +129,16 @@ func _refresh_archive() -> void:
 	var cleared: bool = has_save and _save_data.get("first_level_cleared", false)
 	var spine_flow := SPINE_FLOW.sanitize(_save_data.get("spine_flow",{}))
 	var in_spine := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.SPINE
-	var in_thorax := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.THORAX
+	var in_core := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.CORE
+	var in_thorax := in_core or (has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.THORAX)
+	var chapter := "第四关 · 核心" if in_core else "第三关 · 胸腔"
 	status_label.visible = cleared or start_scene == null
 	if cleared:
 		status_label.add_theme_font_override("font", preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
 		status_label.text = "腹腔 · 散射制造" if spine_flow.room=="workshop" else ("第二关 · 输能脊柱" if in_spine else "第一关已通关")
 		if in_thorax:
-			status_label.text = "第三关 · 胸腔"
+			status_label.add_theme_font_override("font", preload("res://scenes/gameplay/spine_flow_theme.tres").default_font)
+			status_label.text = chapter
 		elif spine_flow.completed:
 			status_label.add_theme_font_override("font",preload("res://assets/fonts/noto_sans_sc_spine_flow.ttf"))
 			status_label.text = "第二关 · 输能脊柱完成"
@@ -150,8 +153,8 @@ func _refresh_archive() -> void:
 		slot_title.remove_theme_font_override("font")
 	if has_save:
 		if in_thorax:
-			slot_title.add_theme_font_override("font", preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
-			slot_title.text = "第三关 · 胸腔"
+			slot_title.add_theme_font_override("font", preload("res://scenes/gameplay/spine_flow_theme.tres").default_font)
+			slot_title.text = chapter
 		else:
 			slot_title.text = "第二关 · 输能脊柱" if in_spine else "腹腔 · " + ("脉冲机械臂已解锁" if _save_data.pulse_learned else ("已记录图纸" if _save_data.blueprint_known else "旅程起点"))
 		slot.get_node("EmptyHint").text = "%s · 管道 %d/3%s" % [_save_data.saved_at, _save_data.ducts.size(), " · 备份恢复" if _save_data.get("recovered", false) else ""]
@@ -178,7 +181,7 @@ func _continue_journey() -> void:
 		get_tree().remove_meta("journey_session"))
 	get_tree().root.add_child(loading)
 	var destination := JOURNEY_SAVE.resume_scene(data)
-	if destination != JOURNEY_SAVE.THORAX and SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop":
+	if destination not in [JOURNEY_SAVE.THORAX, JOURNEY_SAVE.CORE] and SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop":
 		destination = "res://scenes/gameplay/spine_workshop_visit.tscn"
 	loading.begin(destination)
 

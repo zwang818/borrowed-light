@@ -3,6 +3,7 @@ extends Node2D
 
 signal phase_changed(next_phase: Phase)
 signal right_control_power_changed(powered: bool)
+signal bridge_submission_requested
 signal snapshot_changed
 signal dialogue_changed(open: bool)
 
@@ -54,6 +55,7 @@ const FAREWELL_LINES := [
 @onready var _supply_sound: AudioStreamPlayer2D = $TwinRest/SupplySound
 @onready var _dialogue: Control = $DialogueLayer/TwinDialogue
 @onready var _objective: Node2D = $TwinObjective
+var interaction_cue := preload("res://scenes/gameplay/interaction_point.gd").new()
 
 var phase := Phase.INSPECT
 var has_left_bridge := false
@@ -95,6 +97,10 @@ var _supply_length := 0.0
 
 
 func _ready() -> void:
+	add_child(interaction_cue)
+	interaction_cue.z_index = _objective.z_index
+	interaction_cue.material = $TwinObjective/Outline.material
+	interaction_cue.hide()
 	_cover_clearance.radius = COVER_CLEARANCE_RADIUS
 	twin.action_finished.connect(_on_twin_action_finished)
 	twin.chest_light_extinguished.connect(_on_twin_core_extinguished)
@@ -359,15 +365,36 @@ func _interact_with_story() -> void:
 			_chamber.set_chamber_state(true, true)
 			twin.play_action(&"chest_light_off")
 		Phase.TAKE_BRIDGE:
-			has_left_bridge = true
-			_cabinet.set_cabinet_state(true, true)
-			_set_phase(Phase.SEAT_BRIDGE)
+			_begin_dialogue()
 		Phase.SEAT_BRIDGE:
-			has_left_bridge = false
-			right_control_powered = true
-			_apply_bridge_power()
-			_set_phase(Phase.COMPLETE)
-			right_control_power_changed.emit(true)
+			if bridge_submission_requested.get_connections().is_empty():
+				submit_left_bridge()
+			else:
+				# The modal pauses input before the interact release can arrive.
+				_interaction_held = false
+				bridge_submission_requested.emit()
+
+
+func _collect_left_bridge() -> void:
+	has_left_bridge = true
+	_cabinet.set_cabinet_state(true, true)
+	_set_phase(Phase.SEAT_BRIDGE)
+
+
+func submit_left_bridge(commit: Callable = Callable()) -> void:
+	if phase != Phase.SEAT_BRIDGE or not has_left_bridge:
+		return
+	phase = Phase.COMPLETE
+	if commit.is_valid() and not commit.call():
+		phase = Phase.SEAT_BRIDGE
+		return
+	has_left_bridge = false
+	right_control_powered = true
+	_apply_bridge_power()
+	phase_changed.emit(phase)
+	if not commit.is_valid():
+		snapshot_changed.emit()
+	right_control_power_changed.emit(true)
 
 
 func _connect_backup_supply() -> void:
@@ -401,7 +428,8 @@ func _begin_dialogue() -> void:
 	_player.velocity = Vector2.ZERO
 	if is_instance_valid(_player.pulse_gun):
 		_player.pulse_gun.cancel()
-	twin.face_toward(_player.global_position)
+	if phase != Phase.TAKE_BRIDGE:
+		twin.face_toward(_player.global_position)
 	_show_dialogue_line()
 	dialogue_changed.emit(true)
 
@@ -413,6 +441,9 @@ func _unlock_controls() -> void:
 
 
 func _show_dialogue_line() -> void:
+	if phase == Phase.TAKE_BRIDGE:
+		_dialogue.show_line(&"xiaoyi", "……我会带着你的那一份，去外面。")
+		return
 	var lines := RESCUE_LINES if phase == Phase.TALK else FAREWELL_LINES
 	var entry: Array = lines[_talk_line]
 	var choices := PackedStringArray()
@@ -431,7 +462,13 @@ func _show_dialogue_line() -> void:
 func _advance_dialogue() -> void:
 	if not _dialogue.is_open():
 		return
-	if phase == Phase.TALK and _talk_line < RESCUE_LINES.size() - 1:
+	if phase == Phase.TAKE_BRIDGE:
+		_dialogue.close_dialogue()
+		dialogue_changed.emit(false)
+		_unlock_controls()
+		_interaction_held = false
+		_collect_left_bridge()
+	elif phase == Phase.TALK and _talk_line < RESCUE_LINES.size() - 1:
 		_talk_line += 1
 		_show_dialogue_line()
 	elif phase == Phase.FAREWELL:
@@ -462,6 +499,7 @@ func _on_escort_choice(index: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _player.is_dead:
+		interaction_cue.hide()
 		return
 	match phase:
 		Phase.ESCORT:
@@ -642,7 +680,15 @@ func _set_phase(next_phase: Phase) -> void:
 
 func _update_objective_marker() -> void:
 	var target := get_objective_position()
-	_objective.visible = target.is_finite()
+	# Keep the route diamond for movement and scripted beats only.
+	interaction_cue.visible = phase in INTERACTION_PHASES and target.is_finite() and not _player.is_dead and not is_dialogue_open()
+	if interaction_cue.visible:
+		var height := 60.0 if phase in [Phase.INSPECT, Phase.TALK_READY, Phase.MEET_AT_CHAMBER] else 35.0
+		if phase == Phase.SEAT_BRIDGE:
+			height = 12.0 if _allow_console_insert else 10.0
+		interaction_cue.global_position = target + Vector2.UP * height
+		interaction_cue.set_focused(is_interaction_available())
+	_objective.visible = target.is_finite() and phase not in INTERACTION_PHASES
 	if _objective.visible:
 		var along_route := phase == Phase.ESCORT and escort_cover_state == CoverState.NONE and not _escort_separated()
 		var lift := -8.0 if along_route else -35.0

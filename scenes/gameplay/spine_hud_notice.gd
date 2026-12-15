@@ -1,5 +1,5 @@
 extends PanelContainer
-## Shared styling for the spine's temporary notices.
+## Top status messages for the Spine and Thorax journey HUDs.
 
 var label := Label.new()
 
@@ -23,3 +23,18 @@ func _init(text := "") -> void:
 	add_child(label)
 	hide()
 
+
+static func top_stack(hud: CanvasLayer) -> VBoxContainer:
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	center.offset_left = 24.0
+	center.offset_right = -24.0
+	center.offset_top = 16.0
+	center.offset_bottom = 16.0
+	var notices := VBoxContainer.new()
+	notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notices.add_theme_constant_override("separation", 8)
+	center.add_child(notices)
+	return notices

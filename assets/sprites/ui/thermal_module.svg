@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 160 100">
+  <defs>
+    <linearGradient id="steel" x2="0" y2="1"><stop stop-color="#c8d3d5"/><stop offset=".22" stop-color="#687e92"/><stop offset=".56" stop-color="#384659"/><stop offset="1" stop-color="#192432"/></linearGradient>
+    <linearGradient id="brass" x2="0" y2="1"><stop stop-color="#ffe496"/><stop offset=".32" stop-color="#c68b43"/><stop offset="1" stop-color="#754221"/></linearGradient>
+    <linearGradient id="heat" x2="0" y2="1"><stop stop-color="#da4316"/><stop offset=".44" stop-color="#fff59c"/><stop offset=".64" stop-color="#ffae33"/><stop offset="1" stop-color="#bd3212"/></linearGradient>
+  </defs>
+  <g stroke="#0c1522" stroke-width="2">
+    <path fill="url(#steel)" d="M11 39h26v22H11zM122 35h21l8 7v16l-8 7h-21z"/>
+    <path fill="url(#brass)" d="M17 34h20v32H17zM134 36h7v28h-7z"/>
+    <path fill="url(#steel)" d="M29 24h97l7 8v36l-7 8H29l-6-8V32z"/>
+    <rect x="41" y="29" width="78" height="42" rx="5" fill="#421e1c"/>
+    <rect x="44" y="34" width="72" height="32" rx="4" fill="url(#heat)"/>
+    <path fill="none" stroke="#a3321b" stroke-width="3" d="m52 65 8-30m1 30 8-30m1 30 8-30m1 30 8-30m1 30 8-30m1 30 8-30"/>
+    <path fill="url(#brass)" d="M32 19h16v62H32zM112 19h16v62h-16z"/>
+    <path fill="url(#steel)" d="M39 27h11v46H39zM110 27h11v46h-11z"/>
+    <path stroke="#fff3bb" d="M35 23h10m70 0h10M53 47h54"/>
+    <path stroke="#bfdbed" d="M42 31v20m71-20v20"/>
+  </g>
+</svg>

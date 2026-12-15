@@ -1,0 +1,157 @@
+extends "res://tests/manual/b_combat/thorax_mainframe/combat_art/art_room.gd"
+## The exploration save remains the pre-fight checkpoint until shutdown.
+const JOURNEY := preload("res://scenes/gameplay/journey_save.gd")
+const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
+const LOADING := preload("res://scenes/gameplay/spine_flow_loading.gd")
+var transfer_payload: Dictionary
+var menus := preload("res://scenes/gameplay/game_menus.gd").new()
+var checkpoint_ammo := 0
+var initialized := false
+var console_cue := preload("res://scenes/gameplay/interaction_point.gd").new()
+var controls := preload("res://scenes/gameplay/interaction_hint.gd").new()
+
+
+func _setup_practice_tools() -> void:
+	# No practice starts, contact overlay or debug shortcuts during a journey.
+	pass
+
+
+func _ready() -> void:
+	var data: Dictionary = transfer_payload.get("data", {})
+	checkpoint_ammo = data.get("spine_flow", {}).get("ammo", 0)
+	left_bridge_ready = data.get("snapshot", {}).get("room", {}).get("thorax_twin", {}).get("phase") == "COMPLETE"
+	right_bridge_ready = FLOW.phase(data) == FLOW.READY
+	await super._ready()
+	add_child(console_cue)
+	console_cue.global_position = _console.global_position
+	console_cue.z_index = 12
+	$HUD.add_child(controls)
+	_refresh_player_hud()
+	$Map/Art/RightGantry.set_gantry_state(true, true)
+	$Map/Art/RightBridgeCabinet.set_cabinet_state(true, true)
+	$Map/Art/LeftBridgeCabinet.set_cabinet_state(true, true)
+	$Map/Art/LeftIsolationChamber.set_chamber_state(true, true, true)
+	menus.recovery_player = player
+	menus.bind_achievement_journey(transfer_payload.get("path", ""), data)
+	add_child(menus)
+	menus.retry_requested.connect(_retry)
+	menus.restart_level_requested.connect(_restart_level)
+	menus.title_requested.connect(_home)
+	encounter_completed.connect(_enter_core)
+	player_failed.connect(func(): menus.show_death(true, "重试将回到门左检修台"))
+	passage_opened.connect(_save_shutdown)
+	var close := preload("res://scenes/gameplay/journey_window_close.gd").new()
+	close.save_before_exit = _save_shutdown
+	add_child(close)
+	initialized = true
+
+
+func is_entry_ready() -> bool:
+	return initialized
+
+
+func finish_flow_transfer(_payload: Dictionary) -> bool:
+	return has_required_bridges()
+
+
+func on_entry_revealed() -> void:
+	if boss.start_encounter(player):
+		_encounter_started = true
+		_refresh_hud()
+		encounter_started.emit()
+
+
+func reset_playtest() -> void:
+	super.reset_playtest()
+	player.pressure = checkpoint_ammo
+	player.pressure_changed.emit(player.pressure)
+	player.set_attack_mode(transfer_payload.get("attack_mode", player.AttackMode.LASER))
+
+
+func _refresh_player_hud() -> void:
+	super._refresh_player_hud()
+	if not controls.is_inside_tree():
+		return
+	console_cue.visible = not _encounter_started and not player.is_dead and has_required_bridges()
+	console_cue.set_focused(console_cue.visible and _near_console())
+	if player.is_dead or passage_open or completed or (_encounter_started and boss.phase != boss.Phase.INTRO):
+		controls.hide()
+	elif not _encounter_started:
+		controls.visible = _near_console()
+		if controls.visible:
+			controls.show_action("启动维护总机")
+			_stage.text = "双桥片已归位"
+	else:
+		controls.label.text = "[1] 脉冲    [2] 散射    [3] 热工    [Esc] 暂停"
+		controls.show()
+
+
+func _refresh_hud() -> void:
+	super._refresh_hud()
+	$HUD/Help.hide()
+	if player.is_dead:
+		_stage.text = "重试将回到门左检修台"
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.physical_keycode != KEY_P and not player.is_dead:
+		super._unhandled_key_input(event)
+
+
+func _toggle_pause() -> void:
+	if initialized and not get_tree().root.has_node("EntryLoading"):
+		menus.toggle_pause()
+
+
+func _restart_level() -> void:
+	FLOW.restart_chapter(self, transfer_payload.path, transfer_payload.data, menus.saved_achievement_ids())
+
+
+func _retry() -> void:
+	menus.close_and_resume()
+	if passage_open:
+		player.global_position = _console.global_position
+		return
+	reset_playtest()
+
+
+func _save_shutdown() -> bool:
+	if not passage_open:
+		return true
+	var data: Dictionary = transfer_payload.data
+	data.thorax_flow = {"phase": FLOW.OPEN}
+	data.spine_flow.ammo = player.pressure
+	data.achievements = menus.saved_achievement_ids()
+	data.snapshot = JOURNEY.SNAPSHOT.with_player_spawn(data.snapshot, _console.global_position)
+	data.snapshot.player.health = player.health
+	data.snapshot.player.selected_mode = player.selected_mode
+	data.snapshot.player.attack_mode = player.selected_mode
+	data.snapshot.projectiles = []
+	var path: String = transfer_payload.path
+	if path.is_empty() or JOURNEY.write_save(path, data, JOURNEY.THORAX) == OK:
+		return true
+	show_intro_line("存档失败，请检查磁盘空间或文件权限。")
+	return false
+
+
+func _home() -> void:
+	if _save_shutdown():
+		preload("res://scenes/ui/intro_cutscene/entry_loading.gd").return_home(get_tree())
+
+
+func _enter_core() -> void:
+	if not _save_shutdown():
+		flow_transfer_cancelled()
+		return
+	var loader := LOADING.new()
+	loader.name = "EntryLoading"
+	loader.source = self
+	loader.payload = transfer_payload
+	get_tree().root.add_child(loader)
+	loader.begin(JOURNEY.CORE)
+
+
+func flow_transfer_cancelled() -> void:
+	completed = false
+	player.global_position = _console.global_position
+	show_intro_line("核心载入失败。请重新进入核心门。")

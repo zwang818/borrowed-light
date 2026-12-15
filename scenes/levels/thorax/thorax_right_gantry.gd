@@ -42,6 +42,8 @@ const CONDUIT_PATH := [
 const AMBER := Color("edaa57")
 const HONEY_WHITE := Color("ffe4af")
 
+var control_powered := false
+var generator_running := false
 var _baffle_moved := false
 var _clamped := false
 var _operating := false
@@ -90,6 +92,19 @@ func _ready() -> void:
 	_sync_blocker(_origin_blocker, not _baffle_moved)
 	_sync_blocker(_drop_blocker, _baffle_moved)
 	_queue_all()
+
+
+func set_generator_running(running: bool) -> void:
+	generator_running = running
+	_console_indicators.queue_redraw()
+
+
+func set_control_powered(powered: bool) -> void:
+	if control_powered == powered:
+		return
+	control_powered = powered
+	_console_indicators.queue_redraw()
+	_console_cable_indicators.queue_redraw()
 
 
 func set_gantry_state(baffle_moved: bool, immediate: bool = false) -> void:
@@ -261,10 +276,12 @@ func _draw_console_cable() -> void:
 
 
 func _draw_console_cable_indicators() -> void:
-	if not _operating and not _baffle_moved:
+	if not control_powered and not _operating and not _baffle_moved:
 		return
-	_console_cable_indicators.draw_polyline(_rounded_conduit, AMBER, 2.2, true)
-	_console_cable_indicators.draw_polyline(_rounded_conduit, HONEY_WHITE, 0.9, true)
+	var active := generator_running or _operating or _baffle_moved
+	_console_cable_indicators.draw_polyline(_rounded_conduit, AMBER if active else Color("8a5c28"), 2.2, true)
+	if active:
+		_console_cable_indicators.draw_polyline(_rounded_conduit, HONEY_WHITE, 0.9, true)
 
 
 func _draw_console() -> void:
@@ -275,7 +292,10 @@ func _draw_console() -> void:
 
 
 func _draw_console_indicators() -> void:
-	if not _operating and not _baffle_moved:
+	if not _operating and not _baffle_moved and not generator_running:
+		if control_powered:
+			var standby := CONSOLE_POS + Vector2(15.0, 7.0) * GANTRY_SCALE
+			_console_indicators.draw_rect(Rect2(standby, Vector2(8.0, 5.0) * GANTRY_SCALE), AMBER)
 		return
 	var r_cell := Rect2(
 		CONSOLE_POS + Vector2(25.0 * GANTRY_SCALE.x, 7.0 * GANTRY_SCALE.y),
