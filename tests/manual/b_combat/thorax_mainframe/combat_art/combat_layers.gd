@@ -5,6 +5,7 @@ const B := preload("../four_phase/balance.gd")
 const SEAT := preload("../four_phase/seat.gd")
 const SHEETS := preload("atlas_player.gd")
 const TRAILS := preload("energy_layer.gd")
+const SCAN := preload("deck_scan.gd")
 const DIRECTIVE_FX := preload("last_directive_fx.gd")
 const GOLD := Color("ffbf56")
 const ICE := Color("aaffed")
@@ -19,9 +20,9 @@ var pads: Array[Sprite2D]=[]
 var teeth: Array[Sprite2D]=[]
 var places: Array
 var helmet: Sprite2D
-var casing: Sprite2D
 var trails: Node2D
 var directive_fx: DIRECTIVE_FX
+var deck_scan := SCAN.new()
 var clock := 0.0
 var phase_time := -1.0
 var phase_id := -1
@@ -29,6 +30,7 @@ var sparks: Array[Dictionary]=[]
 var pressure := 0.0
 var latch_times := Vector2(-100,-100)
 var last_latches := 3
+var wrist_hit := Vector2(-1, -1)
 
 func bind(host: Node2D) -> void:
 	room=host
@@ -47,6 +49,11 @@ func bind(host: Node2D) -> void:
 	trails.material=bank.unlit
 	trails.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	room.add_child(trails)
+	for plan in [boss.attacks, boss.service.tracks[1]]:
+		plan.palm_rendered = true
+		plan.heavy_landed.connect(_on_heavy_landed)
+	room.add_child(deck_scan)
+	deck_scan.bind(boss, bank)
 	directive_fx = DIRECTIVE_FX.new()
 	add_child(directive_fx)
 	directive_fx.setup(self)
@@ -62,7 +69,6 @@ func bind(host: Node2D) -> void:
 		pads.append(pad)
 		teeth.append(tooth)
 	helmet=bank.attach(rig._head,"overload",1)
-	casing=bank.attach(boss.core,"shutter",2,1.52)
 	for part in rig._body.find_children("*","Sprite2D",true,false):
 		if part.material==null:
 			part.material=bank.unlit
@@ -73,6 +79,7 @@ func bind(host: Node2D) -> void:
 	_reset()
 
 func _reset() -> void:
+	deck_scan.reset()
 	directive_fx.reset()
 	phase_time=-1.0
 	phase_id=-1
@@ -80,17 +87,27 @@ func _reset() -> void:
 	pressure=0
 	sparks.clear()
 	last_latches=3
+	wrist_hit = Vector2(-1, -1)
+	for arm in arms:
+		arm.wrist.modulate = Color.WHITE
 	latch_times=Vector2(-100,-100)
-	for s in palms+pads+teeth+[helmet,casing]:
+	for s in palms+pads+teeth+[helmet]:
 		s.hide()
 	for place in places:
 		place.show()
 	trails.queue_redraw()
 	queue_redraw()
 
+func _on_heavy_landed(at: Vector2) -> void:
+	_burst("impacts", "slam", at, 1.71)
+
+
 func _contact(part:StringName,_weapon:StringName,amount:int,at:Vector2)->void:
 	if amount<=0:return
-	_burst("impacts","spark",at,1.60 if amount>1 else 1.10)
+	if part in boss.PINS:
+		wrist_hit.x = clock
+	elif part in boss.LATCHES or part == &"palm":
+		wrist_hit.y = clock
 	if part==&"latch0":latch_times.x=clock
 	if part==&"latch1":latch_times.y=clock
 	if part==&"palm" and boss.palm_health<=0:
@@ -106,6 +123,7 @@ func _cross(at:float) -> bool:
 
 func _physics_process(delta:float) -> void:
 	if not is_instance_valid(boss):return
+	deck_scan.step(delta)
 	if boss.phase==PH.STANDBY:return
 	if boss.phase==PH.PLAYER_DOWN:
 		if directive_fx.visible:
@@ -131,13 +149,6 @@ func _physics_process(delta:float) -> void:
 
 func _events()->void:
 	match boss.phase:
-		PH.INTRO:
-			for i in 2:
-				var at:Vector2=places[i].global_position
-				if _cross(B.SMASH_LEFT if i==0 else B.SMASH_RIGHT):
-					_burst("crush","break_l" if i==0 else "break_r",at,2.0)
-				if _cross(B.DEPLOY+1.3):
-					_burst("energy","lure",at,2.18)
 		PH.STRIKE:
 			var id:StringName=boss.attack_name
 			if _cross(0) and id in [&"slam",&"hammer",&"bait",&"cannon"]:
@@ -153,8 +164,6 @@ func _events()->void:
 					for side in [-1,1]:
 						if id==&"sweep" and side!=boss.hand_side:continue
 						_burst("impacts","skid",boss.attacks.moving_hand(side,boss.elapsed),.92)
-			if id==&"heavy" and _cross(boss.attacks.flight_time):
-				_burst("impacts","slam",boss.target,1.71)
 		PH.WRIST_LOCK,PH.PALM_LOCK:
 			for i in 2:
 				if _cross(.11+.13*i):
@@ -165,10 +174,6 @@ func _events()->void:
 				_burst("impacts","feedback",boss.motion.return_origin,2.37)
 			if _cross(boss.duration-.19):
 				_burst("impacts","slam",places[1].global_position,1.78)
-		PH.TRANSITION:
-			if boss.form==4 and _cross(3.20):
-				for side in [&"left_shoulder", &"right_shoulder"]:
-					_burst("rupture","burst",rig.anchor(side),1.26)
 		PH.OPENING:
 			if _cross(.06):
 				for i in 2:
@@ -209,11 +214,14 @@ func _machines()->void:
 			pad.self_modulate=Color(dim,dim,dim)
 			jaw.self_modulate=pad.self_modulate
 		_hand(i,raising)
+		var flash := 1.0 - smoothstep(0.015, 0.14, clock - wrist_hit[i])
+		arms[i].wrist.modulate = Color.WHITE.lerp(Color(1.95, 1.58, 1.18), flash)
 	_helmet(raising)
-	casing.visible=boss.core.visible
-	if casing.visible:
-		casing.region_rect=bank.rect("shutter",maxi(0,boss.core._frame_index))
-		casing.self_modulate=Color.WHITE.lerp(Color("3f4861"),dying)
+	# Keep the hit tint on self_modulate independent of the shutdown fade.
+	if boss.core.visible:
+		var tint := Color.WHITE.lerp(Color("3f4861"),dying)
+		boss.core._bay.modulate = tint
+		boss.core._shutters.modulate = tint
 
 func _helmet(waking:bool)->void:
 	var original=rig._head
@@ -334,8 +342,25 @@ func _hand(i:int,waking:bool)->void:
 	bank.show_clip(s,"hands",f+("_l" if i==0 else "_r"),factor,true)
 
 
+func _draw_cabinet_blast(seat: SEAT) -> void:
+	if seat.state != SEAT.State.BROKEN or seat._break_age >= 0.62:
+		return
+	# Start on the first fire-and-sparks frame, past the full-size death rings.
+	# The cabinet's own clock keeps the flash on the same beat as its steel shards.
+	var t := seat._break_age
+	var at := seat.global_position + Vector2.DOWN * 26.0
+	var flare := 1.0 - smoothstep(0.0, 0.16, t)
+	var opacity := 1.0 - smoothstep(0.21, 0.62, t)
+	var size := lerpf(0.66, 1.08, smoothstep(0.0, 0.10, t))
+	bank.halo(self, at, Vector2(225, 94), Color("ff882c", flare * 0.72))
+	bank.stamp(self, "rupture", "burst", at, 0.50 + t * 1.35, size, 0.0, opacity)
+
+
 func _draw()->void:
 	if not is_instance_valid(boss) or not rig.visible or boss.phase in [PH.STANDBY,PH.PLAYER_DOWN]:return
+	if boss.phase == PH.INTRO:
+		for seat in places:
+			_draw_cabinet_blast(seat)
 	for event in sparks:
 		bank.stamp(self,event.sheet,event.clip,event.at,clock-event.start,event.size,event.angle)
 	if boss.phase in [PH.WRIST_LOCK,PH.PALM_LOCK,PH.EXPOSED]:

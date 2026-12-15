@@ -1,0 +1,49 @@
+{
+  "cell": [
+    256,
+    256
+  ],
+  "columns": 16,
+  "pivot": [
+    128,
+    128
+  ],
+  "clips": {
+    "seal": {
+      "start": 0,
+      "count": 24,
+      "fps": 24,
+      "loop": false
+    },
+    "shatter": {
+      "start": 24,
+      "count": 24,
+      "fps": 30,
+      "loop": false
+    },
+    "lens": {
+      "start": 48,
+      "count": 24,
+      "fps": 48,
+      "loop": false
+    },
+    "relay": {
+      "start": 72,
+      "count": 24,
+      "fps": 30,
+      "loop": false
+    },
+    "flare": {
+      "start": 96,
+      "count": 24,
+      "fps": 24,
+      "loop": false
+    },
+    "coda": {
+      "start": 120,
+      "count": 24,
+      "fps": 12,
+      "loop": false
+    }
+  }
+}

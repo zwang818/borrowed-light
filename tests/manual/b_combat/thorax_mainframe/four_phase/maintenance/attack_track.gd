@@ -1,7 +1,7 @@
 extends "../attacks.gd"
 ## One clock per side. Repaired wrists replay the same swept attacks and impact
 ## geometry as the earlier forms. The four maintenance tools have shorter reach.
-const ART := preload("../rig_art.gd")
+const RETURN_TIME := 0.25
 const LABEL := {&"gripper":"夹爪", &"weld":"焊线", &"disc":"切割", &"magnet":"磁吸",
 	&"sweep":"横扫", &"slam":"重拍", &"hammer":"连捶", &"fan":"扇射", &"heavy":"重脉冲"}
 const AIM := {&"gripper":0.52, &"weld":0.44, &"disc":0.50, &"magnet":1.36}
@@ -93,6 +93,17 @@ func _aim(foot: Vector2) -> void:
 			_schedule(_box(Rect2(sweep_to - 46, pos.y - 56, sweep_from - sweep_to + 92, 112)), 0, length)
 
 
+func follow_muzzle() -> void:
+	# Before lock the wrist is still travelling from its rest position.
+	# Only reproject the moving tell. Locked trajectories never follow recoil.
+	if locked or name_id not in [&"fan", &"heavy"]:
+		return
+	var socket: Vector2 = host.rig.anchor(&"right_muzzle")
+	var progress := warm
+	prepare(name_id, target, socket, Vector2.ZERO, 0, side)
+	warn(false, progress)
+
+
 func step(delta: float) -> bool:
 	if name_id == &"":
 		return true
@@ -103,6 +114,7 @@ func step(delta: float) -> bool:
 		if age >= tell:
 			warn(true, 0.0)
 			host.effects.sound(&"lock", 1.0, -17.0)
+			host.effects.windup(name_id, hold)
 			if name_id in [&"fan", &"heavy"]:
 				host.effects.trigger(&"optic_charge", source)
 		else:
@@ -127,7 +139,7 @@ func step(delta: float) -> bool:
 			host.service.art.burst("impact", target)
 		if not hit_once and crosses(previous, foot):
 			hit_once = true
-			host.player.apply_damage(1)
+			host.player.apply_damage(B.skill_damage(name_id))
 			if host.player.is_dead:
 				return true
 			if name_id == &"gripper":
@@ -139,7 +151,7 @@ func step(delta: float) -> bool:
 		last_pos = host.rig.anchor(&"left_wrist" if side < 0 else &"right_wrist")
 		last_angle = host.rig._left.wrist.rotation if side < 0 else host.rig._right.wrist.rotation
 		cancel()
-		recoil = 0.38
+		recoil = RETURN_TIME
 		return true
 	return false
 
@@ -165,7 +177,10 @@ func _on_fire() -> void:
 		&"slam", &"hammer": host._heavy_impact(target)
 		&"heavy", &"fan":
 			host.effects.trigger(&"short_pulse", source, 1.05, source.direction_to(target).angle())
-			host.effects.sound(&"pulse")
+			host.effects.sound(&"pulse" if name_id == &"heavy" else &"fan")
+		&"sweep", &"disc": host.effects.sound(&"sweep")
+		&"magnet": host.effects.sound(&"coil")
+		&"weld": host.effects.sound(&"discharge", 1.0, -15.0)
 		&"gripper":
 			host.service.art.burst("impact", target, 0.82)
 			host.effects.sound(&"impact", 1.23)
@@ -205,15 +220,15 @@ func pose_wrist(pose: Dictionary, motion, lift: float) -> void:
 			if locked:
 				index = roundi(lerpf(fixed, fire - 1, progress))
 			if firing:
-				index = fire + mini(9 if kind == &"heavy" else 18, floori(time * ART.PALM.data.fps))
+				index = motion.palm_fire_frame(String(kind), fire, time, flight_time)
 			pose.right_palm_frame = index
 			var dir := muzzle.direction_to(target)
 			var aim_angle := clampf(dir.angle() - PI * 0.5, -1.12, 1.12)
-			var emitter := muzzle - dir * 29.0 * sin(PI * clampf(time / 0.3, 0, 1))
+			var emitter: Vector2 = muzzle - dir * motion.palm_recoil(kind, time)
 			at = idle.lerp(host.rig.wrist_for_palm(&"right", emitter, aim_angle, index), prepare_blend)
 			angle = lerp_angle(angle, aim_angle, prepare_blend)
 	if recoil > 0:
-		var back := smoothstep(0, 0.38, recoil)
+		var back := smoothstep(0, RETURN_TIME, recoil)
 		at = idle.lerp(last_pos, back)
 		angle = lerp_angle(angle, last_angle, back)
 	pose[key + "_wrist"] = pose[key + "_wrist"].lerp(at, lift)

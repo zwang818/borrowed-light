@@ -15,10 +15,11 @@ func _draw() -> void:
 	var rig=boss.rig
 	var t:float=boss.elapsed
 	var phase:int=boss.phase
-	var a=boss.attacks
-	var id:StringName=a.name_id
 	if phase == PH.MAINTAIN:
 		_single_laser(boss.service.laser, B.SERVICE_HALF_WIDTH, B.SERVICE_BEAM_TIME)
+		var right = boss.service.tracks[1]
+		if right.name_id in [&"fan", &"heavy"]:
+			_draw_plan(right)
 		return
 	if phase==PH.INTRO:
 		_intro(t)
@@ -42,12 +43,18 @@ func _draw() -> void:
 				draw_rect(Rect2(at,Vector2(3,6)),Color(1,.87,.52,k*sin(f*PI)))
 		return
 	if phase not in [PH.WINDUP,PH.LOCKED,PH.STRIKE]:return
+	_draw_plan(boss.attacks)
+
+
+func _draw_plan(a: Node2D) -> void:
+	# Each restored arm advances independently inside MAINTAIN. Its pulse,
+	# lock and flight all come from the same plan as the collision sweep.
+	var id: StringName = a.name_id
 	if id == &"search":
 		_single_laser(a, B.SEARCH_HALF_WIDTH, B.SEARCH_BEAM_TIME)
 		return
-	var active:bool=phase==PH.STRIKE
-	if not active:
-		var fixed:bool=phase==PH.LOCKED
+	if not a.firing:
+		var fixed: bool = a.locked
 		if id in [&"slam",&"hammer",&"bait",&"heavy",&"cannon"]:
 			var p:Vector2=a.target
 			var r:float=B.IMPACT_RADII[id]
@@ -73,29 +80,16 @@ func _draw() -> void:
 			_beam(a.source,a.target,52.0,3)
 			bank.halo(self,a.target,Vector2(154,123),Color(1,.50,.17,.47))
 		&"fan",&"head_fan":
-			for p in a._centres:
+			for i in a._centres.size():
+				var p: Vector2 = a._centres[i]
 				if a.deck.grow(22).has_point(p) or p.y<a.deck.position.y:
-					var dist:float=p.distance_to(a.source)
-					if dist>20:
-						bank.stamp(self,"energy","pulse",p,clock,1.78,a.source.direction_to(p).angle())
+					var dir: Vector2 = a.pulse_direction(i)
+					if dir != Vector2.ZERO and p.distance_to(a.source) > 20:
+						bank.stamp(self,"energy","pulse",p,clock,1.78,dir.angle())
 		&"heavy":
 			if not a.landed:
-				var p:Vector2=a.source.lerp(a.target,clampf(t/a.flight_time,0,1))
+				var p:Vector2=a.source.lerp(a.target,clampf(a.time/a.flight_time,0,1))
 				bank.stamp(self,"energy","sphere",p,clock,2.18,a.source.direction_to(p).angle())
-		&"bands",&"rows",&"columns":
-			for slice in a.slices:
-				if t<slice.start or t>slice.end:continue
-				var polygon:PackedVector2Array=slice.polygon
-				var bounds:=Rect2(polygon[0],Vector2.ZERO)
-				for p in polygon:bounds=bounds.expand(p)
-				var nx:=maxi(1,roundi(bounds.size.x/64.0))
-				var ny:=maxi(1,roundi(bounds.size.y/94.0))
-				var u:float=clampf((t-slice.start)/maxf(.0001,slice.end-slice.start),0.,1.)
-				for j in ny:
-					for i in nx:
-						var x:=bounds.position.x+(float(i)+.5)*bounds.size.x/nx
-						var y:=bounds.position.y+(float(j)+.66)*bounds.size.y/ny
-						bank.stamp(self,"energy","plate",Vector2(x,y),u*8/24,1.66,0,.94)
 
 func _single_laser(plan: Node2D, half_width: float, beam_time: float) -> void:
 	if not plan.is_displaying():

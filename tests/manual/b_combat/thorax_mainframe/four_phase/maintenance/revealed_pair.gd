@@ -4,12 +4,15 @@ extends Node2D
 
 const CLEANER := preload("revealed_cleaner.tscn")
 const UNIT := preload("revealed_cleaner.gd")
+const LINK := preload("link_field.gd")
 const LOCK_INTERVAL := 1.9
 
 var units: Array[UNIT] = []
+var link := LINK.new()
 var _boss
 var _released := false
 var _exposed := false
+var attacks_allowed := true
 var _lock_left := 0.0
 var _priority := 0
 
@@ -23,11 +26,16 @@ func setup(boss: Node2D) -> void:
 		unit.stalk_speed = 105.0 if i == 0 else 88.0
 		unit.reserve_attack = _reserve_attack.bind(i)
 		unit.attack_contact.connect(_on_contact)
+		unit.conductor_lost.connect(_lost_partner)
 		add_child(unit)
 		units.append(unit)
+	add_child(link)
+	link.setup(boss, units)
 
 
 func reset() -> void:
+	link.reset()
+	attacks_allowed = true
 	_released = false
 	_exposed = false
 	_lock_left = 0.0
@@ -39,6 +47,7 @@ func reset() -> void:
 
 
 func power_down() -> void:
+	link.reset()
 	_exposed = false
 	_lock_left = 0.0
 	for unit in units:
@@ -89,6 +98,10 @@ func tick(delta: float) -> void:
 	if not _exposed:
 		return
 	_lock_left = maxf(0.0, _lock_left - delta)
+	if link.step(delta, attacks_allowed and living() == 2):
+		# A shared cast owns both actors; neither can also swing its baton.
+		_lock_left = maxf(_lock_left, 0.48)
+		return
 	var first := _priority
 	for i in 2:
 		units[(first + i) % 2].advance(delta)
@@ -97,8 +110,24 @@ func tick(delta: float) -> void:
 			return
 
 
+func attacking() -> bool:
+	if link.is_displaying():
+		return true
+	for unit in units:
+		if unit.health > 0 and unit.get_encounter_state() in [unit.WINDUP, unit.STRIKE]:
+			return true
+	return false
+
+
+func _lost_partner() -> void:
+	if link.is_displaying():
+		link.break_link()
+		_lock_left = 0.64
+		_boss.room.show_intro_line("电场已断开", 1.0)
+
+
 func _reserve_attack(index: int) -> bool:
-	if _lock_left > 0.0:
+	if not attacks_allowed or _lock_left > 0.0 or attacking():
 		return false
 	_lock_left = LOCK_INTERVAL
 	_priority = 1 - index

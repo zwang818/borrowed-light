@@ -42,6 +42,11 @@ var match_tick := 0
 var last_service := []
 var dual_aim_seen := false
 var dual_strike_seen := false
+var cleaners_seen := false
+var cleaners_down := false
+var interrupted_mask := 0
+var revived_mask := 0
+var service_overlap := false
 
 
 func _initialize() -> void:
@@ -92,6 +97,11 @@ func run() -> void:
 	await ticks(60)
 	room.queue_free()
 	await process_frame
+	# Fixed-FPS test frames can finish before the audio thread releases both
+	# looping tracks. Let the mixer drain after the room leaves the tree.
+	if DisplayServer.get_name() == "headless":
+		OS.delay_msec(65)
+		await process_frame
 	quit(0)
 
 
@@ -157,12 +167,11 @@ func play_match() -> bool:
 			if variant == "zero_pressure":
 				weapons = damage_from.pulse > 0 and damage_from.scatter == 0 and damage_from.thermal == 0
 				weapons = weapons and player.pressure == 0
-			if variant == "dual":
-				all_forms = all_forms and dual_strike_seen
-			print("MAINFRAME_PLAYTHROUGH_", "PASS" if all_forms and weapons and signal_count == 1 else "FAIL",
+			var passed := service_route_passed() and all_forms and weapons and signal_count == 1
+			print("MAINFRAME_PLAYTHROUGH_", "PASS" if passed else "FAIL",
 				" mode=", variant, " frames=", tick, " forms=", played_forms, " damage=", damage_from,
 				" pressure=", player.pressure, " hp=", player.health, " completed=", signal_count)
-			return all_forms and weapons and signal_count == 1
+			return passed
 		if room.passage_open:
 			finish_shot()
 			var exit: Node2D = room.map.get_node("Markers/CoreExit")
@@ -443,8 +452,24 @@ func observe_state() -> void:
 	last_phase = phase
 	if phase == boss.Phase.MAINTAIN:
 		var status := []
-		for side in boss.service.sides:
+		var service = boss.service
+		# Observe kills during combat only. The transfer into form IV powers down survivors.
+		if service.clearing and service.pair.living() == 2:
+			cleaners_seen = true
+		if cleaners_seen and service.pair.living() == 0:
+			cleaners_down = true
+		var repairs := 0
+		for i in 2:
+			var side: Dictionary = service.sides[i]
+			if side.state == "repair":
+				repairs += 1
+			if side.state == "open" and not side.revived:
+				interrupted_mask |= 1 << i
+			if side.revived:
+				revived_mask |= 1 << i
 			status.append([side.state, side.hp, side.revived])
+		if repairs > 1 or (service.clearing and repairs > 0):
+			service_overlap = true
 		for enemy in boss.service.pair.units:
 			status.append(enemy.health if is_instance_valid(enemy) else 0)
 		if status != last_service:
@@ -475,6 +500,18 @@ func observe_state() -> void:
 		print("MAINFRAME_INPUT_STATUS frame=", match_tick, " form=", form, " phase=", phase, " attack=", name,
 			" boss_hp=", boss.health, " parts=", boss.weak_points().size(), " at=", player.global_position,
 			" goal=", navigator.last_goal, " speed=", player.velocity.length(), " seconds_in_phase=", (match_tick - last_state_at) / 60.0)
+
+
+func service_route_passed() -> bool:
+	var passed := cleaners_down and not service_overlap
+	if variant == "dual":
+		passed = passed and revived_mask == 3 and dual_strike_seen
+	else:
+		passed = passed and interrupted_mask == 3 and revived_mask == 0
+	print("MAINFRAME_SERVICE_", "PASS" if passed else "FAIL", " mode=", variant,
+		" cleaners_down=", cleaners_down, " simultaneous_repairs=", service_overlap,
+		" interrupted=", interrupted_mask, " revived=", revived_mask, " dual_strike=", dual_strike_seen)
+	return passed
 
 
 func observe_contact(part: StringName, weapon: StringName, applied: int, at: Vector2) -> void:

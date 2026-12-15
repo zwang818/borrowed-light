@@ -2,7 +2,12 @@ extends Node2D
 ## The original maintenance animation uses 1200×900 pixels. Keep its joints local
 ## to the gate, but take tool contacts and controller centres from the live fight.
 
+const B := preload("../balance.gd")
 const BOOK := preload("atlas/catalog.json")
+const STATION := preload("atlas/stations/station.png")
+const STATION_CELL := Vector2(160, 144)
+const STATION_COLUMNS := 12
+enum Socket { SEALED, TWO_PINS, ONE_PIN, OPENING, EXPOSED, FEEDING, TRIPPED }
 const FPS := 24.0
 const SHUTTER := 0.40
 const RING := Vector2(0, 83)
@@ -68,7 +73,10 @@ func present(deploy_time: float, shutdown_time: float, sides: Array) -> void:
 	if not _prefetched:
 		_prefetched = true
 		if DisplayServer.get_name() != "headless":
-			for clip: Dictionary in BOOK.data.values():
+			for key: String in BOOK.data:
+				if key.begins_with("relay/relay_"):
+					continue
+				var clip: Dictionary = BOOK.data[key]
 				for page in clip.images:
 					var path := _atlas.path_join(page[0])
 					if not _pending.has(path) and ResourceLoader.load_threaded_request(path) == OK:
@@ -210,9 +218,9 @@ func _draw_tools() -> void:
 			var lane: Dictionary = _sides[i]
 			var sign_x := -1 if i == 0 else 1
 			for tool in 2:
-				var start := 3.18 + tool * 0.12 + i * 0.07
-				var rise := smoothstep(start, start + 0.72, _time)
-				_arm(lane, sign_x, tool, TOOLS[i][tool], rise, tick, fade)
+				var rise := clampf((lane.tool_extension - 0.08 * tool) / (1.0 - 0.08 * tool), 0, 1)
+				var held: bool = (lane.state == "guard" and lane.power[tool] < 0.05) or _on_hold(lane)
+				_arm(lane, sign_x, tool, TOOLS[i][tool], rise, tick, fade * (0.56 if held else 1.0))
 		for i in 2:
 			_panel(_sides[i], -1 if i == 0 else 1, tick, 1.0 - smoothstep(1.06, 1.26, _off))
 	for event in _bursts:
@@ -283,7 +291,7 @@ func _arm(lane: Dictionary, side: int, tool: int, kind: String, rise: float, tic
 		frame = tick
 	_stamp(_front, "tools/" + kind, frame, tip, facing, Vector2.ONE, alpha)
 	_stamp(_front, "tools/joint", lit, wrist, facing, Vector2(0.62, 0.62), alpha)
-	if not dead and rise >= 0.99 and power > 0.65:
+	if not dead and lane.state != "repair" and rise >= 0.99 and power > 0.65:
 		var spark := alpha * smoothstep(0.65, 1.0, power)
 		match kind:
 			"welder": _stamp(_front, "fx/weld", tick, tip, 0, Vector2(0.84, 0.84), spark)
@@ -320,12 +328,16 @@ func _panel_position(lane: Dictionary, side: int, rise: float) -> Vector2:
 	return Vector2(side * 177, 76).lerp(to_local(lane.controller), rise) + Vector2.DOWN * sink * 31.0
 
 
+func _on_hold(lane: Dictionary) -> bool:
+	return lane.state == "repair" and (_sides[0].state == "open" or _sides[1].state == "open")
+
+
 func _cable(lane: Dictionary, side: int, fade: float) -> void:
-	var rise := smoothstep(3.47, 4.34, _time) * (1.0 - smoothstep(0.53, 1.19, _off))
+	var rise: float = lane.panel_rise * (1.0 - smoothstep(0.53, 1.19, _off))
 	if rise < 0.01 or fade < 0.01:
 		return
 	var root := Vector2(side * 160, 0)
-	var at := _panel_position(lane, side, rise) - Vector2(0, 30)
+	var at := _panel_position(lane, side, rise) - Vector2(0, 45)
 	var bend := Vector2(side * 63, 0)
 	var p := root + (at - root) * 0.24 + bend
 	var q := root + (at - root) * 0.81 + bend * 0.72
@@ -333,73 +345,86 @@ func _cable(lane: Dictionary, side: int, fade: float) -> void:
 	for j in 17:
 		line.append(root.bezier_interpolate(p, q, at, j / 16.0))
 	var alpha := fade * smoothstep(0.0, 0.35, rise)
+	var idle: bool = lane.state in ["guard", "broken"] or _on_hold(lane)
 	var tint := HOT if lane.state == "revived" else ICE if lane.state == "open" else GOLD
-	_front.draw_polyline(line, Color(INK, alpha), 12)
-	_front.draw_polyline(line, Color(STEEL, alpha), 8)
-	if lane.state in ["repair", "open", "revived"]:
-		_front.draw_polyline(line, Color(tint, alpha * 0.56), 3)
+	_front.draw_polyline(line, Color(INK, alpha), 10)
+	_front.draw_polyline(line, Color("273450", alpha), 7)
+	_front.draw_polyline(line, Color(STEEL, alpha), 4)
+	if not idle:
+		_front.draw_polyline(line, Color(tint, alpha * 0.46), 2)
 		var n := posmod(floori(_time * 24), 15)
 		_front.draw_line(line[n], line[n + 1], Color(WHITE, alpha), 3)
 	for j in range(2, 15, 2):
 		var normal := line[j].direction_to(line[j + 1]).orthogonal() * 5
-		_front.draw_line(line[j] - normal, line[j] + normal, Color(INK, alpha), 3)
+		_front.draw_line(line[j] - normal, line[j] + normal, Color(INK, alpha), 5)
+		_front.draw_line(line[j] - normal, line[j] + normal, Color("735536", alpha), 2)
+		_front.draw_line(line[j] - normal * 0.56, line[j], Color("b29965", alpha), 2)
 
 
 func _panel(lane: Dictionary, side: int, tick: int, fade: float) -> void:
-	var rise := smoothstep(3.47, 4.34, _time)
+	var rise: float = lane.panel_rise
 	if rise < 0.01 or fade < 0.01:
 		return
-	var at := _panel_position(lane, side, rise)
+	var at := _panel_position(lane, side, rise).round()
 	var alpha := fade * smoothstep(0.0, 0.35, rise)
-	var clip := "sealed"
+	var idle: bool = lane.state == "guard" or _on_hold(lane)
 	var age: float = lane.age
-	var frame := tick
-	match lane.state:
-		"repair":
-			clip = "ready"
-		"open":
-			clip = "open" if age < SHUTTER else "live"
-			frame = floori(age * 12 / SHUTTER) if age < SHUTTER else tick
-		"broken":
-			clip = "break"
-			frame = floori(age * FPS)
-		"revived":
-			_stamp(_front, "fx/arc", tick, at, 0, Vector2(0.72, 0.72), alpha * 0.74)
-	var tilt := side * smoothstep(0.0, 0.62, age) * 0.17 if lane.state == "broken" else 0.0
+	var row := Socket.SEALED
+	var frame := posmod(tick, STATION_COLUMNS)
+	if not idle:
+		match lane.state:
+			"repair":
+				row = Socket.TWO_PINS if lane.seal == 2 else Socket.ONE_PIN
+			"open":
+				if age < SHUTTER:
+					row = Socket.OPENING
+					frame = floori(age * STATION_COLUMNS / SHUTTER)
+				else:
+					row = Socket.EXPOSED
+			"broken":
+				row = Socket.TRIPPED
+				frame = mini(floori(age * FPS), STATION_COLUMNS - 1)
+			"revived":
+				row = Socket.FEEDING
+	# The 53-unit interaction radius contains both brass pins. Keep the shell
+	# opaque at rest so the steel plate reads as part of the room.
+	var tint := Color("b1bed6") if idle else Color.WHITE
+	if row == Socket.TRIPPED:
+		tint = Color.WHITE.lerp(Color("78829a"), smoothstep(0.08, 0.54, age))
+	tint = tint.lerp(Color(1.92, 1.52, 1.13), smoothstep(0.0, 0.14, lane.hit))
 	var sink := smoothstep(0.65, 1.26, _off)
-	_stamp(_front, "relay/relay_" + clip, frame, at, tilt, Vector2(0.90, 0.90 - sink * 0.70), alpha)
-	if lane.state in ["guard", "broken"] or rise < 0.97:
+	var recoil := sin(smoothstep(0, 0.20, age) * TAU) * 1.4 if row == Socket.TRIPPED else 0.0
+	var scale_y := 0.90 - sink * 0.70
+	_front.draw_set_transform(at + Vector2(0, recoil), 0.0, Vector2(0.90, scale_y))
+	_front.draw_texture_rect_region(STATION, Rect2(-STATION_CELL * 0.5, STATION_CELL),
+		Rect2(Vector2(frame, row) * STATION_CELL, STATION_CELL), Color(tint, alpha))
+	_front.draw_set_transform(Vector2.ZERO)
+	if rise < 0.97 or row not in [Socket.TWO_PINS, Socket.ONE_PIN, Socket.EXPOSED]:
 		return
-	if lane.state == "open" and age < SHUTTER:
-		return
-	if lane.state == "revived":
-		# This unit is feeding a giant hand. Its shutter is sealed until the volley ends.
-		var bright := Color(HOT, alpha * (0.86 + 0.14 * cos(_time * 10)))
-		_front.draw_arc(at, 29, 0, TAU, 32, bright, 3)
-		_front.draw_arc(at + Vector2.UP * 4, 8, PI, TAU, 10, Color(INK, alpha), 7)
-		_front.draw_arc(at + Vector2.UP * 4, 8, PI, TAU, 10, bright, 4)
-		_front.draw_rect(Rect2(at - Vector2(14, 7), Vector2(28, 20)), Color(INK, alpha))
-		_front.draw_rect(Rect2(at - Vector2(11, 4), Vector2(22, 14)), bright)
-		_front.draw_rect(Rect2(at - Vector2(2, 1), Vector2(4, 7)), Color(INK, alpha))
-		return
-	var meter := at - Vector2(52, 66)
-	_front.draw_rect(Rect2(meter - Vector2(3, 3), Vector2(110, 14)), Color(INK, alpha))
-	if lane.state == "repair":
-		_front.draw_rect(Rect2(meter, Vector2(104, 8)), Color(STEEL, alpha))
-		_front.draw_rect(Rect2(meter, Vector2(104 * clampf(lane.progress, 0, 1), 8)), Color(GOLD, alpha))
-		for i in 2:
-			var bolt := at + Vector2(-31 if i == 0 else 31, 0)
-			_front.draw_rect(Rect2(bolt - Vector2(8, 13), Vector2(16, 26)), Color(INK, alpha))
-			if i < int(lane.get("seal", 2)):
-				_front.draw_rect(Rect2(bolt - Vector2(6, 11), Vector2(12, 22)), Color(GOLD, alpha))
-				_front.draw_rect(Rect2(bolt - Vector2(3, 8), Vector2(6, 16)), Color(WHITE, alpha))
-			else:
-				_front.draw_rect(Rect2(bolt - Vector2(5, 2), Vector2(10, 4)), Color(STEEL, alpha))
+	var repairing := row != Socket.EXPOSED
+	var meter := at - Vector2(43, 62)
+	_front.draw_rect(Rect2(meter - Vector2(5, 3), Vector2(96, 13)), Color(INK, alpha))
+	_front.draw_rect(Rect2(meter - Vector2(3, 2), Vector2(92, 1)), Color(STEEL, alpha))
+	for sign_x in [-1, 1]:
+		var cap := at + Vector2(sign_x * 46, -62)
+		_front.draw_rect(Rect2(cap, Vector2(1, 7)), Color("a18254", alpha))
+	# Reserve bright gold for the current repair. A cooling socket is dim
+	# copper and only the live, actually damageable port shows the cyan meter.
+	if repairing:
+		_front.draw_rect(Rect2(meter, Vector2(86, 7)), Color(STEEL, alpha))
+		var fill := roundf(86 * clampf(lane.progress, 0, 1))
+		if fill > 0:
+			_front.draw_rect(Rect2(meter, Vector2(fill, 7)), Color(GOLD, alpha))
+			_front.draw_rect(Rect2(meter, Vector2(fill, 1)), Color(WHITE, alpha))
+		var offset := roundf(56.0 + 3.0 * sin(_time * 7.0))
+		for sign_x in [-1, 1]:
+			var point := at + Vector2(sign_x * offset, 0)
+			var arrow := PackedVector2Array([point + Vector2(sign_x * 5, -8), point, point + Vector2(sign_x * 5, 8)])
+			_front.draw_polyline(arrow, Color(INK, alpha), 6)
+			_front.draw_polyline(arrow, Color(GOLD, alpha), 3)
 	else:
-		for i in 4:
-			var cell := Rect2(meter + Vector2(i * 27, 0), Vector2(23, 8))
+		var pitch := 88.0 / B.RELAY_HP
+		for i in B.RELAY_HP:
+			var x := roundf(i * pitch)
+			var cell := Rect2(meter + Vector2(x, 0), Vector2(roundf((i + 1) * pitch) - x - 2.0, 7))
 			_front.draw_rect(cell, Color(ICE if i < lane.hp else STEEL, alpha))
-		var pulse := 0.78 + 0.22 * cos(_time * 11.0)
-		for i in 4:
-			var a := PI * 0.5 * i
-			_front.draw_arc(at, 31, a + 0.2, a + 1.37, 8, Color(ICE, alpha * pulse), 2.0)

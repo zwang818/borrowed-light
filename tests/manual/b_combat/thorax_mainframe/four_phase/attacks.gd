@@ -1,5 +1,6 @@
 extends Node2D
-## One locked world-space plan supplies the tell, presentation and swept contacts.
+## A shared world-space plan supplies the tell, presentation and swept contacts.
+signal heavy_landed(at: Vector2)
 
 const B := preload("balance.gd")
 const INK := Color("161423")
@@ -7,8 +8,12 @@ const RED := Color("fa6451")
 const HOT := Color("ffb551")
 const WHITE := Color("fff0bf")
 const SAFE := Color("8de3df")
+const SCAN_SWEEPS := [&"rows", &"columns", &"bands", &"blackout"]
 
 var deck: Rect2
+var scan_rendered := false
+var palm_rendered := false
+var service_palette := false
 var safe_lane: Rect2
 var slices: Array[Dictionary] = []
 var finger_points := PackedVector2Array()
@@ -29,6 +34,8 @@ var _live: Array[PackedVector2Array] = []
 var _lines: Array[Vector2] = []
 var _ends: Array[Vector2] = []
 var _centres: Array[Vector2] = []
+var _head_directions: Array[Vector2] = []
+var _steering: Array[bool] = []
 var _deck_polygon := PackedVector2Array()
 var hand_side := -1
 var sweep_from := 0.0
@@ -55,6 +62,8 @@ func clear() -> void:
 	_lines.clear()
 	_ends.clear()
 	_centres.clear()
+	_head_directions.clear()
+	_steering.clear()
 	finger_points.clear()
 	cover_points.clear()
 	safe_lane = Rect2()
@@ -153,12 +162,25 @@ func prepare(kind: StringName, at: Vector2, emitter: Vector2, other: Vector2, va
 					var t := i*.13
 					_schedule(shape,t,t+.19)
 			length = 1.25
-		&"fan", &"head_fan":
+		&"head_fan":
+			# Spawn all five at the forehead, even when an outer lane is
+			# initially off the deck. It can turn into view before arriving.
+			for i in 5:
+				var direction := source.direction_to(_lane_at(at, i))
+				_centres.append(source)
+				_head_directions.append(direction)
+				_steering.append(true)
+				_lines.append(source)
+				_ends.append(_project_lane(source, direction))
+			# The initial rays can be shorter than the eventual curved paths.
+			var far_x := maxf(absf(source.x - deck.position.x), absf(source.x - deck.end.x))
+			length = (Vector2(far_x, deck.end.y - source.y).length() + 3.0 * B.FAN_WIDTH) / volley_speed
+		&"fan":
 			var axis := source.direction_to(at)
 			if axis.is_zero_approx():
 				axis = Vector2.DOWN
 			for i in 5:
-				var angle := deg_to_rad((34.0 if kind==&"head_fan" else 15.5 if variant == 0 else 16.0) * (i - 2) / 2.0)
+				var angle := deg_to_rad((15.5 if variant == 0 else 16.0) * (i - 2) / 2.0)
 				var direction := axis.rotated(angle)
 				_ray(source, direction, B.FAN_WIDTH)
 			length = maxf(0.4, length)
@@ -214,10 +236,14 @@ func warn(fixed: bool, fraction: float) -> void:
 	queue_redraw()
 
 
-func strike(previous: float, now: float) -> void:
+func strike(previous: float, now: float, player_at := Vector2.INF) -> void:
 	firing = true
 	time = minf(now, length)
 	_live.clear()
+	if name_id == &"head_fan":
+		_guide_fan(time - previous, player_at if player_at.is_finite() else target)
+		queue_redraw()
+		return
 	_centres.clear()
 	match name_id:
 		&"sweep", &"clamp":
@@ -227,7 +253,7 @@ func strike(previous: float, now: float) -> void:
 				var half := B.SWEEP_HALF if name_id == &"sweep" else B.CLAMP_HALF
 				var left := minf(a.x,b.x) - 56.0
 				_append_clipped(_live, _box(Rect2(left, target.y - half, absf(b.x - a.x) + 112.0, half * 2.0)))
-		&"fan", &"head_fan":
+		&"fan":
 			for i in _ends.size():
 				var start := _lines[i]
 				var travel := start.distance_to(_ends[i])
@@ -244,13 +270,63 @@ func strike(previous: float, now: float) -> void:
 			for slice in slices:
 				if time >= slice.start and previous < slice.end:
 					_live.append(slice.polygon)
-			if name_id == &"heavy" and time >= flight_time:
+			if name_id == &"heavy" and not landed and time >= flight_time:
 				landed = true
+				heavy_landed.emit(target)
 	queue_redraw()
 
 
+func _lane_at(foot: Vector2, index: int) -> Vector2:
+	return foot + Vector2.RIGHT * ((2 - index) * B.HEAD_FAN_GAP)
+
+
+func _project_lane(at: Vector2, direction: Vector2) -> Vector2:
+	var reach := (deck.end.y + B.FAN_WIDTH - at.y) / maxf(0.01, direction.y)
+	if absf(direction.x) > 0.0001:
+		var edge := deck.end.x + B.FAN_WIDTH if direction.x > 0.0 else deck.position.x - B.FAN_WIDTH
+		reach = minf(reach, (edge - at.x) / direction.x)
+	var end := at + direction * maxf(0.0, reach)
+	_append_clipped(_plan, _band(at - direction * B.FAN_WIDTH, end, B.FAN_WIDTH))
+	return end
+
+
+func _guide_fan(delta: float, foot: Vector2) -> void:
+	_plan.clear()
+	var bounds := deck.grow(B.FAN_WIDTH)
+	for i in _centres.size():
+		var from := _centres[i]
+		var dir := _head_directions[i]
+		if dir == Vector2.ZERO:
+			continue
+		if _steering[i]:
+			var to_goal := _lane_at(foot, i) - from
+			# Once released, even a reversal or a retreat cannot re-arm it.
+			if to_goal.y <= 0.0 or to_goal.length() <= volley_speed * B.HEAD_FAN_RELEASE:
+				_steering[i] = false
+			else:
+				var turn := B.HEAD_FAN_TURN * delta
+				dir = dir.rotated(clampf(dir.angle_to(to_goal), -turn, turn)).normalized()
+		var pos := from + dir * (volley_speed * delta)
+		_centres[i] = pos
+		if pos.y >= bounds.position.y:
+			_append_clipped(_live, _band(from - dir * B.FAN_WIDTH, pos + dir * B.FAN_WIDTH, B.FAN_WIDTH))
+		if pos.y >= bounds.end.y or pos.x <= bounds.position.x or pos.x >= bounds.end.x:
+			_head_directions[i] = Vector2.ZERO
+			_steering[i] = false
+			continue
+		_head_directions[i] = dir
+		_ends[i] = _project_lane(pos, dir)
+
+
+func pulse_direction(index: int) -> Vector2:
+	if name_id == &"head_fan":
+		return _head_directions[index]
+	return source.direction_to(_centres[index])
+
+
 func moving_hand(side: int, at_time: float) -> Vector2:
-	var p := clampf(at_time / length, 0.0, 1.0)
+	# The first windup pose is sampled before prepare() sets the duration.
+	var p := clampf(at_time / length, 0.0, 1.0) if length > 0.0 else 0.0
 	if name_id == &"sweep":
 		return Vector2(lerpf(sweep_from,sweep_to,p),target.y)
 	return Vector2(deck.get_center().x + side * lerpf(359.0,53.0,p),target.y)
@@ -338,13 +414,29 @@ static func _disk(at: Vector2, radius: float) -> PackedVector2Array:
 func _draw() -> void:
 	if name_id == &"":
 		return
+	# The dedicated pass draws the complete floor warning and the beam on
+	# top of it. Keep the original geometric fallback for standalone plans.
+	if scan_rendered and (name_id in SCAN_SWEEPS or (firing and name_id in [&"eyes", &"search", &"service_laser"])):
+		return
+	# The atlas includes the hot centre and the tail. Keep the deck warning
+	# and blast footprint, but never paint a geometric bullet on top of it.
+	if firing and name_id == &"head_fan":
+		# These thin guides show the current tangent, never a second hitbox.
+		for i in _centres.size():
+			var dir := _head_directions[i]
+			if dir == Vector2.ZERO:
+				continue
+			var tone := RED if _steering[i] else HOT
+			draw_dashed_line(_centres[i], _ends[i], Color(tone, 0.86), 3.0 if _steering[i] else 5.0, 14.0)
+	if palm_rendered and firing and name_id in [&"fan", &"head_fan"]:
+		return
 	var floor_pattern := name_id in [&"rows", &"bands", &"columns", &"blackout", &"steam", &"shock", &"inhale", &"exhale"]
 	if not firing or floor_pattern or name_id in [&"cage",&"snatch"] or (name_id == &"heavy" and not landed):
 		for i in _plan.size():
 			var polygon := _plan[i]
 			if firing and not slices.is_empty() and slices[i].end < time:
 				continue
-			var color := HOT if locked and warm > 0.83 else RED
+			var color := HOT if locked and warm > 0.83 and name_id != &"head_fan" else RED
 			var alpha := 0.12 + warm * 0.18 if locked else 0.12
 			_paint(polygon, color, alpha)
 			if floor_pattern and name_id not in [&"shock",&"inhale"]:
@@ -368,7 +460,7 @@ func _draw() -> void:
 			if not deck.has_point(p) or not Geometry2D.is_point_in_polygon(p,_plan[0]):
 				continue
 			var sign_x := float(hand_side) if name_id == &"sweep" else (1.0 if i>0 else -1.0)
-			draw_polyline(PackedVector2Array([p + Vector2(sign_x * 16,-22), p, p + Vector2(sign_x * 16,22)]), HOT, 5.0)
+			draw_polyline(PackedVector2Array([p + Vector2(sign_x * 16,-22), p, p + Vector2(sign_x * 16,22)]), RED if service_palette else HOT, 5.0)
 	if name_id in [&"eyes", &"fan", &"head_fan",&"search", &"service_laser"]:
 		for i in _ends.size():
 			if not firing:
@@ -384,7 +476,7 @@ func _draw() -> void:
 			draw_dashed_line(source, target, Color(RED, 0.91), 4.0, 14.0)
 		elif name_id == &"cannon":
 			_beam(source, target, 42.0)
-		elif not landed:
+		elif not landed and not palm_rendered:
 			var t := clampf(time / flight_time, 0.0, 1.0)
 			var orb := source.lerp(target, t)
 			_beam(orb.move_toward(source, 96.0), orb, 24.0)
@@ -396,9 +488,12 @@ func _draw() -> void:
 	if not beam_visible:
 		for region in _live:
 			_paint(region, HOT, 0.58)
-	for p in _centres:
+	for i in _centres.size():
+		var p := _centres[i]
 		if deck.grow(20).has_point(p) or p.y < deck.position.y:
-			var axis := source.direction_to(p)
+			var axis := pulse_direction(i)
+			if axis == Vector2.ZERO:
+				continue
 			draw_line(p - axis * 36.0, p, RED, 15.0)
 			draw_line(p - axis * 29.0, p, HOT, 9.0)
 			draw_circle(p, 12.0, WHITE)
@@ -407,6 +502,11 @@ func _draw() -> void:
 func _paint(polygon: PackedVector2Array, color: Color, alpha: float) -> void:
 	if polygon.size() < 3:
 		return
+	# Reserve gold for the active repair. Keep a clear view of the deck when
+	# a hand warning overlaps a second attack. Contact polygons are unchanged.
+	if service_palette and name_id not in [&"fan", &"heavy"]:
+		color = Color("ff927c") if firing or (locked and warm > 0.83) else RED
+		alpha = 0.36 if firing else minf(0.15, alpha * 0.72)
 	var loop := polygon.duplicate()
 	loop.append(loop[0])
 	draw_colored_polygon(polygon, Color(color, alpha))

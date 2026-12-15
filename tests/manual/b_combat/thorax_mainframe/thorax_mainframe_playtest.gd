@@ -16,6 +16,8 @@ const SERVICE := preload("res://scenes/levels/thorax/thorax_core_service.gd")
 const STARTS := preload("graybox/start_points.gd")
 const SELECTOR := preload("graybox/selector.gd")
 const CONTACTS := preload("graybox/contact_overlay.gd")
+const METER := preload("graybox/mainframe_health_hud.gd")
+const CONDUCTOR := preload("score/conductor.gd")
 const FENCE_BIT := 20
 const FENCE_THICKNESS := 4.0
 const STARTING_PRESSURE := 8
@@ -41,7 +43,7 @@ var start_point: int = STARTS.Start.BOSS
 @onready var _gate_occluder: LightOccluder2D = $Map/CoreGateBlocker/Occluder
 @onready var _exit: Marker2D = $Map/Markers/CoreExit
 @onready var _bench: Node2D = $Map/Art/CoreService
-@onready var _boss_health: ProgressBar = %BossHealth
+@onready var _boss_health: METER = %BossHealth
 @onready var _title: Label = %StageTitle
 @onready var _stage: Label = %Stage
 @onready var _parts: Label = %Parts
@@ -49,6 +51,7 @@ var start_point: int = STARTS.Start.BOSS
 @onready var _threat: Label = %Threat
 @onready var _caption: Label = %IntroLine
 @onready var _paused_panel: Control = %PausedPanel
+@onready var music := CONDUCTOR.new()
 
 var arena_bounds := ARENA
 var entry_ready := false
@@ -97,7 +100,6 @@ func _ready() -> void:
 		await get_tree().process_frame
 	player.equip_thermal_module(false)
 	boss.configure_room(self)
-	var music := preload("res://scenes/gameplay/thorax_music.gd").new()
 	add_child(music)
 	music.bind_boss(self)
 	intro_seen = STARTS.is_practice(start_point)
@@ -176,7 +178,7 @@ func _install_pause_input() -> void:
 func _toggle_pause() -> void:
 	if not entry_ready:
 		return
-	if selector.screen.visible:
+	if is_instance_valid(selector) and selector.screen.visible:
 		selector.close()
 		return
 	get_tree().paused = not get_tree().paused
@@ -190,6 +192,7 @@ func reset_playtest() -> void:
 			get_tree().paused = false
 	_paused_panel.hide()
 	_encounter_started = false
+	_boss_health.reset()
 	completed = false
 	_set_passage_open(false)
 	show_original_gate(true)
@@ -245,7 +248,15 @@ func mark_intro_seen() -> void:
 func show_intro_line(message: String, seconds := 2.4) -> void:
 	_caption.text = message
 	_caption.get_parent().visible = not message.is_empty()
+	_place_overhead_caption()
 	_intro_line_left = seconds if not message.is_empty() else 0.0
+
+
+func _place_overhead_caption() -> void:
+	var banner := _caption.get_parent() as Control
+	if banner.visible and banner.anchor_top == 0.0:
+		banner.offset_top = _boss_health.caption_top()
+		banner.offset_bottom = banner.offset_top + 34.0
 
 
 func request_shake(strength: float, duration := 0.18) -> void:
@@ -274,6 +285,7 @@ func _physics_process(delta: float) -> void:
 
 func _on_viewport_resized() -> void:
 	_update_camera(0.0, true)
+	_place_overhead_caption()
 
 
 func camera_frame_for_size(viewport: Vector2) -> Dictionary:
@@ -437,29 +449,30 @@ func _start_prompt() -> String:
 func _refresh_hud() -> void:
 	_refresh_player_hud()
 	if completed:
-		_set_hud("核心通道", "已通过核心门", "", 1.0, "")
+		_set_hud("核心通道", "已通过核心门")
 	elif player.is_dead:
-		_set_hud("小一停机", "按 P 回到门左启动器重试", "", 0.0, "")
+		_boss_health.reset()
+		_set_hud("小一停机", "按 P 回到门左启动器重试")
 	elif passage_open:
-		_set_hud("总机停机", "沿暖光走进核心通道", "", 1.0, "")
+		_boss_health.hide()
+		_set_hud("总机停机", "沿暖光走进核心通道")
 	elif not _encounter_started:
 		var ready := has_required_bridges()
 		var status := "双桥片就位" if ready else "需接通左右两枚供电桥片"
 		var prompt := _start_prompt() if ready else "缺少供电桥片，无法启动"
-		_set_hud("胸腔维护总机", prompt, status, 0.0, "")
+		_set_hud("胸腔维护总机", prompt, status)
 	else:
+		if boss.phase != boss.Phase.INTRO:
+			_boss_health.show_battle_hp(boss.battle_health())
 		var meter: Dictionary = boss.hud_status()
-		_set_hud(meter.get("form", ""), meter.get("objective", ""), meter.get("parts", ""),
-			float(meter.get("progress", 0.0)), meter.get("threat", ""))
+		_set_hud(meter.get("form", ""), meter.get("objective", ""), meter.get("parts", ""), meter.get("threat", ""))
 
 
-func _set_hud(title: String, objective: String, parts: String, progress: float, threat: String) -> void:
+func _set_hud(title: String, objective: String, parts := "", threat := "") -> void:
 	_title.text = title
 	_stage.text = objective
 	_parts.text = parts
 	_parts.visible = not parts.is_empty()
-	_boss_health.visible = _encounter_started and not parts.is_empty() and not completed
-	_boss_health.value = clampf(progress, 0.0, 1.0)
 	var counter: bool = boss.phase in [boss.Phase.WRIST_LOCK, boss.Phase.PALM_LOCK, boss.Phase.EXPOSED, boss.Phase.FOCUS]
 	_threat.visible = counter or not threat.is_empty()
 	if not counter:

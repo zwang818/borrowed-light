@@ -1,0 +1,43 @@
+{
+  "cell": [
+    128,
+    128
+  ],
+  "columns": 16,
+  "pivot": [
+    64,
+    64
+  ],
+  "clips": {
+    "reveal": {
+      "start": 0,
+      "count": 16,
+      "fps": 20,
+      "loop": false
+    },
+    "cut": {
+      "start": 16,
+      "count": 16,
+      "fps": 28,
+      "loop": false
+    },
+    "restart": {
+      "start": 32,
+      "count": 16,
+      "fps": 24,
+      "loop": false
+    },
+    "shutdown": {
+      "start": 48,
+      "count": 16,
+      "fps": 20,
+      "loop": false
+    },
+    "weld": {
+      "start": 64,
+      "count": 16,
+      "fps": 32,
+      "loop": false
+    }
+  }
+}

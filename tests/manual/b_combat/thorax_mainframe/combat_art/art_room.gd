@@ -2,6 +2,8 @@ extends "../thorax_mainframe_playtest.gd"
 
 ## Visuals for the shared Boss arena.
 const PORTRAIT_MOTION := preload("art_motion.gd")
+const SCORE_FX := preload("overture.gd")
+var overture := SCORE_FX.new()
 const ENCOUNTER := preload("../four_phase/encounter.gd")
 const PH := ENCOUNTER.Phase
 const FORM := ENCOUNTER.Form
@@ -18,6 +20,8 @@ func _ready() -> void:
 	tracks.setup(boss)
 	boss.motion = tracks
 	$ReactionArt.bind(self)
+	add_child(overture)
+	overture.bind(self)
 	$HUD/Panel.scale = Vector2.ONE * 0.87
 	$HUD/Help.scale = Vector2.ONE * 0.87
 
@@ -34,6 +38,9 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 		# Finish moving before the first live warning. The room smooths the
 		# actual camera, including the handoff from a practice start.
 		var weight := smoothstep(boss.duration - 0.72, boss.duration - 0.06, boss.elapsed)
+		if boss.form == FORM.MAINTENANCE and boss.phase == PH.TRANSITION:
+			# Reach the vent row before the inspection lights wash out the eyes.
+			weight = smoothstep(3.03, 4.36, boss.elapsed)
 		wide.position = wide.position.lerp(deck.position, weight)
 		wide.zoom = lerpf(wide.zoom, deck.zoom, weight)
 		return wide
@@ -52,7 +59,16 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 			return _detail_frame(viewport, deck, foot, boss.core.global_position, 0.76)
 		PH.STOPPED:
 			return _detail_frame(viewport, deck, foot, map.get_node("Markers/CoreDoor").global_position, 0.77)
-	if _needs_both_sides():
+	if boss.phase == PH.MAINTAIN and boss.service._both_revived() and boss.service.laser.is_displaying():
+		# Keep the lens and the escape routes together. Do not follow the
+		# moving hands or the aim point while the line locks and fires.
+		# Leave the emitter below the top meter, even during the muzzle flash.
+		var top: float = boss.rig.anchor(&"lens").y - 316.0
+		var bottom := arena_bounds.end.y + 104.0
+		deck.position = Vector2(arena_bounds.get_center().x, (top + bottom) * 0.5)
+		deck.zoom = minf(deck.zoom * WIDE_SCALE, viewport.y / (bottom - top))
+		deck.response = 9.0
+	elif _needs_both_sides():
 		# Use one steady view from windup through impact, even if the player
 		# crosses the arena or several aim points move in different directions.
 		deck.zoom *= WIDE_SCALE
@@ -89,11 +105,11 @@ func _presentation_frame(viewport: Vector2) -> Dictionary:
 	if boss.form == FORM.MAINTENANCE and boss.phase == PH.TRANSITION:
 		# Follow the blast to the lamp. Pull back before both vents light up.
 		var top: Vector2 = boss.rig.anchor(&"gate_top")
-		var full := Rect2(top + Vector2(-1060, -642), Vector2(2120, arena_bounds.end.y - top.y + 744))
+		var full := Rect2(top + Vector2(-1060, -862), Vector2(2120, arena_bounds.end.y - top.y + 964))
 		var end_zoom := minf((viewport.x - 56.0) / full.size.x, (viewport.y - 50.0) / full.size.y)
-		var wide := smoothstep(1.9, 3.65, boss.elapsed)
-		var rise := smoothstep(0.35, 1.32, boss.elapsed)
-		var start := (right_seat.global_position + Vector2(0, -144)).lerp(top + Vector2(0, -48), rise)
+		var wide := smoothstep(2.00, 3.10, boss.elapsed)
+		var rise := smoothstep(1.05, 2.00, boss.elapsed)
+		var start := (right_seat.global_position + Vector2(0, -144)).lerp(top + Vector2(0, -220), rise)
 		frame.position = start.lerp(full.get_center(), wide)
 		frame.zoom = lerpf(0.67 * viewport.y / 648.0, end_zoom, wide)
 	elif boss.form == FORM.OVERLOAD and boss.phase == PH.TRANSITION:
@@ -101,7 +117,7 @@ func _presentation_frame(viewport: Vector2) -> Dictionary:
 		# closing and the shoulders shearing before we follow the carriage.
 		var mount: Vector2 = boss.rig.anchor(&"gate_top")
 		var push := smoothstep(2.32, 3.11, boss.elapsed)
-		frame.position = mount + Vector2(0, lerpf(389.0, -157.0, push))
+		frame.position = mount + Vector2(0, lerpf(275.0, -157.0, push))
 		frame.zoom = lerpf(minf(viewport.x / 2200.0, viewport.y / 2190.0),
 			minf(viewport.x / 1750.0, viewport.y / 920.0), push)
 	elif boss.phase == PH.INTRO and boss.elapsed > 9.2:
@@ -110,6 +126,8 @@ func _presentation_frame(viewport: Vector2) -> Dictionary:
 		frame.zoom = minf(0.46 * viewport.y / 648.0, (viewport.x - 100.0) / 1850.0)
 	else:
 		var extent: Rect2 = frame.subjects.merge(arena_bounds)
+		if boss.form == FORM.PULSE and boss.phase == PH.TRANSITION:
+			extent = extent.expand(boss.rig.anchor(&"lens") + Vector2.UP * 354.0)
 		if boss.form == FORM.OVERLOAD:
 			for joint in [&"left_shoulder", &"right_shoulder"]:
 				extent = extent.expand(boss.rig.anchor(joint) + Vector2.UP * 253)

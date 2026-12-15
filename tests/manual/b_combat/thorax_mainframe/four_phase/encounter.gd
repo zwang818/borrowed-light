@@ -32,7 +32,7 @@ const LAST_SEQUENCE := [&"rows", &"head_fan", &"eyes", &"cannon"]
 const THREATS := {
 	&"search":"死亡探照 · 地面灼烧", &"blackout":"光路封锁", &"snatch":"黑暗抓取",
 	&"inhale":"巨肺吸气", &"exhale":"高压呼气", &"shock":"心脏震荡", &"steam":"管道爆裂",
-	&"head_fan":"头部扇形脉冲", &"slam": "重拍", &"sweep": "横扫", &"cage": "五指囚笼", &"clamp": "双掌夹击",
+	&"head_fan":"追踪扇形脉冲", &"slam": "重拍", &"sweep": "横扫", &"cage": "五指囚笼", &"clamp": "双掌夹击",
 	&"hammer": "连续捶击", &"bait": "诱导左掌", &"fan": "五发扇形脉冲", &"bands": "双带清除",
 	&"heavy": "重脉冲", &"columns": "两侧加压", &"rows": "逐排清除", &"eyes": "双眼射线", &"cannon": "头炮轰击",
 }
@@ -48,7 +48,15 @@ var service := SERVICE.new()
 var fight_clock := 0.0
 var max_health := B.CORE_HP
 var health := B.CORE_HP
-var pins := 7
+var pin_health: Array[int] = [B.PIN_HP, B.PIN_HP, B.PIN_HP]
+# The arm artist still reads a bit mask. Keep only one source of truth for HP.
+var pins: int:
+	get:
+		var mask := 0
+		for i in pin_health.size():
+			if pin_health[i] > 0:
+				mask |= 1 << i
+		return mask
 var latches := 3
 var palm_health := B.PALM_HP
 var form := Form.PALMS
@@ -72,6 +80,8 @@ var motion := MOTION.new()
 var _step := 0
 var _hit := false
 var _seat_armed := false
+var _nearest_pad_distance := 0.0
+var _heavy_deadline := 0.0
 var _landing_checked := false
 var _last_foot := Vector2.ZERO
 var _bursts := {}
@@ -160,7 +170,7 @@ func reset_encounter() -> void:
 	service.reset()
 	player = null
 	health = max_health
-	pins = 7
+	pin_health.fill(B.PIN_HP)
 	latches = 3
 	palm_health = B.PALM_HP
 	form = Form.PALMS
@@ -225,6 +235,22 @@ func get_combat_state() -> Dictionary:
 	return {"alive": _in_combat()}
 
 
+func wrist_health() -> int:
+	var remaining := 0
+	for hp in pin_health:
+		remaining += hp
+	return remaining
+
+
+func battle_health() -> Vector2i:
+	# Sum only permanent damage. Repair locks can return, and the door
+	# focus never costs HP. Deriving this also covers F1 practice starts.
+	var left := health + palm_health + wrist_health()
+	for i in LATCHES.size():
+		left += (latches >> i) & 1
+	return Vector2i(left, max_health + B.PALM_HP + PINS.size() * B.PIN_HP + LATCHES.size())
+
+
 func accepts_thermal_burn() -> bool:
 	return phase == Phase.EXPOSED and form == Form.OVERLOAD and health > 0
 
@@ -244,7 +270,7 @@ func _vulnerable(key: StringName) -> bool:
 		return service.vulnerable(SERVICE.IDS.find(key))
 	if phase == Phase.WRIST_LOCK:
 		var pin := PINS.find(key)
-		return pin >= 0 and (pins & (1 << pin)) != 0
+		return pin >= 0 and pin_health[pin] > 0
 	if phase == Phase.PALM_LOCK:
 		var latch := LATCHES.find(key)
 		if latch >= 0:
@@ -261,7 +287,7 @@ func _sync_parts() -> void:
 	for i in SERVICE.IDS.size():
 		var relay: StringName = SERVICE.IDS[i]
 		parts[relay].aim_at(service.sides[i].controller, form == Form.MAINTENANCE and phase == Phase.MAINTAIN
-			and service.sides[i].state != "broken", _vulnerable(relay))
+			and service.panel_present(i), _vulnerable(relay))
 	var lit := _vulnerable(&"gate_focus")
 	parts[&"gate_focus"].aim_at(core.global_position, lit, lit)
 	for i in PINS.size():
@@ -292,6 +318,7 @@ func contact(key: StringName, amount: int, at: Vector2, weapon: StringName, burs
 			weapon_contact.emit(key, weapon, 0, at)
 		return 0
 	var budget := amount
+	var capped_spread := weapon == &"scatter" and (key in PINS or key in [&"core", &"palm"] or key in SERVICE.IDS)
 	if weapon == &"scatter":
 		# Freeze the face of the palm that was visible to this burst at first contact.
 		if not _bursts.has(burst_id):
@@ -303,7 +330,7 @@ func contact(key: StringName, amount: int, at: Vector2, weapon: StringName, burs
 		if burst.pellets.has(pellet_index):
 			return 0
 		burst.pellets[pellet_index] = true
-		if key in [&"core", &"palm"] or key in SERVICE.IDS:
+		if capped_spread:
 			budget = mini(amount, B.MAX_BURST - burst.damage)
 		if key == &"palm" and burst.sealed:
 			budget = 0
@@ -312,16 +339,17 @@ func contact(key: StringName, amount: int, at: Vector2, weapon: StringName, burs
 			if not burst.relay_open[index] and service.sides[index].state == "open":
 				budget = 0
 	var dealt := 0
+	var relay := SERVICE.IDS.find(key)
+	var temporary_lock: bool = relay >= 0 and service.sides[relay].state == "repair"
 	var residual := weapon == &"burn" and key == &"core" and phase == Phase.CLOSING and form == Form.OVERLOAD
 	if budget > 0 and (_vulnerable(key) or residual):
 		dealt = _damage_part(key, budget)
-		if weapon == &"scatter" and (key in [&"core", &"palm"] or key in SERVICE.IDS):
+		if capped_spread:
 			_bursts[burst_id].damage += dealt
-	if weapon != &"burn" or dealt > 0:
-		parts[key].flash(dealt > 0)
-		effects.impact(at, dealt > 0)
-		if key == &"core":
-			core.flash_hit(dealt > 0)
+	# Extra pellets beyond the damage cap are silent. They must not turn
+	# the hit flash blue again when a full burst lands on one weak point.
+	if budget > 0 and (weapon != &"burn" or dealt > 0):
+		_confirm_contact(key, weapon, at, dealt, relay, temporary_lock)
 	weapon_contact.emit(key, weapon, dealt, at)
 	if dealt > 0:
 		_sync_parts()
@@ -331,11 +359,37 @@ func contact(key: StringName, amount: int, at: Vector2, weapon: StringName, burs
 	return dealt
 
 
+func _confirm_contact(key: StringName, weapon: StringName, at: Vector2, dealt: int,
+		relay: int, temporary_lock: bool) -> void:
+	var accepted := dealt > 0
+	var burn := weapon == &"burn"
+	var heavy := weapon == &"scatter" or dealt > 1
+	var lost_pin := key in PINS and pin_health[PINS.find(key)] == 0
+	var broken := accepted and (lost_pin or key in LATCHES or _transition_pending or health == 0)
+	if accepted and relay >= 0:
+		var side := service.sides[relay]
+		broken = side.state == "broken" or (temporary_lock and side.seal == 0)
+		side.hit = 0.14
+	parts[key].flash(accepted)
+	if key == &"core":
+		core.flash_hit(accepted)
+	var direction: Vector2 = player.global_position.direction_to(at)
+	effects.boss_strike(at, direction, dealt, broken, heavy, burn)
+	if not accepted:
+		return
+	if broken:
+		room.request_shake(3.6, 0.13)
+	elif not burn:
+		room.request_shake(2.1 if heavy else 1.0, 0.09)
+
+
 func _damage_part(key: StringName, amount: int) -> int:
 	if key in PINS:
-		pins &= ~(1 << PINS.find(key))
+		var index := PINS.find(key)
+		var spent := mini(pin_health[index], amount)
+		pin_health[index] -= spent
 		_transition_pending = pins == 0
-		return 1
+		return spent
 	if key in LATCHES:
 		latches &= ~(1 << LATCHES.find(key))
 		if latches == 0:
@@ -399,7 +453,7 @@ func _physics_process(delta: float) -> void:
 			_intro_events(before)
 			if done:
 				room.mark_intro_seen()
-				_ready_to_attack(1.25)
+				_ready_to_attack(B.INTRO_COUNT_IN)
 				return
 		Phase.READY:
 			if done:
@@ -408,6 +462,9 @@ func _physics_process(delta: float) -> void:
 		Phase.WINDUP:
 			target = _bounded(target.move_toward(player.global_position, delta * B.TRACK_SPEED))
 			var armed := _seat_ready()
+			if attack_name == &"heavy" and not armed:
+				_extend_heavy_approach()
+				done = elapsed + 0.00001 >= duration
 			if done or (armed and elapsed >= float(B.TELL[attack_name])):
 				_lock_attack()
 				return
@@ -420,7 +477,7 @@ func _physics_process(delta: float) -> void:
 				_start_strike()
 				return
 		Phase.STRIKE:
-			attacks.strike(before, elapsed)
+			attacks.strike(before, elapsed, player.global_position)
 			_strike_events(before)
 			if attack_name in [&"inhale",&"exhale"]:
 				var force := 93.0 if attack_name==&"inhale" else -119.0
@@ -431,7 +488,7 @@ func _physics_process(delta: float) -> void:
 					return
 			if not _hit and attacks.crosses(_last_foot, player.global_position):
 				_hit = true
-				player.apply_damage(1)
+				player.apply_damage(B.skill_damage(attack_name))
 				if phase == Phase.PLAYER_DOWN:
 					return
 			_last_foot = player.global_position
@@ -525,11 +582,15 @@ func _physics_process(delta: float) -> void:
 
 func _intro_events(before: float) -> void:
 	for cue: float in [B.SMASH_LEFT, B.SMASH_RIGHT]:
-		if before < cue and elapsed >= cue:
+		# Repeated 1/60 steps can put a frame just below 7.5 s.
+		if before + 0.00001 < cue and elapsed + 0.00001 >= cue:
 			var seat = room.left_seat if cue == B.SMASH_LEFT else room.right_seat
 			seat.break_equipment()
-			_heavy_impact(seat.global_position)
-	if before < 2.40 and elapsed >= 2.40:
+			# The cabinet supplies its own fragments. Keep the timed hit and
+			# camera impulse without the combat blast or its glowing ring.
+			effects.sound(&"breach", 0.76 if cue == B.SMASH_LEFT else 1.24)
+			room.request_shake(5.5)
+	if before < 2.25 and elapsed >= 2.25:
 		effects.sound(&"arm", 0.84)
 	if before < B.LIGHT_SPLIT and elapsed >= B.LIGHT_SPLIT:
 		room.show_intro_line("小一，最后这点光，借给你。", 3.10)
@@ -565,13 +626,29 @@ func _next_attack() -> void:
 	target = _bounded(player.global_position)
 	room.left_seat.set_highlight(attack_name == &"bait")
 	room.right_seat.set_highlight(attack_name == &"heavy")
-	var seek := attack_name in [&"bait", &"heavy"]
-	_enter(Phase.WINDUP, B.SEAT_SEEK if seek else B.TELL[attack_name])
+	var windup: float = B.TELL[attack_name]
+	if attack_name == &"bait":
+		windup = B.SEAT_SEEK
+	elif attack_name == &"heavy":
+		windup = B.HEAVY_SEEK
+		_nearest_pad_distance = player.global_position.distance_to(room.right_seat.global_position)
+		_heavy_deadline = windup + _nearest_pad_distance / maxf(1.0, player.move_speed)
+	_enter(Phase.WINDUP, windup)
 	_show_aim(false)
 	if attack_name==&"snatch":
 		effects.sound(&"vent",.64,-6)
 		effects.sound(&"arm",.66,-10)
 	effects.sound(&"warning", 0.78 if form == Form.PALMS else 1.15)
+
+
+func _extend_heavy_approach() -> void:
+	# Only a new closest approach counts. Strafing back and forth cannot keep
+	# the cannon aiming forever. A player crossing the deck at walk speed can
+	# still arrive and trigger the return on this shot.
+	var distance: float = player.global_position.distance_to(room.right_seat.global_position)
+	if distance <= _nearest_pad_distance - B.HEAVY_APPROACH_STEP:
+		_nearest_pad_distance = distance
+		duration = minf(_heavy_deadline, maxf(duration, elapsed + B.HEAVY_APPROACH_GRACE))
 
 
 func _seat_ready() -> bool:
@@ -601,7 +678,10 @@ func _lock_attack() -> void:
 	if attack_name in [&"bait", &"heavy"]:
 		_seat_armed = _seat_ready()
 		target = _bounded(player.global_position)
-	_enter(Phase.LOCKED, B.LOCK[attack_name])
+	# The pulse also travels for at least 0.32 s after the lock. Its shortest
+	# combined dodge window is 0.86 s, even immediately under the muzzle.
+	var hold: float = B.HEAVY_SEAT_LOCK if attack_name == &"heavy" else B.LOCK[attack_name]
+	_enter(Phase.LOCKED, hold)
 	_show_aim(true)
 	if attack_name == &"heavy":
 		motion.return_origin = attacks.source
@@ -610,6 +690,7 @@ func _lock_attack() -> void:
 		if attack_name == &"eyes":
 			effects.trigger(&"optic_charge", attacks.second_source)
 	effects.sound(&"lock", 1.12)
+	effects.windup(attack_name, hold)
 
 
 func _start_strike() -> void:
@@ -617,17 +698,29 @@ func _start_strike() -> void:
 	_enter(Phase.STRIKE, attacks.length)
 	attacks.strike(0.0, 0.0)
 	match attack_name:
-		&"slam", &"hammer", &"bait", &"cannon": _heavy_impact(target)
+		&"slam", &"hammer", &"bait": _heavy_impact(target)
+		&"cannon":
+			_heavy_impact(target)
+			effects.sound(&"cannon")
 		&"inhale",&"exhale",&"steam": effects.sound(&"vent",.85,-6)
-		&"fan", &"heavy", &"eyes", &"bands", &"head_fan",&"search":
-			effects.sound(&"pulse")
+		&"sweep": effects.sound(&"sweep")
+		&"clamp": effects.sound(&"clamp")
+		&"snatch", &"cage": effects.sound(&"arm")
+		&"eyes", &"search": effects.sound(&"beam")
+		&"blackout", &"columns", &"rows", &"bands": effects.sound(&"discharge", 1.0, -16)
+		&"fan", &"heavy", &"head_fan":
+			effects.sound(&"pulse" if attack_name == &"heavy" else &"fan")
 			if attack_name in [&"fan", &"heavy"]:
 				effects.trigger(&"short_pulse", attacks.source, 1.05, attacks.source.direction_to(target).angle())
 		_: effects.sound(&"arm", 0.84)
 
 
 func _strike_events(before: float) -> void:
-	if attack_name == &"heavy" and attacks.landed and not _landing_checked:
+	if attack_name == &"head_fan" and not _landing_checked and not attacks.active_regions().is_empty():
+		# One pass for the whole volley as it reaches the deck.
+		_landing_checked = true
+		effects.sound(&"flyby")
+	elif attack_name == &"heavy" and attacks.landed and not _landing_checked:
 		_landing_checked = true
 		_heavy_impact(target)
 	elif attack_name in [&"cage",&"snatch"]:
@@ -635,6 +728,7 @@ func _strike_events(before: float) -> void:
 			var cue := i * B.FINGER_INTERVAL
 			if (before < cue or (before == 0.0 and i == 0)) and elapsed >= cue:
 				effects.trigger(&"palm_contact", attacks.finger_points[i], 0.75)
+				effects.sound(&"servo", 0.90 + 0.05 * i, -17)
 	elif attack_name in [&"columns", &"rows", &"bands"]:
 		for slice in attacks.slices:
 			if before < slice.start and elapsed >= slice.start:
@@ -729,7 +823,10 @@ func _change_form(next: int) -> void:
 	cycle = 0
 	variant = 0
 	_clear_ordnance()
-	effects.reset()
+	effects.reset(true)
+	# The first arm and destruction cues precede the transition signal.
+	# Leave space for the spoken line from the very first audio buffer.
+	effects.under_voice = form in [Form.MAINTENANCE, Form.OVERLOAD]
 	effects.sound(&"arm", 0.72)
 	if form == Form.MAINTENANCE:
 		service.begin()
@@ -780,7 +877,7 @@ func _change_events(before: float) -> void:
 func _shutdown() -> void:
 	_clear_attack()
 	_clear_ordnance()
-	effects.reset()
+	effects.reset(true)
 	effects.impact(core.global_position, true, true)
 	effects.sound(&"burst")
 	room.request_shake(9.0, 0.45)
@@ -819,7 +916,7 @@ func _capture() -> void:
 	player.controls_enabled = false
 	player.velocity = Vector2.ZERO
 	player.hide()
-	effects.sound(&"lock",0.72,-6.0)
+	effects.sound(&"clamp",0.90,-8.0)
 	room.request_shake(4.0)
 	_enter(Phase.CAPTURE,GRIP.SECONDS)
 
@@ -847,12 +944,13 @@ func hud_status() -> Dictionary:
 	var status := "核心耐久  %d / %d" % [health, max_health]
 	var fraction := float(health) / max_health
 	if form == Form.PALMS:
-		var intact := (pins & 1) + ((pins >> 1) & 1) + ((pins >> 2) & 1)
-		status = "腕销已拆  %d / 3" % (3 - intact)
-		fraction = float(3 - intact) / 3.0
+		var capacity := PINS.size() * B.PIN_HP
+		var hp := wrist_health()
+		status = "腕销已拆  %d / %d    耐久  %d / %d" % [pin_health.count(0), PINS.size(), hp, capacity]
+		fraction = 1.0 - float(hp) / capacity
 	elif form == Form.PULSE:
 		var removed := 2 - (latches & 1) - ((latches >> 1) & 1)
-		status = "卡扣  %d / 2    掌心耐久  %d / 3" % [removed, palm_health]
+		status = "卡扣  %d / 2    掌心耐久  %d / %d" % [removed, palm_health, B.PALM_HP]
 		fraction = float(removed + B.PALM_HP - palm_health) / (B.PALM_HP + 2)
 	elif form == Form.OVERLOAD:
 		if phase == Phase.TRANSITION and elapsed < B.CARRIAGE_LOCK:
@@ -866,7 +964,7 @@ func hud_status() -> Dictionary:
 		threat = THREATS.get(attack_name, "")
 		if attack_name in [&"hammer",&"slam",&"sweep",&"cage"]:
 			threat = ("左掌 · " if hand_side < 0 else "右掌 · ") + threat
-		if phase == Phase.LOCKED:
+		if phase == Phase.LOCKED and attack_name != &"head_fan":
 			threat += " · 已锁定"
 	return {"form": title, "parts": status, "objective": _objective(), "progress": fraction, "threat": threat}
 
@@ -874,7 +972,7 @@ func hud_status() -> Dictionary:
 func _objective() -> String:
 	match phase:
 		Phase.INTRO: return "门环供能 · 总机正在组装" if elapsed < B.INTRO_ASSEMBLY else "等待检修座升起"
-		Phase.WRIST_LOCK: return "打掉左腕的三枚金色固定销"
+		Phase.WRIST_LOCK: return "击碎三枚腕销，裂开的再补一击"
 		Phase.RETURNING: return "能量回流 · 准备反击"
 		Phase.PALM_LOCK: return "击穿掌心发射器" if latches == 0 else "拆掉右掌两侧的卡扣"
 		Phase.CAPTURE:return "五指合拢 · 机体被捕获"
@@ -899,7 +997,7 @@ func _objective() -> String:
 	if attack_name == &"exhale":return "逆风回身 · 远离边沿"
 	if attack_name == &"shock":return "沿冲击波缺口移动"
 	if attack_name == &"steam":return "躲到升起的甲板后方"
-	if attack_name == &"head_fan":return "穿过头炮的扇形间隙"
+	if attack_name == &"head_fan":return "红线追踪，转金后横移"
 	if attack_name == &"rows": return "待近门红格熄灭，再靠近铜芯"
 	if attack_name == &"columns": return "进入两侧红格之间的空道"
 	if attack_name == &"eyes": return "等双线锁定后横移"

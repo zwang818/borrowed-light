@@ -56,7 +56,10 @@ func _report(part: StringName, weapon: StringName, damage: int, at: Vector2) -> 
 func _plans() -> Array:
 	var boss = room.boss
 	if boss.phase == boss.Phase.MAINTAIN:
-		return [boss.service.tracks[0], boss.service.tracks[1], boss.service.laser]
+		var plans := [boss.service.tracks[0], boss.service.tracks[1], boss.service.laser]
+		if boss.service.pair.link.is_displaying():
+			plans.append(boss.service.pair.link)
+		return plans
 	return [boss.attacks]
 
 

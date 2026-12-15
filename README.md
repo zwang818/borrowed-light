@@ -172,6 +172,8 @@ res://
 
 打开 `scenes/gameplay/spine_story_playtest.tscn` 按 F6，从仅有左臂的入口独立体验输能脊柱。正常 F5 旅程经过第二关出口时，会播放过场并进入第三关胸腔。具体路线见 [第二关试玩说明](docs/spine_playable_flow.md)，胸腔入口和照明见 [第三关地图说明](docs/thorax_map.md)。
 
-### 第三关 Boss 独立试玩
+### 第三关 Boss 与独立试玩
+
+[第三关旅程接线](https://github.com/zwang818/borrowed-light/pull/84)与下方试玩共用四形态战斗。旅程中需先让左右桥片归位，在门左检修台按 **E**，总机停机后穿过核心门。练习快捷键仅在独立试玩中可用。
 
 用 Godot 4.7.2 打开 [胸腔维护总机灰盒](tests/manual/b_combat/thorax_mainframe/thorax_mainframe_playtest.tscn)，按 **F6**，在门左控制台按 **E** 开战。**F1** 选择完整战斗或单个形态，**F2** 查看判定，**P** 重试。灰盒预置双桥片和三种武器，独立于 F5 旅程和存档。详见[打法、回归与接入接口](tests/manual/b_combat/thorax_mainframe/README.md)。

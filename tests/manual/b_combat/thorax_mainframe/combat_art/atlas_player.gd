@@ -1,7 +1,7 @@
 extends RefCounted
 ## Sheets use a native pixel pivot. All clip starts are zero-based.
 const ROOT := "res://tests/manual/b_combat/thorax_mainframe/combat_art/atlas/"
-const NAMES := ["hands","seats","overload","shutter","impacts","crush","energy","rupture","last_directive/particles"]
+const NAMES := ["hands","seats","overload","shutter","impacts","energy","rupture","last_directive/particles","scan/scan"]
 var unlit := CanvasItemMaterial.new()
 var textures: Dictionary = {}
 var records: Dictionary = {}

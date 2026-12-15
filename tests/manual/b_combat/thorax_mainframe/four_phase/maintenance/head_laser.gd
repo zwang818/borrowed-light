@@ -20,11 +20,15 @@ func cancel(delay: float = FIRST_DELAY) -> void:
 	_spent = false
 
 
+func ready_to_track() -> bool:
+	return name_id == &"" and _delay <= 0.00001
+
+
 func step(boss: Node2D, delta: float, busy: bool) -> void:
 	var foot: Vector2 = boss.player.global_position
 	if name_id == &"":
 		_delay = maxf(0.0, _delay - delta)
-		if _delay > 0.00001 or busy or boss.player.is_paralyzed():
+		if not ready_to_track() or busy or boss.player.is_paralyzed():
 			return
 		_last_foot = foot
 		boss.effects.sound(&"warning", 1.48, -14.0)
@@ -37,18 +41,19 @@ func step(boss: Node2D, delta: float, busy: bool) -> void:
 			warn(true, 0.0)
 			boss.effects.trigger(&"optic_charge", lens, 1.12)
 			boss.effects.sound(&"lock", 1.35)
+			boss.effects.windup(&"service_laser", LOCK_TIME)
 		else:
 			warn(false, _age / TRACK_TIME)
 	if locked and not firing:
 		warn(true, (_age - TRACK_TIME) / LOCK_TIME)
 	if _age + 0.00001 >= FIRE_AT:
 		if not firing:
-			boss.effects.sound(&"pulse", 1.18, -9.0)
+			boss.effects.sound(&"beam")
 			boss.room.request_shake(1.9, 0.11)
 		strike(time, maxf(0.0, _age - FIRE_AT))
 		if not _spent and crosses(_last_foot, foot):
 			_spent = true
-			boss.player.apply_damage(1)
+			boss.player.apply_damage(B.skill_damage(name_id))
 			if boss.player.is_dead:
 				return
 		if time + 0.00001 >= length:
