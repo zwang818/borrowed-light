@@ -22,7 +22,7 @@ const INVENTORY_PANEL := preload("res://scenes/gameplay/inventory_panel.gd")
 const ITEM_ACQUISITION := preload("res://scenes/gameplay/item_acquisition_panel.gd")
 const ITEMS := preload("res://scenes/gameplay/inventory_items.gd")
 const INTERACTION_RANGE := 44.5
-const THORAX_SALVAGE := preload("res://scenes/gameplay/thorax_salvage.gd")
+
 const REFILL_HINT := "请前往脊液补能处补能"
 const BLUEPRINT_GUIDE := "请通过返程井前往制造台"
 const SCATTER_GATE_HINT := "请先在制造台装配散弹装置，再继续前进。"
@@ -145,7 +145,7 @@ var tree_installed := false
 var pending_live_snapshot: Dictionary = {}
 var thorax_transfer_pending := false
 var thorax_exit_retry_blocked := false
-var thorax_salvage_visit := false
+var salvage_wreck := Sprite2D.new()
 @onready var first_fall_spawn: Marker2D = map.get_node("FirstFallRespawn")
 @onready var spine_music: MUSIC = $SpineMusic
 @onready var protocol_zone: Node2D = map.get_node("Reservations/ProtocolZone")
@@ -193,10 +193,6 @@ func _ready() -> void:
 		save_path = transfer_payload.get("path","")
 		save_data = transfer_payload.get("data",{}).duplicate(true)
 		isolate_progress = transfer_payload.get("isolated",false)
-	thorax_salvage_visit = THORAX_SALVAGE.visiting_spine(save_data)
-	if thorax_salvage_visit:
-		# Entering Thorax proves Spine was cleared, even in older Thorax saves.
-		state.completed = true
 	state.room = "spine"
 	hero().pressure_limited = true
 	hero().pressure = state.ammo
@@ -272,17 +268,7 @@ func _ready() -> void:
 	hauler_first.finished.connect(_on_hauler_first_finished)
 	_setup_hauler_second()
 	await hauler_second.warm_story_resources()
-	if thorax_salvage_visit:
-		if not transfer_payload.is_empty():
-			# Resume the room, but keep the incoming player and the duct landing.
-			var departure: Variant = save_data.get("spine_departure")
-			if JOURNEY.valid_snapshot(departure) and departure.room.get("story_gates") is Dictionary:
-				pending_live_snapshot = departure.duplicate(true)
-				pending_live_snapshot.player = {"global_position": JOURNEY.SNAPSHOT.pack_vector(anchor("LandingEntry")),
-					"health": transfer_payload.get("health", hero().max_health)}
-		if pending_live_snapshot.is_empty():
-			hero().global_position = anchor("LandingEntry")
-	elif resume_at_checkpoint:
+	if resume_at_checkpoint:
 		var spawn := _retry_spawn()
 		if pending_live_snapshot.is_empty():
 			hero().global_position = spawn
@@ -323,20 +309,7 @@ func _ready() -> void:
 			hero().reset_physics_interpolation()
 		baseline_exit = false
 		exit_gate.set_open(false)
-	if thorax_salvage_visit:
-		# Death retries must not revive enemies from the earlier workshop baseline.
-		for i in enemies.size():
-			var unit := enemies[i]
-			baselines[i] = {"position": unit.global_position, "state": unit.get_combat_state().duplicate(true)}
-		await get_tree().physics_frame
-		var position: Vector2 = hero().global_position
-		if not _can_stand_at(position, 1):
-			hero().global_position = anchor("LandingEntry")
-			hero().velocity = Vector2.ZERO
-			hero().reset_physics_interpolation()
-		if not transfer_payload.is_empty():
-			hero().set_attack_mode(transfer_payload.get("attack_mode", hero().AttackMode.LASER))
-	elif not state.assembled:
+	if not state.assembled:
 		hauler_second.lock_story_approach(checkpoint_beacons[FLOW.BLUEPRINT_CHECKPOINT].global_position)
 	_footsteps = FOOTSTEPS.new()
 	_footsteps.name = "XiaoyiFootsteps"
@@ -411,6 +384,7 @@ func _mark_hauler_second_roster_cleared() -> void:
 		baselines[enemies.find(sentry)] = {"position": sentry.global_position, "state": snapshot}
 
 func _restore_hauler_second_victory() -> void:
+	salvage_wreck.show()
 	_mark_hauler_second_roster_cleared()
 	baseline_exit = true
 	hauler_second.show_story_victory(state.hauler_second_valves)
@@ -418,11 +392,12 @@ func _restore_hauler_second_victory() -> void:
 func _on_hauler_second_defeated(broken_valves: int) -> void:
 	state.hauler_second_cleared = true
 	state.hauler_second_valves = broken_valves
+	salvage_wreck.show()
 	baseline_exit = true
 	_mark_hauler_second_roster_cleared()
 	$Camera2D.offset = Vector2.ZERO
 	if _save_progress(false):
-		_show_status_message("回流清运机已停机。前往胸腔闸门。")
+		_show_status_message("回流清运机已停机。检查残骸，取出启动芯片和热工模块。")
 
 func _make_door(marker: Node2D) -> void:
 	var door = preload("res://scenes/gameplay/spine_flow_gate.gd").new()
@@ -534,7 +509,7 @@ func _physics_process(delta: float) -> void:
 	if not story_ready: return
 	guard_patrol_time = fposmod(guard_patrol_time + delta, GUARD_PATROL_CYCLE)
 	if hero().is_dead or busy or hauler_second.story_active: return
-	if hero().controls_enabled and not thorax_salvage_visit:
+	if hero().controls_enabled:
 		for id in checkpoint_beacons:
 			if id == FLOW.SERVICE_CHECKPOINT and not state.hatch_open: continue
 			checkpoint_beacons[id].check_contact(hero().global_position, id != state.checkpoint)
@@ -566,8 +541,6 @@ func _physics_process(delta: float) -> void:
 				menus.unlock_achievement("spine_refill")
 				if _save_progress(false):
 					_show_status_message("脊液补能完成")
-	if thorax_salvage_visit:
-		return # Only E at the duct takes the player back to Thorax.
 	var at_thorax_exit: bool = hero().global_position.distance_to(anchor("ThoraxEntry")) < 76
 	if not at_thorax_exit:
 		thorax_exit_retry_blocked = false
@@ -757,20 +730,17 @@ func _setup_interaction_points(hud: CanvasLayer) -> void:
 		var point := _add_interaction_point(markers, key, anchor(key))
 		if SOLID_INTERACTION_FIXTURES.has(key):
 			_place_solid_interaction(key, point)
-	if thorax_salvage_visit:
-		_add_interaction_point(markers, "ToThorax", anchor("ThoraxEntry"))
-		var salvage := _add_interaction_point(markers, "HaulerSalvage", anchor("HaulerSalvage"))
-		salvage.rotation = F.angle()
-		var wreck := Sprite2D.new()
-		wreck.name = "HaulerSalvageWreck"
-		wreck.visible = THORAX_SALVAGE.reached(save_data, THORAX_SALVAGE.AWAIT_SALVAGE)
-		wreck.texture = preload("res://tests/manual/b_combat/spine_hauler/art/long_claw_turret/siege_open.png")
-		wreck.region_enabled = true
-		wreck.region_rect = Rect2(0, 0, 128, 128)
-		wreck.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		wreck.modulate = Color("8b8481")
-		map.add_child(wreck)
-		wreck.global_position = salvage.global_position - F * 42.0 + Vector2(0, -10)
+	var salvage := _add_interaction_point(markers, "HaulerSalvage", anchor("HaulerSalvage"))
+	salvage.rotation = F.angle()
+	salvage_wreck.name = "HaulerSalvageWreck"
+	salvage_wreck.hide()
+	salvage_wreck.texture = preload("res://tests/manual/b_combat/spine_hauler/art/long_claw_turret/siege_open.png")
+	salvage_wreck.region_enabled = true
+	salvage_wreck.region_rect = Rect2(0, 0, 128, 128)
+	salvage_wreck.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	salvage_wreck.modulate = Color("8b8481")
+	map.add_child(salvage_wreck)
+	salvage_wreck.global_position = salvage.global_position - F * 42.0 + Vector2(0, -10)
 	var release := _add_interaction_point(markers, SLIDER_RELEASE, slider_fixture.to_global(SLIDER.RELEASE_OFFSET))
 	release.global_rotation = slider_fixture.global_rotation
 	release.target_body = slider_fixture.block.get_rid()
@@ -834,11 +804,8 @@ func _interaction_candidates() -> Dictionary:
 	candidates["ProtocolTransferReceiver"] = "传送回门前" if state.receipt_learned else "检查检修传送装置"
 	if not exit_gate.is_open and not exit_gate.opening:
 		candidates["ExitTerminal"] = "接入胸腔终端"
-	if thorax_salvage_visit:
-		candidates.erase("ReturnDuct") # This route starts a separate workshop journey.
-		candidates["ToThorax"] = "经检修通道返回胸腔"
-		if THORAX_SALVAGE.phase(save_data) == THORAX_SALVAGE.AWAIT_SALVAGE:
-			candidates["HaulerSalvage"] = "从清运机残骸拆取零件"
+	if _hauler_second_done() and not state.hauler_parts_collected:
+		candidates["HaulerSalvage"] = "从清运机残骸拆取零件"
 	return candidates
 
 func _can_interact() -> bool:
@@ -927,12 +894,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _interact(key: String) -> void:
 	match key:
 		"HaulerSalvage":
-			if THORAX_SALVAGE.phase(save_data) == THORAX_SALVAGE.AWAIT_SALVAGE and _save_progress(false, THORAX_SALVAGE.PARTS_COLLECTED):
-				hero().pulse_gun.cancel()
-				hero().velocity = Vector2.ZERO
-				item_acquisition.dismissed.connect(_present_thermal_module, CONNECT_ONE_SHOT)
-				item_acquisition.present(ITEMS.STARTUP_CHIP)
-		"ToThorax": _return_from_salvage_visit()
+			if not _hauler_second_done() or state.hauler_parts_collected:
+				return
+			state.hauler_parts_collected = true
+			if not _save_progress(false):
+				state.hauler_parts_collected = false
+				return
+			hero().pulse_gun.cancel()
+			hero().velocity = Vector2.ZERO
+			item_acquisition.dismissed.connect(_present_thermal_module, CONNECT_ONE_SHOT)
+			item_acquisition.present(ITEMS.STARTUP_CHIP)
 		"MaintenanceHatch":
 			if not state.first_fall:
 				_illustrate(["小一：装甲下面，好像有气流。"], [SERVICE_HATCH_ART], 27,
@@ -992,7 +963,7 @@ func _open_maintenance_hatch() -> void:
 
 
 func _present_thermal_module() -> void:
-	item_acquisition.dismissed.connect(_show_salvage_visit_notice, CONNECT_ONE_SHOT)
+	item_acquisition.dismissed.connect(_show_status_message.bind("零件已取得。前往胸腔闸门。"), CONNECT_ONE_SHOT)
 	item_acquisition.present(ITEMS.THERMAL_MODULE)
 
 
@@ -1132,9 +1103,7 @@ func _on_player_died() -> void:
 		status_notice.hide()
 		pressure_panel.hide()
 		_update_interaction_prompts()
-	if thorax_salvage_visit:
-		menus.show_death(true, "重试将回到脊柱出口落点")
-	elif not state.first_fall:
+	if not state.first_fall:
 		death_pending = true
 		health_display.set_health(hero().health, hero().max_health)
 		_recover_first_fall.call_deferred()
@@ -1156,11 +1125,12 @@ func _toggle_pause() -> void:
 		_update_interaction_prompts()
 
 func _inventory_items() -> Array[StringName]:
-	if thorax_salvage_visit:
-		return THORAX_SALVAGE.inventory_items(save_data)
 	var items: Array[StringName] = []
 	if state.scatter_blueprint and not state.assembled:
 		items.append(ITEMS.SCATTER_BLUEPRINT)
+	if state.hauler_parts_collected:
+		items.append(ITEMS.STARTUP_CHIP)
+		items.append(ITEMS.THERMAL_MODULE)
 	return items
 
 func _toggle_inventory() -> bool:
@@ -1221,12 +1191,6 @@ func _stop_hatch_preview() -> void:
 	_update_camera()
 	$Camera2D.force_update_scroll()
 
-func _restart_level() -> void:
-	if thorax_salvage_visit:
-		THORAX_SALVAGE.restart_chapter(self, save_path, save_data, menus.saved_achievement_ids())
-	else:
-		super._restart_level()
-
 func _retry() -> void:
 	if is_instance_valid(hauler_second) and hauler_second.story_active:
 		if hauler_second.stage != hauler_second.Stage.SENTRIES:
@@ -1274,12 +1238,8 @@ func _retry() -> void:
 	$Camera2D.reset_smoothing()
 	defense.reset_motion()
 	$BackgroundMusic.stop()
-	if thorax_salvage_visit and _save_progress(false):
-		_show_salvage_visit_notice()
 
 func _retry_spawn() -> Vector2:
-	if thorax_salvage_visit:
-		return anchor("LandingEntry")
 	if checkpoint_beacons.has(state.checkpoint):
 		return checkpoint_beacons[state.checkpoint].global_position
 	if state.checkpoint == "return":
@@ -1336,29 +1296,23 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 	state.room = "spine"
 	hero().health = clampi(int(payload.get("health",hero().max_health)),1,hero().max_health)
 	if not _save_progress(false): return false
-	if state.assembled and not thorax_salvage_visit:
+	if state.assembled:
 		_show_status_message(REFILL_HINT)
 	return true
 
 func flow_transfer_cancelled() -> void:
-	var cancelling_salvage_return := thorax_salvage_visit and busy
 	busy = false
 	_start_spine_music()
-	if cancelling_salvage_return:
-		hero().controls_enabled = not hero().is_dead
-		_show_status_message("胸腔载入失败。可重新使用检修通道。", 5.0)
 	if thorax_transfer_pending:
 		thorax_transfer_pending = false
 		thorax_exit_retry_blocked = true
 		hero().controls_enabled = not hero().is_dead
 		_show_status_message("胸腔载入失败，离开出口后可再次进入。", 5.0)
 
-func _save_progress(show_result: bool = true, salvage_phase := "") -> bool:
+func _save_progress(show_result: bool = true) -> bool:
 	if not story_ready: return true
 	state.ammo = hero().pressure
 	var candidate := save_data.duplicate(true)
-	if not salvage_phase.is_empty():
-		candidate.thorax_flow.phase = salvage_phase
 	candidate.achievements = menus.saved_achievement_ids()
 	candidate.snapshot = _capture_room_snapshot(hero())
 	var result := FLOW.save(save_path,candidate,state)
@@ -1370,28 +1324,6 @@ func _save_progress(show_result: bool = true, salvage_phase := "") -> bool:
 		_show_status_message("存档失败，请检查磁盘空间或文件权限。")
 	return result == OK
 
-
-func _return_from_salvage_visit() -> void:
-	var window := get_tree().root
-	if window.has_node("EntryLoading"):
-		return
-	var player = hero()
-	busy = true
-	player.controls_enabled = false
-	player.velocity = Vector2.ZERO
-	player.pulse_gun.cancel()
-	var data := save_data.duplicate(true)
-	data.spine_departure = _capture_room_snapshot(player)
-	data.achievements = menus.saved_achievement_ids()
-	var outgoing_state := state.duplicate(true)
-	outgoing_state.ammo = player.pressure
-	var loader := preload("res://scenes/gameplay/spine_flow_loading.gd").new()
-	loader.name = "EntryLoading"
-	loader.source = self
-	loader.payload = {"path": save_path, "data": data, "state": outgoing_state,
-		"health": player.health, "attack_mode": player.selected_mode, "salvage_return": true}
-	window.add_child(loader)
-	loader.begin(JOURNEY.THORAX)
 
 func _restore_room_snapshot(_player: Node2D, snapshot: Dictionary) -> void:
 	# The base restores before the story's extra sentry, gates and defense exist.
@@ -1496,12 +1428,6 @@ func on_entry_revealed() -> void:
 	if not story_ready:
 		return
 	_start_spine_music()
-	if thorax_salvage_visit:
-		if hero().is_dead:
-			_on_player_died()
-		else:
-			_show_salvage_visit_notice()
-		return
 	if hero().is_dead:
 		if state.first_fall:
 			menus.show_death(state.checkpoint != "entry")
@@ -1511,15 +1437,6 @@ func on_entry_revealed() -> void:
 	var spawn_beacon := checkpoint_beacons[FLOW.SPAWN_CHECKPOINT]
 	spawn_beacon.check_contact(hero().global_position, state.checkpoint != FLOW.SPAWN_CHECKPOINT)
 
-
-func _show_salvage_visit_notice() -> void:
-	match THORAX_SALVAGE.phase(save_data):
-		THORAX_SALVAGE.AWAIT_SALVAGE:
-			_show_status_message("穿过开启的闸门，在清运机残骸上拆取零件。", 5.0)
-		THORAX_SALVAGE.PARTS_COLLECTED:
-			_show_status_message("零件已取得。沿检修通道返回胸腔。", 5.0)
-		_:
-			_show_status_message("可经检修通道返回胸腔。", 5.0)
 
 func _start_spine_music() -> void:
 	if not story_ready:
@@ -1549,8 +1466,12 @@ func _update_spine_music() -> void:
 func _finish_level() -> void:
 	if busy or not _hauler_second_done(): return
 	var completed_before: bool = state.completed
+	# No return route from Thorax. Carry missed parts through the exit as well.
+	var collected_before: bool = state.hauler_parts_collected
+	state.hauler_parts_collected = true
 	state.completed = true
 	if not _save_progress(false):
+		state.hauler_parts_collected = collected_before
 		state.completed = completed_before
 		thorax_exit_retry_blocked = true
 		return
@@ -1570,9 +1491,7 @@ func _begin_thorax_transfer() -> void:
 	player.pulse_gun.cancel()
 	var loader := preload("res://scenes/gameplay/spine_flow_loading.gd").new()
 	loader.source = self
-	# _finish_level has just committed this exact Spine snapshot.
 	var data := save_data.duplicate()
-	data.spine_departure = data.snapshot
 	loader.payload = {"path": save_path, "data": data, "state": state,
 		"health": player.health, "attack_mode": player.selected_mode}
 	var transition := preload("res://scenes/ui/intro_cutscene/level_transition.gd").new()

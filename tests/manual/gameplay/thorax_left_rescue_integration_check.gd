@@ -29,6 +29,8 @@ func _initialize() -> void:
 func run() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	read_capture_arguments(arguments)
+	if not arguments.is_empty() and arguments[0].ends_with(".json"):
+		save_path = arguments[0]
 	use_far_breaker = "escort_lure" not in arguments
 	var passed := expect(capture_dir.is_empty() or (DirAccess.dir_exists_absolute(capture_dir) and DisplayServer.get_name() != "headless"),
 		"Frame capture needs an existing directory and a visible renderer")
@@ -238,7 +240,7 @@ func check_legacy_thorax() -> bool:
 		return false
 	await physics_frame
 	var cue = room.breaker_points[lighting_switch]
-	if not expect(room.breaker_points.size() == 4 and cue.visible and cue._rectangle_focused, "Ready breaker shows the gold E cue"):
+	if not expect(room.breaker_points.size() == 5 and cue.visible and cue._rectangle_focused, "Ready breaker shows the gold E cue"):
 		return false
 	if not await capture("breaker"):
 		return false
@@ -258,9 +260,9 @@ func check_legacy_thorax() -> bool:
 	await process_frame
 	if not await continue_from_title(SAVE.THORAX) or not use_current_thorax():
 		return false
-	if not expect(rescue.phase == phase.INSPECT and room.lighting.is_switch_on(circuit)
+	if not expect(rescue.phase == phase.GATE and room.lighting.is_switch_on(circuit)
 			and player.health == 2 and player.pressure == 3 and player.selected_mode == player.AttackMode.SCATTER,
-			"A Thorax snapshot with only lit_switches must retain the player and light while starting at INSPECT"):
+			"A Thorax snapshot with only lit_switches must retain the player and light while starting at GATE"):
 		return false
 	await press(&"inventory")
 	if not expect(room.inventory.visible, "Normal inventory opens in Thorax"):
@@ -444,121 +446,61 @@ func advance_to(next: int, message: String, reach := 44.0) -> bool:
 	return expect(await until(func(): return rescue.phase == next, 300), message + " (phase=" + str(rescue.phase) + ")")
 
 
+func finish_conversation() -> bool:
+	if not rescue.is_dialogue_open():
+		return false
+	for i in 12:
+		if not rescue.is_dialogue_open():
+			return true
+		await press(&"interact")
+	return false
+
+
 func check_wake_and_dialogue() -> bool:
-	var twin: Node2D = rescue.twin
-	var pose: AnimatedSprite2D = twin.get_node("AnimatedSprite2D")
-	var resting_position := twin.global_position
-	if not expect(twin.visible and pose.animation == &"damaged_sit" and not rescue.right_control_powered,
-			"The original damaged single-arm scene must be visible with the right control line off"):
-		return false
-	if not expect(await walk_near(rescue.get_objective_position()), "Approach the damaged twin in the formal map"):
-		return false
-	await physics_frame
-	if not expect(room.switch_prompt.visible and room.switch_prompt.label.text.ends_with("检查受损的机器人")
-			and room.switch_prompt.size.is_equal_approx(Vector2(392, 34)), "Inspection uses the shared action strip"):
-		return false
-	if not expect(rescue.interaction_cue.visible and rescue.interaction_cue._rectangle_focused
-			and not rescue.get_node("TwinObjective").visible, "Gold E cue replaces the twin diamond"):
-		return false
-	if not await capture("inspect"):
-		return false
-	if not await advance_to(phase.POWER_SWITCH, "inspect the damaged twin"):
-		return false
-	if not await advance_to(phase.WAKING, "pull the dedicated backup supply lever"):
-		return false
-	if not expect(rescue.phase == phase.WAKING and resting_position.is_equal_approx(twin.global_position),
-			"Applying backup power must start a visible restart while she remains seated"):
-		return false
-	if not expect(await until(func(): return rescue.phase == phase.TALK_READY, 300) and pose.animation == &"wake_up",
-			"The twin's wake-up animation must complete before dialogue can open"):
-		return false
-	if not await advance_to(phase.TALK, "open the twin dialogue"):
-		return false
-	var dialogue: Control = rescue.get_node("DialogueLayer/TwinDialogue")
-	var xiaoyi_portrait: TextureRect = dialogue.get_node("%XiaoyiPortrait")
-	var twin_portrait: TextureRect = dialogue.get_node("%TwinPortrait")
-	var line: Label = dialogue.get_node("%Line")
-	var previous_line := line.text
-	var lamps = room.lighting.lit_switch_ids()
-	var selected: int = player.selected_mode
-	if not expect(rescue.is_dialogue_open() and not player.controls_enabled
-			and not room.switch_prompt.is_visible_in_tree() and not room.status.is_visible_in_tree()
-			and xiaoyi_portrait.is_visible_in_tree() and twin_portrait.is_visible_in_tree(),
-			"Both portraits must display and the dialogue must take movement focus"):
-		return false
-	await press(&"inventory")
-	await press(&"switch_arm")
-	if not expect(not room.inventory.visible and player.selected_mode == selected and rescue.is_dialogue_open(),
-			"Dialogue must retain focus against the native inventory and switch-arm actions"):
+	if rescue.phase == phase.GATE:
+		if not await walk_near(room.door_check.global_position):
+			return false
+		await press(&"interact")
+		if not await finish_conversation():
+			return false
+	if not await advance_to(phase.INSPECT, "Slide hatch") or rescue.is_dialogue_open() or rescue.twin.visible:
 		return false
 	await press(&"interact")
-	if not expect(line.text != previous_line and room.lighting.lit_switch_ids() == lamps,
-			"Interact must advance live dialogue without changing ordinary lights"):
+	if not await finish_conversation():
 		return false
-	if not await read_choices(dialogue):
+	if not await walk_near(rescue.get_objective_position()):
 		return false
-	if not await capture("dialogue"):
+	await press(&"interact")
+	for index in [0, 1, 2, 2, 2, 3, 4, 5, 5, 5]:
+		rescue.puzzle.rotate_pipe(index)
+	if not await until(func(): return rescue.phase == phase.CLIMB, 300) or rescue.is_dialogue_open():
 		return false
-	await choice(KEY_2)
-	if not expect(rescue.phase == phase.TALK_READY and not rescue.is_dialogue_open()
-			and player.controls_enabled and player.selected_mode == selected, "Choice 2 defers without changing the selected arm"):
+	if not await walk_near(rescue.get_objective_position()):
 		return false
-	if not await advance_to(phase.TALK, "reopen the deferred escort choice") or not await read_choices(dialogue):
+	await press(&"interact")
+	if not await finish_conversation():
 		return false
-	var choices: Control = dialogue.get_node("%Choices")
-	var pressure: int = player.pressure
-	await click(choices.get_child(1))
-	if not expect(rescue.phase == phase.TALK_READY and player.pressure == pressure and player.scatter_remaining <= 0.0,
-			"A real mouse click on the dialogue choice must defer without firing the selected scatter arm"):
+	if not await advance_to(phase.TALK, "Talk after climb") or not await finish_conversation():
 		return false
-	if not await advance_to(phase.TALK, "return after the mouse-click choice") or not await read_choices(dialogue):
+	if not await until(func(): return rescue.phase == phase.SYNC, 400):
 		return false
-	await choice(KEY_1)
-	if not expect(rescue.phase == phase.STANDING and pose.animation == &"stand_up" and player.selected_mode == selected,
-			"Choice 1 starts the single-arm stand-up without changing the selected arm"):
+	if not await walk_near(rescue.get_objective_position()):
 		return false
-	if not capture_dir.is_empty():
-		if not expect(await until(func(): return pose.frame >= 1, 45) and rescue.phase == phase.STANDING,
-				"The stand-up pose must play its intermediate frames") or not await capture("stand_up"):
+	await press(&"interact")
+	for goal in [2, 5, 3]:
+		if not await until(func(): return rescue.sync_puzzle._slot() == goal, 270):
 			return false
-	return expect(await until(func(): return rescue.phase == phase.ESCORT, 230)
-		and player.controls_enabled and not rescue.is_dialogue_open(), "The stand-up must return control and start the escort")
-
-
-func read_choices(dialogue: Control) -> bool:
-	var choices: Control = dialogue.get_node("%Choices")
-	for page in 10:
-		if choices.is_visible_in_tree():
-			return true
-		if not rescue.is_dialogue_open():
-			break
 		await press(&"interact")
-	return expect(false, "The native dialogue input must expose both escort choices")
+	if not await until(func(): return rescue.phase == phase.DECISION, 100):
+		return false
+	return await finish_conversation() and rescue.phase == phase.ESCORT
 
 
 func check_escort_retry() -> bool:
-	var rest: Vector2 = rescue.twin.global_position
-	var distance_check: Vector2 = room.map.to_global(Vector2(893, 1477))
-	if not expect(await walk_near(distance_check, 12.0), "Walk ahead far enough that the twin must wait"):
+	if not expect(await until(func(): return rescue.snapshot().escort_checkpoint >= 1, 180),
+			"The twin sets out on her own"):
 		return false
-	if not expect(await until(func(): return rescue.escort_waiting, 90), "The escorted twin must wait when the player leaves the leash"):
-		return false
-	var standing: Vector2 = rescue.twin.global_position
-	await ticks(27)
-	if not expect(rescue.twin.global_position.distance_to(standing) < 2.0 and player.global_position.distance_to(standing) > 220.0,
-			"The twin must stay at her ground point while the player is beyond the leash"):
-		return false
-	if not expect(await walk_near(standing), "Return to the twin with normal movement"):
-		return false
-	var route: Node2D = room.map.get_node("RouteWaypoints/TwinEscort")
-	for index in 2:
-		var waypoint: Node2D = route.get_child(index)
-		if not expect(await walk_near(waypoint.global_position, 12.0), "Walk the first two actual escort markers"):
-			return false
-		await ticks(46)
-	if not expect(rescue.twin.global_position.distance_to(rest) > 85.0
-			and await until(func(): return rescue.snapshot().escort_checkpoint >= 1, 130),
-			"Returning to the leash must resume following and advance a safe escort checkpoint"):
+	if not await walk_near(rescue.get_objective_position()):
 		return false
 	var saved_checkpoint: int = rescue.snapshot().escort_checkpoint
 	var retry_position: Vector2 = rescue.retry_position()
@@ -669,14 +611,7 @@ func check_socket_continue() -> bool:
 	var power_events: Array[bool] = []
 	room.right_control_power_changed.connect(func(powered: bool): power_events.append(powered))
 	var console: Node2D = room.map.get_node("Markers/CoreMaintenanceConsole")
-	if not expect(await walk_near(console.global_position), "Walk to the distinct central maintenance console"):
-		return false
-	await press(&"interact")
-	if not expect(rescue.has_left_bridge and not right_bridge_energized() and power_events.is_empty(),
-			"The maintenance console must leave the bridge carried until the player reaches the real socket"):
-		return false
-	var socket: Node2D = room.map.get_node("Markers/LeftBridgeSocket")
-	if not expect(await walk_near(socket.global_position), "Walk to the actual central left bridge socket"):
+	if not expect(await walk_near(console.global_position), "Walk to the maintenance console"):
 		return false
 	await press(&"interact")
 	if not expect(room.item_submission.visible, "Confirm left bridge submission"):

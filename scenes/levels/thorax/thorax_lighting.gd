@@ -107,17 +107,24 @@ func switch_near(world_position: Vector2) -> Marker2D:
 			return null
 	return chosen
 
+# Two handles on the west deck share one light circuit and cooldown.
+func circuit_id(marker: Marker2D) -> String:
+	return marker.get_meta("circuit", marker.object_id)
+
 func pull_switch(world_position: Vector2) -> bool:
 	var marker := switch_near(world_position)
-	if marker == null or not can_pull_switch(marker.object_id):
+	if marker == null:
 		return false
-	if _timed_switches.has(marker.object_id):
-		if not timed_clock.pull(StringName(marker.object_id)):
+	var id := circuit_id(marker)
+	if not can_pull_switch(id):
+		return false
+	if _timed_switches.has(id):
+		if not timed_clock.pull(StringName(id)):
 			return false
 	else:
-		_active[marker.object_id] = true
+		_active[id] = true
 		_refresh()
-	switch_pulled.emit(marker.object_id)
+	switch_pulled.emit(id)
 	return true
 
 func can_pull_switch(switch_id: String) -> bool:
@@ -147,7 +154,9 @@ func _set_warning_flash(marker: Marker2D, brightness: float) -> void:
 	var window: Polygon2D = marker.get_node("Breaker/PowerWindow")
 	if is_equal_approx(window.self_modulate.a, brightness):
 		return
-	window.self_modulate.a = brightness
+	for handle in _switches:
+		if circuit_id(handle) == marker.object_id:
+			handle.get_node("Breaker/PowerWindow").self_modulate.a = brightness
 	for fixture in _circuits[marker.linked_ids[0]]:
 		fixture.set_warning_brightness(brightness)
 
@@ -186,7 +195,8 @@ func _refresh() -> void:
 	_ambient.color = ambient
 	_beacon_material.set_shader_parameter("ambient_steel", Vector3(ambient.r, ambient.g, ambient.b))
 	for marker in _switches:
-		var on := is_switch_on(marker.object_id)
-		for fixture in _circuits[marker.linked_ids[0]]:
-			fixture.set_powered(on, not _inspection)
+		var on := is_switch_on(circuit_id(marker))
+		if not marker.has_meta("circuit"):
+			for fixture in _circuits[marker.linked_ids[0]]:
+				fixture.set_powered(on, not _inspection)
 		marker.get_node("Breaker").set_powered(on)

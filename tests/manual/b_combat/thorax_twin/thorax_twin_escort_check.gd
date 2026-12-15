@@ -101,21 +101,10 @@ func reset_observations() -> void:
 
 
 func begin_escort() -> bool:
-	if not expect(blocker.get_encounter_state() == &"waiting" and rescue.phase == phase.INSPECT,
+	if not expect(blocker.get_encounter_state() == &"waiting" and rescue.phase == phase.UNCOVER,
 			"The corner blocker must wait while the rescue is inactive"):
 		return false
-	if not await advance_to(phase.POWER_SWITCH, "inspect the twin using the F6 interaction"):
-		return false
-	if not await advance_to(phase.WAKING, "power the twin from the backup lever"):
-		return false
-	if not expect(await until(func(): return rescue.phase == phase.TALK_READY, 300), "Finish the seated wake-up"):
-		return false
-	if not await advance_to(phase.TALK, "open the escort decision"):
-		return false
-	if not await read_choices(rescue.get_node("DialogueLayer/TwinDialogue")):
-		return false
-	await choice(KEY_1)
-	return expect(await until(func(): return rescue.phase == phase.ESCORT, 230), "Accept the escort using the actual dialogue key")
+	return await check_wake_and_dialogue()
 
 
 func record_strike(state: StringName, actor: Node2D, other: Node2D) -> void:
@@ -313,7 +302,7 @@ func check_dark_overlap_and_busy_reset() -> bool:
 
 func check_preview_reset() -> bool:
 	await choice(KEY_P)
-	return expect(rescue.phase == phase.INSPECT and rescue.escort_cover_state == rescue.CoverState.NONE
+	return expect(rescue.phase == phase.UNCOVER and rescue.escort_cover_state == rescue.CoverState.NONE
 		and pursuer.get_encounter_state() == &"waiting" and blocker.get_encounter_state() == &"waiting"
 		and player.health == player.max_health and not player.is_dead and not player.is_paralyzed() and room.lighting.lit_switch_ids().is_empty(),
 		"F6 P reset must clear both attacks, cover, paralysis and light clocks without touching a journey save")

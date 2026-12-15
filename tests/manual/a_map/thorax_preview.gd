@@ -253,5 +253,5 @@ func _update_status() -> void:
 	elif _right_cabinet_state == 2:
 		message += "    右片柜: 空槽已取出"
 	if is_instance_valid(_nearby_switch):
-		message += "    区域灯已亮" if lighting.is_switch_on(_nearby_switch.object_id) else "    E 拉下照明电闸"
+		message += "    区域灯已亮" if lighting.is_switch_on(lighting.circuit_id(_nearby_switch)) else "    E 拉下照明电闸"
 	status.text = message

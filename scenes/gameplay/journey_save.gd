@@ -82,7 +82,7 @@ static func resume_scene(data: Dictionary) -> String:
 
 static func before_spine(data: Dictionary) -> Dictionary:
 	var previous := data.duplicate(true)
-	for key in ["spine_flow", "scatter_unlocked", "snapshot", "spine_departure"]:
+	for key in ["spine_flow", "scatter_unlocked", "snapshot", "thorax_flow", "thorax_entry"]:
 		previous.erase(key)
 	return previous
 
@@ -141,12 +141,31 @@ static func _valid_split(item: Dictionary) -> bool:
 			return false
 	return true
 
+# One-time conversion for saves made during the retired Thorax-to-Spine trip.
+static func _upgrade_thorax_trip(data: Dictionary) -> void:
+	data.erase("spine_departure")
+	var flow: Variant = data.get("thorax_flow")
+	if not flow is Dictionary:
+		return
+	var room: Variant = flow.get("parked_room")
+	if data.get("scene") == SPINE and flow.get("spine_visit") == true and room is Dictionary and room.get("thorax_twin") is Dictionary:
+		data.scene = THORAX
+		var player: Dictionary = data.snapshot.player
+		data.snapshot = {"player": {"global_position": [1425.04, 1596.12], "health": player.health,
+			"attack_mode": player.get("attack_mode", 0)}, "enemies": {}, "room": room}
+	flow.erase("parked_room")
+	flow.erase("spine_visit")
+	if flow.get("phase") in ["await_cross_connect", "await_salvage"]:
+		data.erase("thorax_flow")
+
+
 static func read_save(path: String = DEFAULT_PATH) -> Dictionary:
 	var data := _read(path)
 	if data.is_empty():
 		data = _read(path + ".bak")
 		if not data.is_empty():
 			data["recovered"] = true
+	_upgrade_thorax_trip(data)
 	return data
 
 static func write_save(path: String, knowledge: Dictionary, scene: String = SCENE) -> Error:

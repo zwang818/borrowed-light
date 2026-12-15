@@ -44,13 +44,8 @@ var breaker_points: Dictionary[Marker2D, INTERACTION_POINT] = {}
 var baffle: INTERACTION_POINT
 var generator_check := INTERACTION_POINT.new()
 var gantry_check: INTERACTION_POINT
-var empty_left_slot: INTERACTION_POINT
-var empty_right_slot: INTERACTION_POINT
 var door_check: INTERACTION_POINT
 var door_checked := false
-var cross_connect: INTERACTION_POINT
-var spine_passage: INTERACTION_POINT
-var passage_hatch: Node2D
 var objective: INTERACTION_POINT
 var tank := preload("res://scenes/gameplay/thorax_generator.gd").new()
 @onready var gantry = $Map/Art/RightGantry
@@ -69,9 +64,11 @@ func _ready() -> void:
 	save_data = session.get("data", {}).duplicate(true)
 	state = FLOW.sanitize(session.get("state", save_data.get("spine_flow", {})))
 	state.room = "spine"
-	# Keep the original handoff separate from the live player and the parked room.
+	# Journeys already in Thorax predate the mandatory handoff of both parts.
+	state.hauler_parts_collected = true
+	# Keep the original handoff separate from the live player.
 	var entry: Variant = save_data.get("thorax_entry")
-	if not transfer_payload.is_empty() and not session.get("salvage_return", false):
+	if not transfer_payload.is_empty():
 		entry = {"health": session.get("health", player.max_health), "ammo": state.ammo,
 			"attack_mode": session.get("attack_mode", player.AttackMode.LASER)}
 	if not entry is Dictionary:
@@ -116,9 +113,6 @@ func _ready() -> void:
 	left_rescue.right_control_power_changed.connect(right_control_power_changed.emit)
 	if transfer_payload.is_empty() and save_data.get("scene") == JOURNEY.THORAX:
 		_restore_room(save_data.snapshot)
-	elif session.get("salvage_return", false) and SALVAGE.visiting_spine(save_data):
-		_restore_facilities(save_data.thorax_flow.parked_room)
-		save_data.thorax_flow = {"phase": SALVAGE.phase(save_data)}
 	_setup_salvage_points()
 	if right_control_powered and SALVAGE.reached(save_data, SALVAGE.READY):
 		_restore_safe_deck()
@@ -204,23 +198,13 @@ func _setup_salvage_points() -> void:
 	baffle.cue_offset = Vector2.UP * 12
 	baffle.material = $Map/Art/RightBridgeCabinet/CabinetLayer/CabinetIndicators.material
 	generator_check.material = baffle.material
-	empty_left_slot = _add_interaction_point($Map/Markers/LeftBridgeSocket)
-	empty_right_slot = _add_interaction_point($Map/Markers/RightBridgeSocket)
 	door_check = _add_interaction_point(core_door)
-	door_check.global_position.y = empty_left_slot.global_position.y
-	for slot in [empty_left_slot, empty_right_slot, door_check]:
-		slot.cue_offset = Vector2.UP * 10
-		slot.material = baffle.material
+	door_check.global_position.y = $Map/Markers/LeftBridgeSocket.global_position.y
+	door_check.cue_offset = Vector2.UP * 10
+	door_check.material = baffle.material
 	gantry_check = _add_interaction_point($Map/Markers/RightGantryConsole)
 	gantry_check.cue_offset = Vector2.UP * 10
 	gantry_check.material = baffle.material
-	cross_connect = _add_interaction_point($Map/Markers/CoreMaintenanceConsole)
-	cross_connect.cue_offset = Vector2.UP * 12
-	spine_passage = _add_interaction_point($Map/Markers/SpineServicePassage)
-	passage_hatch = preload("res://scenes/gameplay/duct_visual.gd").new()
-	map.add_child(passage_hatch)
-	passage_hatch.global_position = spine_passage.global_position
-	passage_hatch.set_unlocked(true)
 	_refresh_salvage_points()
 
 
@@ -236,20 +220,16 @@ func _add_interaction_point(marker: Marker2D) -> INTERACTION_POINT:
 func _refresh_salvage_points() -> void:
 	var phase := SALVAGE.phase(save_data)
 	generator_check.visible = not SALVAGE.reached(save_data, SALVAGE.UNLOCKED)
-	empty_left_slot.visible = not right_control_powered and not left_rescue.has_left_bridge
-	empty_right_slot.visible = not SALVAGE.reached(save_data, SALVAGE.CARRYING)
-	door_check.visible = not door_checked and phase != SALVAGE.OPEN
-	gantry_check.visible = not SALVAGE.reached(save_data, SALVAGE.PARTS_COLLECTED)
+	door_check.visible = left_rescue.phase == left_rescue.Phase.GATE
+	gantry_check.visible = not right_control_powered
 	baffle.visible = not SALVAGE.reached(save_data, SALVAGE.MOVED)
-	cross_connect.visible = not right_control_powered or phase == SALVAGE.AWAIT_CROSS_CONNECT
-	gantry.set_control_powered(right_control_powered and phase != SALVAGE.AWAIT_CROSS_CONNECT)
+	gantry.set_control_powered(right_control_powered)
 	gantry.set_generator_running(right_control_powered and SALVAGE.reached(save_data, SALVAGE.RUNNING))
 	objective.hide()
 	objective.cue_offset = Vector2.ZERO
 	if not right_control_powered:
 		return
-	if SALVAGE.reached(save_data, SALVAGE.PARTS_COLLECTED):
-		player.equip_thermal_module(false)
+	player.equip_thermal_module(false)
 	tank.state = player.GeneratorState.EMPTY
 	if SALVAGE.reached(save_data, SALVAGE.RUNNING):
 		tank.state = player.GeneratorState.RUNNING
@@ -271,12 +251,9 @@ func _refresh_salvage_points() -> void:
 			if gantry.is_animating():
 				return
 			objective.global_position = $Map/Markers/RightBridgeCabinet.global_position
-		SALVAGE.CARRYING:
-			objective.global_position = $Map/Markers/RightBridgeSocket.global_position
-			objective.cue_offset = Vector2.UP * 10
-		SALVAGE.READY:
-			objective.global_position = cross_connect.global_position
-			objective.cue_offset = cross_connect.cue_offset
+		SALVAGE.CARRYING, SALVAGE.READY:
+			objective.global_position = $Map/Markers/CoreMaintenanceConsole.global_position
+			objective.cue_offset = Vector2.UP * 12
 		SALVAGE.OPEN:
 			objective.global_position = $Map/Markers/CoreExit.global_position
 		_: return
@@ -382,8 +359,7 @@ func _enter_finale(path: String) -> void:
 func _salvage_target() -> INTERACTION_POINT:
 	if transfer_pending or not player.controls_enabled or player.is_dead or player.is_paralyzed():
 		return null
-	for point: INTERACTION_POINT in [cross_connect, spine_passage, objective, baffle, generator_check, gantry_check,
-			empty_left_slot, empty_right_slot, door_check]:
+	for point: INTERACTION_POINT in [objective, baffle, generator_check, gantry_check, door_check]:
 		if point.visible and point.can_interact_from(player.global_position, INTERACTION_REACH):
 			return point
 	return null
@@ -397,6 +373,9 @@ func _setup_camera(bounds: Rect2) -> void:
 
 
 func _update_camera() -> void:
+	if left_rescue.camera_focus.is_finite():
+		camera.global_position = left_rescue.camera_focus
+		return
 	var distance: float = player.global_position.distance_to(core_door.global_position)
 	var rise := minf(112.0, get_viewport_rect().size.y * 0.16 / camera.zoom.y)
 	camera.global_position = player.global_position + Vector2.UP * rise * (1.0 - smoothstep(176.0, 480.0, distance))
@@ -410,6 +389,8 @@ func _physics_process(delta: float) -> void:
 		_refresh_salvage_points()
 		_show_salvage_notice()
 	var marker = lighting.switch_near(player.global_position) if night_encounter.visible else null
+	if marker != null and not _breaker_enabled(marker):
+		marker = null
 	var can_interact: bool = player.controls_enabled and not player.is_dead
 	var can_talk: bool = can_interact and left_rescue.is_interaction_available()
 	var at_breaker: bool = can_interact and marker != null
@@ -417,41 +398,31 @@ func _physics_process(delta: float) -> void:
 	var target := _salvage_target() if not can_talk else null
 	for breaker: Marker2D in breaker_points:
 		var point := breaker_points[breaker]
-		point.visible = night_encounter.visible and not player.is_dead and not left_rescue.is_dialogue_open() and lighting.can_pull_switch(breaker.object_id)
+		point.visible = _breaker_enabled(breaker) and night_encounter.visible and not player.is_dead and not left_rescue.is_dialogue_open() and lighting.can_pull_switch(lighting.circuit_id(breaker))
 		point.set_focused(point.visible and at_breaker and breaker == marker and not can_talk and target == null)
 	generator_check.set_focused(target == generator_check)
-	empty_left_slot.set_focused(target == empty_left_slot)
-	empty_right_slot.set_focused(target == empty_right_slot)
 	door_check.set_focused(target == door_check)
 	gantry_check.set_focused(target == gantry_check)
 	baffle.set_focused(target == baffle)
 	objective.set_focused(target == objective)
-	cross_connect.set_focused(target == cross_connect)
-	spine_passage.set_focused(target == spine_passage)
 	escort_notice.visible = escort_cover
 	if escort_cover:
 		escort_notice.label.text = left_rescue.story_hint()
 	if can_talk:
 		switch_prompt.show_action(_rescue_action())
 	elif target != null:
-		if target == cross_connect:
-			switch_prompt.show_action("跨接右胸控制电" if right_control_powered else "查看核心门双槽")
-		elif target == generator_check:
+		if target == generator_check:
 			switch_prompt.show_action("检查发电机")
 		elif target == door_check:
-			switch_prompt.show_action("查看大门")
-		elif target == empty_left_slot or target == empty_right_slot:
-			switch_prompt.show_action("插入左桥片" if target == empty_left_slot else "插入右桥片")
+			switch_prompt.show_action("与神明交谈")
 		elif target == gantry_check:
 			switch_prompt.show_action("检查吊臂控制台")
 		elif target == baffle:
 			switch_prompt.show_action("检查挡板")
-		elif target == spine_passage:
-			switch_prompt.show_action("经检修通道回脊柱")
 		else:
 			switch_prompt.show_action(_objective_label())
 	elif at_breaker:
-		var id := StringName(marker.object_id)
+		var id := StringName(lighting.circuit_id(marker))
 		if lighting.can_pull_switch(id):
 			switch_prompt.show_action(_breaker_prompt(id))
 		else:
@@ -467,13 +438,20 @@ func _physics_process(delta: float) -> void:
 
 func _rescue_action() -> String:
 	match left_rescue.phase:
-		left_rescue.Phase.INSPECT: return "检查受损的机器人"
-		left_rescue.Phase.POWER_SWITCH: return "接通备用电源"
+		left_rescue.Phase.CALIBRATE: return "校准管路"
+		left_rescue.Phase.UNCOVER: return "打开通风盖板"
+		left_rescue.Phase.INSPECT: return "查看下方通道"
+		left_rescue.Phase.CLIMB: return "拉孪生机上来"
+		left_rescue.Phase.SYNC: return "双机接通"
 		left_rescue.Phase.TALK_READY, left_rescue.Phase.MEET_AT_CHAMBER: return "与孪生机交谈"
 		left_rescue.Phase.SEAL: return "关闭隔离舱"
 		left_rescue.Phase.TAKE_BRIDGE: return "取出左桥片"
 		left_rescue.Phase.SEAT_BRIDGE: return "插入左桥片"
 	return "交互"
+
+
+func _breaker_enabled(marker: Marker2D) -> bool:
+	return marker != null and (left_rescue.phase >= left_rescue.Phase.UNCOVER or str(marker.object_id).begins_with("p3_right"))
 
 
 func _breaker_prompt(id: String) -> String:
@@ -504,33 +482,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if target == objective:
 			_use_objective()
 		elif target == door_check:
-			door_checked = true
-			door_check.hide()
-			if SALVAGE.phase(save_data) == SALVAGE.READY:
-				_show_salvage_notice()
-			elif right_control_powered:
-				_show_notice("左桥片已归位。还需要插入右桥片。")
-			else:
-				_show_notice("通往生命的大门紧闭着。似乎要插入左右两枚桥片才能打开。")
-			_save_journey()
+			left_rescue.speak_at_gate()
 		elif target == generator_check:
 			_show_notice("发电机好像没燃料了，得找些燃料来启动它")
-		elif target == empty_left_slot or target == empty_right_slot:
-			_request_submission(ITEMS.LEFT_BRIDGE if target == empty_left_slot else ITEMS.RIGHT_BRIDGE)
 		elif target == gantry_check:
-			_show_notice("需要一个启动芯片。")
+			_show_notice("先插入左桥片，接通右胸控制电。")
 		elif target == baffle:
 			_show_notice("右桥片好像被压在这下面了，得想办法启动吊臂装置")
-		elif target == cross_connect and not right_control_powered:
-			_show_notice("左槽恢复控制电，右桥片锁在吊臂下。左胸下方好像有求救信号。")
-		elif target == cross_connect:
-			if _save_journey(SALVAGE.AWAIT_SALVAGE):
-				_refresh_salvage_points()
-				_show_salvage_notice()
-		else:
-			_begin_salvage_visit()
 		return
-	if night_encounter.visible and lighting.pull_switch(player.global_position):
+	if night_encounter.visible and _breaker_enabled(lighting.switch_near(player.global_position)) and lighting.pull_switch(player.global_position):
 		_show_notice("区域灯已亮，清扫者撤离。", 2.5)
 		_save_journey()
 		get_viewport().set_input_as_handled()
@@ -543,8 +503,13 @@ func _show_notice(message: String, seconds := 4.0) -> void:
 
 
 func _on_rescue_phase_changed(phase: int) -> void:
+	if phase == left_rescue.Phase.UNCOVER:
+		door_checked = true
+		door_check.hide()
+	if phase in [left_rescue.Phase.UNCOVER, left_rescue.Phase.INSPECT, left_rescue.Phase.CLIMB, left_rescue.Phase.CALIBRATE, left_rescue.Phase.SYNC]:
+		_show_notice(left_rescue.story_hint(), 7.0)
+		return
 	if phase == left_rescue.Phase.SEAT_BRIDGE:
-		empty_left_slot.hide()
 		player.pulse_gun.cancel()
 		item_acquisition.present(ITEMS.LEFT_BRIDGE)
 	if phase == left_rescue.Phase.COMPLETE:
@@ -553,8 +518,8 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		return
 	var hint: String = left_rescue.story_hint()
 	if not hint.is_empty() and phase in [
-		left_rescue.Phase.POWER_SWITCH, left_rescue.Phase.WAKING, left_rescue.Phase.TALK_READY,
-		left_rescue.Phase.STANDING, left_rescue.Phase.ESCORT, left_rescue.Phase.MEET_AT_CHAMBER,
+		left_rescue.Phase.JOIN, left_rescue.Phase.WAKING, left_rescue.Phase.TALK_READY,
+		left_rescue.Phase.ESCORT, left_rescue.Phase.MEET_AT_CHAMBER,
 		left_rescue.Phase.ENTER_CHAMBER, left_rescue.Phase.SEAL, left_rescue.Phase.TAKE_BRIDGE,
 		left_rescue.Phase.SEAT_BRIDGE,
 	]:
@@ -563,41 +528,15 @@ func _on_rescue_phase_changed(phase: int) -> void:
 
 func _show_salvage_notice() -> void:
 	match SALVAGE.phase(save_data):
-		SALVAGE.AWAIT_CROSS_CONNECT:
-			_show_notice("左桥片已归位。前往中央检修台跨接右胸。")
-		SALVAGE.AWAIT_SALVAGE:
-			_show_notice("右胸控制电已接通。经南端检修通道回脊柱取件。")
 		SALVAGE.PARTS_COLLECTED:
-			_show_notice("已带回启动芯片和热工模块。前往右上方吊臂工作台。")
+			_show_notice("右胸控制电已接通。前往右上方吊臂工作台插入启动芯片。")
 		SALVAGE.UNLOCKED: _show_notice("机械锁已解除。到工作台右侧发电罐补充脊液。")
 		SALVAGE.FILLED: _show_notice("发电罐已注满。在罐前使用热工模块点火。")
 		SALVAGE.RUNNING: _show_notice("供能正常。返回吊臂控制台确认吊运。")
 		SALVAGE.MOVED: _show_notice("吊运中，可离开台前。" if gantry.is_animating() else "挡板已移开。到吊臂左侧取右桥片。")
-		SALVAGE.CARRYING: _show_notice("已取得右桥片。返回核心门右槽。")
+		SALVAGE.CARRYING: _show_notice("已取得右桥片。插入门左检修台的下杆。")
 		SALVAGE.READY: _show_notice("神明：双桥片已归位。去门左检修台，准备好再启动总机。")
 		SALVAGE.OPEN: _show_notice("总机已停机。沿核心门向北进入核心。")
-
-
-func _begin_salvage_visit() -> void:
-	var window := get_tree().root
-	if window.has_node("EntryLoading"):
-		return
-	var data := save_data.duplicate(true)
-	data.thorax_flow = {"phase": SALVAGE.phase(save_data), "spine_visit": true, "parked_room": _facility_snapshot()}
-	data.achievements = menus.saved_achievement_ids()
-	var outgoing_state := state.duplicate(true)
-	outgoing_state.ammo = player.pressure
-	transfer_pending = true
-	player.controls_enabled = false
-	player.velocity = Vector2.ZERO
-	player.pulse_gun.cancel()
-	var loader := LOADING.new()
-	loader.name = "EntryLoading"
-	loader.source = self
-	loader.payload = {"path": save_path, "data": data, "state": outgoing_state,
-		"health": player.health, "attack_mode": player.selected_mode}
-	window.add_child(loader)
-	loader.begin(JOURNEY.SPINE)
 
 
 func flow_transfer_cancelled() -> void:
@@ -623,7 +562,11 @@ func _update_ammo(amount: int) -> void:
 
 
 func _toggle_pause() -> void:
-	if item_acquisition.visible:
+	if left_rescue.sync_puzzle.visible:
+		left_rescue.sync_puzzle.dismiss()
+	elif left_rescue.puzzle.visible:
+		left_rescue.puzzle.dismiss()
+	elif item_acquisition.visible:
 		item_acquisition.dismiss()
 	elif item_submission.visible:
 		item_submission.dismiss()
@@ -634,7 +577,7 @@ func _toggle_pause() -> void:
 
 
 func _toggle_inventory() -> bool:
-	if item_acquisition.visible or item_submission.visible:
+	if left_rescue.sync_puzzle.visible or left_rescue.puzzle.visible or item_acquisition.visible or item_submission.visible:
 		return true
 	if inventory.visible:
 		inventory.dismiss()
@@ -668,7 +611,7 @@ func _retry() -> void:
 	night_encounter.reset_encounter()
 	var checkpoint: Vector2 = left_rescue.retry_position()
 	if right_control_powered:
-		checkpoint = cross_connect.global_position if SALVAGE.reached(save_data, SALVAGE.READY) else $Map/Markers/BossRetry.global_position
+		checkpoint = $Map/Markers/CoreMaintenanceConsole.global_position if SALVAGE.reached(save_data, SALVAGE.READY) else $Map/Markers/BossRetry.global_position
 	if not checkpoint.is_finite():
 		checkpoint = spawn.global_position
 	player.restore_player(checkpoint, player.max_health, [&"pulse_gun"])
@@ -696,8 +639,8 @@ func on_entry_revealed() -> void:
 		_on_player_died()
 	elif right_control_powered:
 		_show_salvage_notice()
-	elif not transfer_payload.is_empty() or save_data.is_empty() or left_rescue.phase == left_rescue.Phase.INSPECT:
-		_show_notice("循着核心门的灯光前进。")
+	else:
+		_show_notice(left_rescue.story_hint(), 7.0)
 
 
 func finish_flow_transfer(_payload: Dictionary) -> bool:

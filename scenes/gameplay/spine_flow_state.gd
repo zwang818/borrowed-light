@@ -1,7 +1,7 @@
 extends RefCounted
 ## Serializable knowledge is separate from room baselines and transient combat.
 const FLAGS := ["first_fall", "hatch_open", "hauler_first_cleared", "record_read", "receipt_learned", "scatter_blueprint",
-	"assembled", "fluid_tutorial", "hauler_second_cleared", "completed", "quiet_transfer", "patrol_cleared"]
+	"assembled", "fluid_tutorial", "hauler_second_cleared", "hauler_parts_collected", "completed", "quiet_transfer", "patrol_cleared"]
 const ACHIEVEMENT_FLAGS := {
 	"hatch_open": "spine_hatch",
 	"record_read": "spine_record",
