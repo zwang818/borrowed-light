@@ -37,6 +37,8 @@ const CHASE_BREACH_FLOOR := 20
 const CHASE_OVERLOAD_FLOOR := 10
 const CHASE_CORE_HEALTH := 2
 const CHASE_CORE_WINDOW := 2.0
+const CHASE_SCATTER_BODY_LIMIT := 3
+const CHASE_SCATTER_CORE_LIMIT := 1
 const CORE_WINDOW_LIMIT := 2
 const ADVANCE_WARNING := 0.8
 const ADVANCE_RELEASE := 15.0 / 24.0
@@ -129,6 +131,12 @@ class BankTarget extends Area2D:
 	func receive_scatter_contact(amount: int, burst: int, at: Vector2, normal: Vector2) -> void:
 		barrage.hit_bank(bank, weakpoint, amount, burst, at, normal)
 
+	func allows_scatter_presplit() -> bool:
+		return barrage._chase_enabled()
+
+	func receive_scatter_fragment(amount: int, burst: int, fragment: int, at: Vector2, normal: Vector2) -> void:
+		barrage.hit_bank(bank, weakpoint, amount, burst, at, normal, fragment)
+
 
 class LatchTarget extends Area2D:
 	var barrage
@@ -179,6 +187,7 @@ var _close_head_attack := false
 var _player_hit := false
 var _bursts: Dictionary = {}
 var _armor_bursts: Dictionary = {}
+var _chase_scatter: Dictionary = {}
 var _targets: Array[BankTarget] = []
 var _latches: Array[LatchTarget] = []
 var _effect_scenes: Dictionary = {}
@@ -277,6 +286,7 @@ func cancel() -> void:
 	_clear_attacks()
 	_bursts.clear()
 	_armor_bursts.clear()
+	_chase_scatter.clear()
 	_set_targets_live(false)
 	_enter(&"idle", 0.0)
 
@@ -504,11 +514,20 @@ func advance(delta: float) -> void:
 				_fire_head_attack()
 			&"head_attack":
 				if advance_requested:
-					_begin_chase_advance()
+					if health == chase_body_floor() and chase_core_health > 0:
+						# A fireball can finish a valve before the main guns have earned the core window.
+						demolishing = false
+						_clear_head_aim()
+						_begin_primary_round(_banks(), room.runner.feet.global_position)
+					else:
+						_begin_chase_advance()
 				elif _chase_enabled() and chase_segment == room.chase_valves.size():
 					_rest(maxf(0.38, _head_fire.hazard_seconds_left()))
 				else:
 					_rest(0.38)
+			&"wait_shatter":
+				if room.chase_valve_is_shattered(chase_segment):
+					_begin_chase_advance()
 	elif state in [&"crawl_to_mount", &"assembly", &"breach_deploy", &"siege_deploy"]:
 		deployment_advanced.emit(state, elapsed / duration)
 	queue_redraw()
@@ -679,6 +698,10 @@ func _on_demolition_impact(wall: Dictionary, at: Vector2) -> void:
 
 
 func _begin_chase_advance() -> void:
+	if not room.chase_valve_is_shattered(chase_segment):
+		_close_core()
+		_enter(&"wait_shatter", 0.0)
+		return
 	advance_requested = false
 	_demolition_next = false
 	_close_core()
@@ -1244,10 +1267,33 @@ func _impact_shell(index: int, at: Vector2, wall: Dictionary, direct: bool) -> v
 	shell_impacted.emit(at)
 	if (direct or in_blast) and not _player_hit:
 		_player_hit = room.apply_melee_hit(1, false, _player_impact.bind(at, -direction))
-	if not shell.homing and not wall.is_empty():
-		var impact_wall := wall.duplicate()
-		impact_wall.projectile_id = shell.projectile_id
-		_on_demolition_impact(impact_wall, at)
+	if not shell.homing and _chase_enabled() and not advance_requested and chase_segment < room.chase_valves.size():
+		var contact := _breach_valve_contact(wall, origin, radius)
+		if not contact.is_empty():
+			contact.projectile_id = shell.projectile_id
+			contact.projectile_kind = &"breach"
+			_on_demolition_impact(contact, contact.position)
+
+
+func _breach_valve_contact(direct_wall: Dictionary, blast: Vector2, radius: float) -> Dictionary:
+	var valve: CollisionPolygon2D = room.chase_valves[chase_segment]
+	var body := valve.get_parent() as StaticBody2D
+	if direct_wall.get("collider") == body:
+		return direct_wall.duplicate()
+	# A blast can reach the exposed face. An intervening wall or valve still blocks it.
+	var closest := radius * radius
+	var hit := {}
+	var points := valve.global_transform * valve.polygon
+	for index in points.size():
+		var edge := Geometry2D.get_closest_point_to_segment(blast, points[index], points[(index + 1) % points.size()])
+		var distance := blast.distance_squared_to(edge)
+		if distance > closest:
+			continue
+		var contact: Dictionary = room.combat.cast_wall(blast, edge + blast.direction_to(edge) * 0.5)
+		if contact.get("collider") == body:
+			closest = distance
+			hit = contact
+	return hit
 
 
 func _intercept_breach_shell(burst: int, at: Vector2, normal: Vector2, projectile_id: int) -> bool:
@@ -1709,23 +1755,16 @@ func has_live_core() -> bool:
 		or (pattern == &"sweep" and state in [&"aim", &"warning"]))
 
 
-func hit_bank(index: int, weakpoint: bool, amount: int, burst: int, at: Vector2, normal: Vector2) -> int:
+func hit_bank(index: int, weakpoint: bool, amount: int, burst: int, at: Vector2, normal: Vector2,
+		fragment := -1) -> int:
 	if (state in STOPPED_STATES or state in [&"crawl_to_mount", &"assembly"]
 			or index < 0 or index >= bank_points.size() or not is_instance_valid(room)):
 		return 0
-	var chase := _chase_enabled()
-	if not chase and state in [&"breach_deploy", &"siege_deploy"]:
+	if _chase_enabled():
+		return _hit_chase_bank(index, weakpoint, amount, burst, fragment, at, normal)
+	if state in [&"breach_deploy", &"siege_deploy"]:
 		return 0
-	if chase and amount <= 0:
-		return 0
-	if chase:
-		if weakpoint:
-			if not has_live_core() or index != active_core:
-				return 0
-		elif health == chase_body_floor():
-			_armor_contact(at, normal, burst)
-			return 0
-	if not chase and (not weakpoint or not has_live_core() or index != active_core or amount <= 0):
+	if not weakpoint or not has_live_core() or index != active_core or amount <= 0:
 		_armor_contact(at, normal, burst)
 		return 0
 	if burst != 0:
@@ -1733,8 +1772,6 @@ func hit_bank(index: int, weakpoint: bool, amount: int, burst: int, at: Vector2,
 			return 0
 		_bursts[burst] = true
 	var damage := mini(amount, 1) if burst != 0 else amount
-	if chase:
-		return _hit_chase_core(damage, at, normal) if weakpoint else _hit_chase_body(damage, at, normal)
 	var dealt := mini(health, mini(damage, CORE_WINDOW_LIMIT - core_spent))
 	if dealt <= 0:
 		return 0
@@ -1777,16 +1814,46 @@ func hit_bank(index: int, weakpoint: bool, amount: int, burst: int, at: Vector2,
 	return dealt
 
 
-func _hit_chase_body(damage: int, at: Vector2, normal: Vector2) -> int:
+func _hit_chase_bank(index: int, weakpoint: bool, amount: int, burst: int, fragment: int,
+		at: Vector2, normal: Vector2) -> int:
+	if amount <= 0 or (weakpoint and (not has_live_core() or index != active_core)):
+		return 0
+	var available := chase_core_health if weakpoint else maxi(health - chase_body_floor(), 0)
+	var damage := mini(amount, available)
+	var audible := true
+	if burst != 0:
+		if not _chase_scatter.has(burst):
+			_chase_scatter[burst] = {"form": pattern, "fragments": {}, "body": 0, "core": 0, "audible": true}
+		var tally: Dictionary = _chase_scatter[burst]
+		if tally.form != pattern or tally.fragments.has(fragment):
+			return 0
+		tally.fragments[fragment] = true
+		var pool := "core" if weakpoint else "body"
+		var limit := CHASE_SCATTER_CORE_LIMIT if weakpoint else CHASE_SCATTER_BODY_LIMIT
+		damage = mini(damage, mini(1, limit - int(tally[pool])))
+		tally[pool] += damage
+		audible = tally.audible
+		tally.audible = false
+	if damage <= 0:
+		_spawn_fx("armor_ricochet", at, normal)
+		if audible:
+			_play_at(METAL, at, -12.0, 1.39)
+		return 0
+	return (_hit_chase_core(damage, at, normal, audible) if weakpoint
+		else _hit_chase_body(damage, at, normal, audible))
+
+
+func _hit_chase_body(damage: int, at: Vector2, normal: Vector2, audible: bool) -> int:
 	var previous := health
 	health = maxi(chase_body_floor(), health - damage)
 	durability_changed.emit(previous, health, maximum_health)
 	_spawn_fx("core_hit", at, normal)
-	_play_at(METAL, at, -7.0, 0.95)
+	if audible:
+		_play_at(METAL, at, -7.0, 0.95)
 	return previous - health
 
 
-func _hit_chase_core(damage: int, at: Vector2, normal: Vector2) -> int:
+func _hit_chase_core(damage: int, at: Vector2, normal: Vector2, audible: bool) -> int:
 	var dealt := mini(chase_core_health, damage)
 	chase_core_health -= dealt
 	var broken := chase_core_health == 0
@@ -1802,8 +1869,10 @@ func _hit_chase_core(damage: int, at: Vector2, normal: Vector2) -> int:
 	var sparks := _spawn_fx("core_hit", at, normal)
 	if broken:
 		sparks.scale = Vector2.ONE * 1.23
-	if not broken or not room.play_barrage_cue(&"state/core_break", at):
-		_play_at(METAL, at, -4.0 if broken else -7.0, 1.16)
+		if not room.play_barrage_cue(&"state/core_break", at):
+			_play_at(METAL, at, -4.0, 1.16)
+	elif audible:
+		_play_at(METAL, at, -7.0, 1.16)
 	return dealt
 
 
