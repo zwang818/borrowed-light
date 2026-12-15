@@ -16,16 +16,24 @@ const LISTENING := Color("#8e99ae")
 @onready var _line: Label = %Line
 @onready var _advance: Button = %Advance
 
+var illustration := preload("res://scenes/npcs/thorax_twin/rescue_illustration.gd").new()
 var _choice_texts := PackedStringArray()
 
 
 func _ready() -> void:
+	add_child(illustration)
+	move_child(illustration, 0)
+	illustration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	illustration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	illustration.hide()
 	_advance.pressed.connect(_request_advance)
 	resized.connect(_fit_window)
 	_fit_window()
 
 
 func show_line(speaker: StringName, line: String, choices := PackedStringArray()) -> void:
+	_twin_portrait.show()
 	var twin_is_speaking := speaker == &"twin"
 	_speaker.text = "孪生机" if twin_is_speaking else "小一"
 	_speaker.add_theme_color_override("font_color", TWIN_TINT if twin_is_speaking else XIAOYI_TINT)
@@ -41,6 +49,7 @@ func show_line(speaker: StringName, line: String, choices := PackedStringArray()
 
 
 func close_dialogue() -> void:
+	illustration.hide()
 	hide()
 
 
@@ -85,3 +94,9 @@ func _fit_window() -> void:
 		var button := child as Button
 		button.custom_minimum_size = Vector2(minf(290.0, size.x * 0.54), 34.0 if compact else 37.0)
 		button.add_theme_font_size_override("font_size", 16 if compact else 19)
+
+func show_gate_speaker(speaker: StringName) -> void:
+	_twin_portrait.hide()
+	if speaker == &"god":
+		_speaker.text = "神明"
+		_xiaoyi_portrait.modulate = LISTENING

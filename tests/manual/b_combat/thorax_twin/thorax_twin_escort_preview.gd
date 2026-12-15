@@ -24,6 +24,8 @@ func _input(event: InputEvent) -> void:
 func reset_playtest() -> void:
 	menus.close_and_resume()
 	left_rescue.reset()
+	left_rescue.restore_snapshot({"phase": "UNCOVER"})
+	_refresh_salvage_points()
 	night_encounter.reset_encounter()
 	lighting.reset_lighting()
 	player.restore_player(map.to_global(PREVIEW_SPAWN), player.max_health, [&"pulse_gun"])

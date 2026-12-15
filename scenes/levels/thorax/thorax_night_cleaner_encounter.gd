@@ -113,6 +113,7 @@ func _physics_process(delta: float) -> void:
 	_lock_gap = maxf(0.0, _lock_gap - delta)
 	if not is_instance_valid(blocker):
 		return
+	cleaner.set_escort_active(_escort.phase >= _escort.Phase.ESCORT and not _escort.is_dialogue_open())
 	if _escort.phase != _escort.Phase.ESCORT or _player.is_dead:
 		if _blocker_engaged:
 			_blocker_engaged = false

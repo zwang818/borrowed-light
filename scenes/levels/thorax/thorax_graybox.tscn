@@ -281,7 +281,7 @@ texture = SubResource("AtlasTexture_grate")
 centered = false
 
 [node name="WestLipVent" type="Sprite2D" parent="Art"]
-position = Vector2(629.8000, 1404.3600)
+position = Vector2(652.36, 1313)
 scale = Vector2(0.1499, 0.0540)
 texture = SubResource("AtlasTexture_grate")
 centered = false
@@ -540,17 +540,6 @@ room_id = "p3_thorax"
 footprint = Vector2(22.01, 22.01)
 metadata/role = "spine_arrival"
 
-[node name="SpineServicePassage" type="Marker2D" parent="Markers"]
-position = Vector2(1425.04, 1680)
-script = ExtResource("3_marker")
-object_id = "p3_spine_service_passage"
-object_type = "terminal"
-room_id = "p3_thorax"
-footprint = Vector2(48, 48)
-show_guide = false
-target_room_id = "p2_thorax_landing"
-target_entry_id = "p2_thorax_entry"
-
 [node name="BossRetry" type="Marker2D" parent="Markers"]
 position = Vector2(1423.16, 1364.88)
 script = ExtResource("3_marker")
@@ -690,8 +679,16 @@ footprint = Vector2(92, 78)
 metadata/role = "right_bridge_cabinet"
 linked_ids = Array[String](["p3_right_gantry_console"])
 
+[node name="TwinPipeStation" type="Marker2D" parent="Markers"]
+position = Vector2(267, 1208)
+script = ExtResource("3_marker")
+object_id = "p3_left_pipe_station"
+object_type = "terminal"
+room_id = "p3_thorax"
+show_guide = false
+
 [node name="TwinRest" type="Marker2D" parent="Markers"]
-position = Vector2(620, 1440)
+position = Vector2(699.36, 1330)
 script = ExtResource("3_marker")
 object_id = "p3_left_twin_rest"
 object_type = "spawn"
@@ -708,8 +705,12 @@ object_type = "terminal"
 room_id = "p3_thorax"
 footprint = Vector2(29, 29)
 show_guide = false
-metadata/role = "backup_supply"
-linked_ids = Array[String](["p3_left_twin_rest"])
+metadata/role = "light_switch"
+metadata/circuit = "p3_left_near_switch"
+linked_ids = Array[String](["p3_left_near_light"])
+
+[node name="Breaker" parent="Markers/TwinReleaseLever" instance=ExtResource("breaker")]
+z_index = 1
 
 [node name="LeftNearSwitch" type="Marker2D" parent="Markers"]
 position = Vector2(458.72, 941.88)

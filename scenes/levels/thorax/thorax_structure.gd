@@ -187,6 +187,12 @@ func _draw_deck_trim(rim: PackedVector2Array) -> void:
 			draw_line(seam - cross, seam + cross, SHADOW, 1.2)
 			_bolt(seam + axis * 5.0, GRAY_EDGE)
 
+const STATION_RUN := [Vector2(208, 602), Vector2(249, 625), Vector2(250, 665),
+	Vector2(345, 665), Vector2(372, 698)]
+
+func station_path() -> PackedVector2Array:
+	return _rounded(PackedVector2Array(STATION_RUN), 17.0)
+
 func _draw_deck_connections() -> void:
 	_cable(PackedVector2Array([
 		Vector2(664, 303), Vector2(650, 335), Vector2(470, 335),
@@ -195,10 +201,7 @@ func _draw_deck_connections() -> void:
 		Vector2(845, 303), Vector2(870, 335), Vector2(1042, 335),
 		Vector2(1070, 294), Vector2(1088, 267), Vector2(1098, 267),
 	]), Vector2(970, 335), _core_right_powered)
-	_cable(PackedVector2Array([
-		Vector2(208, 602), Vector2(249, 625), Vector2(250, 665),
-		Vector2(345, 665), Vector2(372, 698),
-	]), Vector2(303, 665))
+	_cable(PackedVector2Array(STATION_RUN), Vector2(303, 665))
 
 func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2, powered := false) -> void:
 	var path := _rounded(nodes, 17.0)

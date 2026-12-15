@@ -11,24 +11,36 @@ func check_round_trip() -> bool:
 	if SAVE.write_save(save_path, data, SAVE.THORAX) != OK or not await resume_from_title(SAVE.THORAX):
 		return false
 	var chest = current_scene
-	for slot in [chest.empty_left_slot, chest.empty_right_slot]:
-		chest.player.global_position = slot.global_position
+	for marker in ["LeftBridgeSocket", "RightBridgeSocket"]:
+		chest.player.global_position = chest.map.get_node("Markers/" + marker).global_position
 		await physics_frame
-		await press(&"interact")
-		var panel = chest.item_submission
-		var item := ITEMS.LEFT_BRIDGE if slot == chest.empty_left_slot else ITEMS.RIGHT_BRIDGE
-		if not expect(panel.visible and panel._required_item == item and panel._quantity.text == "0 / 1"
-				and panel._confirm.disabled, "Empty socket " + item):
+		if not expect(chest._salvage_target() == null, "No interaction at " + marker):
 			return false
-		panel._confirm_submission()
-		if not panel.visible or not click_button(panel, "取消"):
-			return false
+	if not await check_empty(ITEMS.LEFT_BRIDGE):
+		return false
 	if not await check_bridge(chest.left_rescue.get_objective_position(), ITEMS.LEFT_BRIDGE):
 		return false
-	if not chest.right_control_powered or not chest._save_journey(SALVAGE.MOVED):
+	var console = chest.map.get_node("Art/CoreService")
+	if not expect(console._left_seated and not console._right_seated, "Upper rod only"):
+		return false
+	if not expect(chest.gantry.control_powered and chest.objective.visible and chest._salvage_target() == null
+			and SALVAGE.phase(chest.save_data) == SALVAGE.PARTS_COLLECTED, "Single submission powers gantry"):
+		return false
+	if not await check_empty(ITEMS.RIGHT_BRIDGE) or not chest._save_journey(SALVAGE.MOVED):
 		return false
 	chest._refresh_salvage_points()
-	return await check_bridge(chest.objective.global_position, ITEMS.RIGHT_BRIDGE) and SALVAGE.phase(chest.save_data) == SALVAGE.READY
+	if not await check_bridge(chest.objective.global_position, ITEMS.RIGHT_BRIDGE):
+		return false
+	return expect(console._left_seated and console._right_seated and SALVAGE.phase(chest.save_data) == SALVAGE.READY,
+			"Both rods seated, waiting for manual mainframe activation")
+
+
+func check_empty(item: StringName) -> bool:
+	var chest = current_scene
+	chest.player.global_position = chest.map.get_node("Markers/CoreMaintenanceConsole").global_position
+	await physics_frame
+	await press(&"interact")
+	return expect(not chest.item_submission.visible, "No empty submission for " + item)
 
 
 func check_bridge(pickup: Vector2, item: StringName) -> bool:
@@ -62,7 +74,7 @@ func check_bridge(pickup: Vector2, item: StringName) -> bool:
 	if not expect(chest.inventory.visible and item in chest.inventory._items and item in SALVAGE.inventory_items(SAVE.read_save(save_path)), "Carry " + item):
 		return false
 	await press(&"inventory")
-	chest.player.global_position = chest.left_rescue.get_objective_position() if item == ITEMS.LEFT_BRIDGE else chest.objective.global_position
+	chest.player.global_position = chest.map.get_node("Markers/CoreMaintenanceConsole").global_position
 	await physics_frame
 	await press(&"interact")
 	if not expect(chest.item_submission._quantity.text == "1 / 1" and not chest.item_submission._confirm.disabled, "Ready " + item):

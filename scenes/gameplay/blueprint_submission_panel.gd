@@ -104,7 +104,7 @@ func present(item: StringName, available := true) -> void:
 		_question.text = "将启动芯片插入吊臂控制台？"
 	elif item in [CATALOG.LEFT_BRIDGE, CATALOG.RIGHT_BRIDGE]:
 		_title.text = "提交桥片"
-		_question.text = "将%s插入核心门%s槽？" % [info.name, "左" if item == CATALOG.LEFT_BRIDGE else "右"]
+		_question.text = "将%s插入检修台的%s杆？" % [info.name, "上" if item == CATALOG.LEFT_BRIDGE else "下"]
 	else:
 		_title.text = "提交图纸"
 		_question.text = "提交这份图纸，开始装配？"

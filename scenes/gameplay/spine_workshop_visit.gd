@@ -159,6 +159,9 @@ func _inventory_items() -> Array[StringName]:
 	var items: Array[StringName] = []
 	if flow_state.scatter_blueprint and not flow_state.assembled:
 		items.append(ITEMS.SCATTER_BLUEPRINT)
+	if flow_state.hauler_parts_collected:
+		items.append(ITEMS.STARTUP_CHIP)
+		items.append(ITEMS.THERMAL_MODULE)
 	return items
 
 func _on_blueprint_submitted(item: StringName) -> void:
