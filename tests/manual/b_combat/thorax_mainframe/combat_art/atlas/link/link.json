@@ -1,0 +1,43 @@
+{
+  "cell": [
+    128,
+    128
+  ],
+  "columns": 16,
+  "pivot": [
+    64,
+    64
+  ],
+  "clips": {
+    "coil": {
+      "start": 0,
+      "count": 16,
+      "fps": 24,
+      "loop": true
+    },
+    "surge": {
+      "start": 16,
+      "count": 16,
+      "fps": 32,
+      "loop": false
+    },
+    "stun": {
+      "start": 32,
+      "count": 16,
+      "fps": 54,
+      "loop": false
+    },
+    "snap": {
+      "start": 48,
+      "count": 16,
+      "fps": 32,
+      "loop": false
+    },
+    "iris": {
+      "start": 64,
+      "count": 16,
+      "fps": 40,
+      "loop": false
+    }
+  }
+}

@@ -57,7 +57,7 @@ func _physics_process(delta:float) -> void:
 		dark_target=.70 if boss.attack_name in [&"snatch",&"search",&"blackout"] or transition else .37
 		if boss.phase in [boss.Phase.RETURNING,boss.Phase.PALM_LOCK,boss.Phase.CAPTURE]:dark_target=.15
 	if boss.form==3 and transition:
-		dark_target = 0.15 + smoothstep(1.55, 2.09, boss.elapsed) * 0.50 - 0.65 * smoothstep(2.48, 3.82, boss.elapsed)
+		dark_target = 0.15 + smoothstep(1.55, 2.09, boss.elapsed) * 0.50 - 0.65 * smoothstep(3.55, 3.86, boss.elapsed)
 	_dark=move_toward(_dark,dark_target,delta*1.8)
 	var hide_hand:bool=boss.attack_name==&"snatch" and alert
 	var opacity:=.12 if hide_hand else 1.0
@@ -119,13 +119,14 @@ func _service_lens() -> void:
 		return
 	var t: float = boss.service.clock
 	var laser = boss.service.laser
-	if t < 3.72:
+	var deployment: float = boss.service.deployment
+	if deployment <= 0.0:
 		# Keep the dark housing over the original eyes between the three flashes.
 		var pulse := pow(sin(PI * 3.0 * clampf((t - 1.2) / 0.60, 0, 1)), 2)
 		_lens("off", 1.0 - pulse)
 		_glow(boss.rig.anchor(&"lens"), Vector2(94, 63), Color(1,0.58,0.13,pulse * 0.65))
-	elif t < 4.22:
-		_lens("on", (t - 3.72) / 0.50)
+	elif deployment < 1.0:
+		_lens("on", deployment)
 	elif laser.firing:
 		_lens("fire", laser.time / laser.length)
 	elif laser.locked:
@@ -154,16 +155,6 @@ func _night()->void:
 			draw_set_transform(dest,0,Vector2(1,.56))
 			draw_arc(Vector2.ZERO,radius,0,TAU,60,GOLD,6)
 			draw_set_transform(Vector2.ZERO)
-		else:
-			var direction:=src.direction_to(a.target)
-			# Mark the entire hot strip, including diagonal shots to the far corners.
-			for i in ceili((a.deck.size.length() + src.distance_to(a.deck.get_center())) / 55.0):
-				var p:=src+direction*(i*55)
-				if not a.deck.has_point(p):continue
-				for j in 3:
-					var q:=fposmod(_time*2.55+.79*j+.39*i,1)
-					var pt:=p+right*sin(i*9+j*33)*27
-					draw_line(pt,pt+Vector2(6,-53)*q,Color(1,.6,.15,1-q),6)
 	if a.name_id==&"snatch":
 		for i in a.finger_points.size():
 			var tip:Vector2=a.finger_points[i]
@@ -172,13 +163,6 @@ func _night()->void:
 			for j in 3:
 				draw_line(tip+delta*(j*34),tip+delta*(j*34+19),Color(.39,.48,.64,.65),14)
 			draw_circle(tip,8,GOLD)
-	if a.name_id==&"blackout":
-		var time:float=clampf(a.time/1.62,0,1)
-		for side in [-1,1]:
-			var x:=lerpf(a.deck.position.x,a.safe_lane.position.x,time) if side<0 else lerpf(a.deck.end.x,a.safe_lane.end.x,time)
-			var at:=Vector2(x,a.deck.position.y)
-			draw_line(src,at,Color(1,.40,.23,.25),13)
-			draw_line(at,at+Vector2.DOWN*a.deck.size.y,GOLD,6)
 	if _spot!=null:
 		var clip:="scan"
 		var u:=fposmod(_time,1.0)
@@ -196,7 +180,7 @@ func _night()->void:
 			if cursor<slide.count+_meta.clips.on.count:
 				clip="on"
 				u=clampf((cursor-slide.count)/float(_meta.clips.on.count-1),0,1)
-		elif a.name_id==&"search" and (a.locked or a.firing):
+		elif a.name_id in [&"search", &"blackout"] and (a.locked or a.firing):
 			clip="fire" if a.firing else "lock"
 			u=clampf(boss.elapsed/(B.SEARCH_BEAM_TIME if a.firing else boss.duration),0,1)
 		elif boss.phase in [boss.Phase.RETURNING,boss.Phase.PALM_LOCK]:

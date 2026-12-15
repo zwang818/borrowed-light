@@ -1,21 +1,26 @@
 extends Node2D
-## Form III. A controller can be interrupted, repaired or permanently destroyed
-## without stalling its neighbour. Cues, hazards and counters use physics time.
+## Form III. Clear the revealed pair, interrupt alternating repairs, then
+## counter any rebooted arms. A single physics clock owns all three beats.
 const TRACK := preload("attack_track.gd")
 const LASER := preload("head_laser.gd")
 const RIG := preload("service_rig.gd")
 const PAIR := preload("revealed_pair.gd")
 const B := preload("../balance.gd")
 const IDS := [&"relay_left", &"relay_right"]
-const REPAIR := 5.0
+const REPAIR := 4.5
 const INTERRUPT := 3.5
 const HOT_WINDOW := 2.6
 const SHUTTER := RIG.SHUTTER
-const ARM_START := 0.92
-const LEFT := -1
-const RIGHT := 1
+const ARM_START := 0.60
+const REARM_TIME := 0.22
+# Surviving cleaners keep pursuing the player while the tools deploy and repair.
+const CLEAR_SECONDS := 8.0
+const DEPLOY_SECONDS := 0.70
+const SWITCH_PAUSE := 0.65
+const FX := preload("../../combat_art/repair_fx.gd")
 
 var art := RIG.new()
+var fx := FX.new()
 var pair := PAIR.new()
 var tracks: Array[TRACK] = []
 var laser := LASER.new()
@@ -26,7 +31,12 @@ var active := false
 var _voice := AudioStreamPlayer.new()
 var _screen := Node2D.new()
 var _wiring := Node2D.new()
-var _announced := false
+var clearing := false
+var clear_left := 0.0
+var deployment := 0.0
+var _next := 0
+var _handoff := 0.0
+var _sync_arms := false
 var _shutdown := -1.0
 
 
@@ -35,14 +45,17 @@ func setup(owner_boss: Node2D) -> void:
 	name = "Maintenance"
 	add_child(art)
 	art.setup(boss)
+	add_child(fx)
 	add_child(pair)
 	pair.setup(boss)
 	for i in 2:
 		var track := TRACK.new()
+		track.service_palette = true
 		add_child(track)
 		track.bind(boss, i * 2 - 1)
 		tracks.append(track)
 	laser.name = "HeadLaser"
+	laser.service_palette = true
 	add_child(laser)
 	laser.setup(boss.room.arena_bounds)
 	add_child(_screen)
@@ -56,7 +69,7 @@ func setup(owner_boss: Node2D) -> void:
 	_wiring.material = unlit
 	_wiring.draw.connect(_draw_power)
 	_voice.stream = preload("protocol_zh.wav")
-	_voice.volume_db = -4.5
+	_voice.volume_db = 1.4
 	add_child(_voice)
 	reset()
 
@@ -65,7 +78,13 @@ func reset() -> void:
 	active = false
 	clock = 0
 	_shutdown = -1
-	_announced = false
+	clearing = false
+	clear_left = 0.0
+	deployment = 0.0
+	_next = 0
+	_handoff = 0.0
+	_sync_arms = false
+	fx.reset()
 	laser.cancel()
 	_voice.stop()
 	_screen.hide()
@@ -78,14 +97,17 @@ func reset() -> void:
 		var dir := i * 2 - 1
 		var point: Vector2 = boss.room.core_marker.global_position + Vector2(dir * 320, 187)
 		sides.append({"state":"guard", "age":0.0, "controller":point, "progress":0.0,
-			"hp":B.RELAY_HP, "seal":2, "revived":false, "lift":0.0, "sequence":0, "round":0,
-			"wait":0.0, "budget":0, "power":[0.0, 0.0], "last":&"",
+			"hp":B.RELAY_HP, "seal":2, "hit":0.0, "revived":false, "lift":0.0, "sequence":0, "round":0,
+			"wait":0.0, "power":[0.0, 0.0], "last":&"",
+			"panel_rise":0.0, "tool_extension":0.0, "weld_frame":-1,
 			"tips":[_rest_tip(dir,0), _rest_tip(dir,1)]})
 
 
 func begin() -> void:
 	reset()
 	active = true
+	clearing = true
+	clear_left = CLEAR_SECONDS
 	boss.player.controls_enabled = false
 	boss.player.velocity = Vector2.ZERO
 	boss.core.hide()
@@ -102,6 +124,9 @@ func begin() -> void:
 
 func transition(before: float, now: float) -> void:
 	clock = now
+	fx.advance(now - before)
+	for i in 2:
+		sides[i].tool_extension = 0.30 * smoothstep(2.85 + i * 0.18, 3.75 + i * 0.18, now)
 	var right: Vector2 = boss.room.right_seat.global_position
 	if before < 0.28 and now >= 0.28:
 		art.burst("blast", right + Vector2(38,-114), 0.88)
@@ -110,7 +135,8 @@ func transition(before: float, now: float) -> void:
 		boss.room.right_seat.release_wrist()
 		boss.effects.sound(&"arm", 0.66)
 	if before < 1.1 and now >= 1.1:
-		boss._heavy_impact(right + Vector2(57,79))
+		boss.effects.sound(&"impact", 0.76, -9.0)
+		boss.room.request_shake(5.5)
 		art.burst("steam", right + Vector2(124,0), 0.87)
 	if before < 1.82 and now >= 1.82:
 		boss.effects.sound(&"vent", 0.72, -17)
@@ -119,10 +145,13 @@ func transition(before: float, now: float) -> void:
 		boss.effects.sound(&"unlock", 0.86, -15)
 	if before < 3.2 and now >= 3.2:
 		pair.release_pair()
+		fx.z_index = 12
 		_screen.show()
 		boss.effects.sound(&"power", 1.19)
 	if before < 3.8 and now >= 3.8:
 		pair.reveal()
+		for unit in pair.units:
+			fx.play(&"reveal", unit.get_node("BurnAnchor").global_position, 1.25)
 		boss.effects.sound(&"pulse", 0.74, -10)
 	_screen.queue_redraw()
 	art.present(clock, -1, sides)
@@ -130,15 +159,10 @@ func transition(before: float, now: float) -> void:
 
 func engage() -> void:
 	_screen.hide()
+	fx.z_index = 8
 	_wiring.show()
 	boss.player.controls_enabled = true
-	# The nearest side starts work first. The other side threatens the escape lane
-	# while the sealing contacts are live. Their windows can overlap.
-	var nearest := 0 if boss.player.global_position.x < boss.room.arena_bounds.get_center().x else 1
-	for i in 2:
-		sides[i].wait = 1.15 if i == nearest else 1.54
-		sides[i].budget = 2 if i == nearest else 3
-	boss.room.show_intro_line("强光烧穿了伪装。小一，现在能打中它们了！", 2.35)
+	boss.room.show_intro_line("它们现形了！小一，趁现在！", 2.35)
 
 
 func shutdown() -> void:
@@ -159,6 +183,7 @@ func shutdown() -> void:
 func collapse(delta: float) -> void:
 	if not active or _shutdown < 0:
 		return
+	fx.advance(delta)
 	var before := _shutdown
 	clock += delta
 	_shutdown += delta
@@ -182,31 +207,107 @@ func collapse(delta: float) -> void:
 
 func tick(delta: float) -> void:
 	clock += delta
+	# Cleaner windups, tools, revived hands and the lens share two attack slots.
+	# A committed strike finishes, but no new tell may begin during a counter.
+	pair.attacks_allowed = not _counter_open() and _threats() < 2 and not _sync_arms
 	pair.tick(delta)
 	if not active:
 		return
+	if clearing:
+		clear_left = maxf(0.0, clear_left - delta)
+		if pair.living() == 0 or clear_left <= 0.00001:
+			_begin_deployment()
+	else:
+		deployment = minf(1.0, deployment + delta / DEPLOY_SECONDS)
+		_handoff = maxf(0.0, _handoff - delta)
+		if deployment >= 1.0:
+			_assign_repair()
+			for i in 2:
+				_step_side(i, delta)
+				if not active:
+					return
+			_start_joint_volley()
 	for i in 2:
-		_step_side(i, delta)
-		if not active:
-			return
 		_pose_tools(i, delta)
 	art.present(clock, -1, sides)
+	fx.advance(delta)
 	_wiring.queue_redraw()
 
 
+func _begin_deployment() -> void:
+	clearing = false
+	clear_left = 0.0
+	_next = 0 if boss.player.global_position.x < boss.room.arena_bounds.get_center().x else 1
+	laser.cancel(1.50)
+	boss.effects.sound(&"power", 0.94, -14.0)
+	boss.room.show_intro_line("抢修开始！打掉金色锁扣，阻止手臂重启。", 2.6)
+
+
+func _counter_open() -> bool:
+	return sides[0].state == "open" or sides[1].state == "open"
+
+
+func _threats() -> int:
+	return (int(pair.attacking()) + int(laser.name_id != &"")
+		+ int(tracks[0].name_id != &"") + int(tracks[1].name_id != &""))
+
+
+func _both_revived() -> bool:
+	return sides[0].revived and sides[1].revived
+
+
+func _assign_repair() -> void:
+	if _handoff > 0 or _counter_open() or sides[0].state == "repair" or sides[1].state == "repair":
+		return
+	var i := _next if sides[_next].state == "guard" else 1 - _next
+	if sides[i].state == "guard" and tracks[i].name_id == &"":
+		_start_repair(i)
+
+
+func _start_joint_volley() -> void:
+	if not _sync_arms or not _both_revived() or _counter_open() or _threats() > 0:
+		return
+	for side in sides:
+		if side.wait > 0.00001 or side.sequence >= 2:
+			return
+	# Both hands get the opening beat. Arm the lamp now, so it can use
+	# the first free channel as soon as one of the strikes has finished.
+	_sync_arms = false
+	laser.cancel(0.0)
+	_begin_track(0, &"sweep")
+	_begin_track(1, &"fan")
+
+
+func _begin_track(i: int, kind: StringName) -> void:
+	var side := sides[i]
+	side.last = kind
+	tracks[i].begin(kind, side.tips[_tool_index(kind)])
+
+
 func after_pose(delta: float) -> void:
-	# Open controllers are a deliberate counter window. Do not start a third
-	# warning while both hands already have active plans.
-	if sides[0].state != "open" and sides[1].state != "open":
-		var busy := tracks[0].is_displaying() and tracks[1].is_displaying()
-		laser.step(boss, delta, busy)
+	# Wait for the actual lamp pose before sampling a ray.
+	if deployment >= 1.0 and not _counter_open() and not _sync_arms:
+		laser.step(boss, delta, _threats() >= 2)
 	boss.room._refresh_hud()
+
+
+func _reserve_lens() -> bool:
+	return _both_revived() and not _sync_arms and laser.ready_to_track()
+
+
+func _can_vent() -> bool:
+	# Finish the linked shot before exposing a controller. The window
+	# then starts at full length, with the lens disabled as usual.
+	return not _reserve_lens() and not (_both_revived() and laser.is_displaying())
 
 
 func _step_side(i: int, delta: float) -> void:
 	var side := sides[i]
 	var track := tracks[i]
-	side.age += delta
+	side.hit = maxf(0.0, side.hit - delta)
+	var counter := _counter_open()
+	if side.state != "repair" or not counter:
+		side.age += delta
 	track.recoil = maxf(0.0, track.recoil - delta)
 	side.lift = move_toward(side.lift, float(side.revived), delta / ARM_START)
 	match side.state:
@@ -215,6 +316,7 @@ func _step_side(i: int, delta: float) -> void:
 		"open":
 			if side.age >= SHUTTER + _window(side):
 				_reset_track(i, side.revived)
+				_handoff = SWITCH_PAUSE
 			return
 		"repair":
 			side.progress = minf(1.0, side.age / REPAIR)
@@ -224,20 +326,37 @@ func _step_side(i: int, delta: float) -> void:
 	if track.name_id != &"":
 		if track.step(delta) and active:
 			side.sequence += 1
-			side.wait = 0.53 if side.revived else 0.68
+			side.wait = TRACK.RETURN_TIME if side.revived else 0.68
+			# On the second shot, vent during the wrist's return. The 0.4 s
+			# shutter animation already outlasts the recoil. If the other cover
+			# is open, leave this window queued instead of exposing both.
+			if side.revived and side.sequence >= 2 and not counter and _can_vent():
+				_open(i)
 		return
-	side.wait -= delta
-	if side.wait > 0:
+	# Let a hand finish recovering behind its partner's open cover. Do not
+	# spend an extra recovery interval after the counter window has closed.
+	side.wait = maxf(0.0, side.wait - delta)
+	if counter:
 		return
-	if side.sequence >= side.budget:
-		if side.revived:
+	if side.wait > 0.00001:
+		return
+	if side.revived and side.sequence >= 2:
+		if _can_vent():
 			_open(i)
-		else:
-			_start_repair(i)
 		return
-	var attack := _choose(i)
-	side.last = attack
-	track.begin(attack, side.tips[_tool_index(attack)])
+	if _sync_arms or _reserve_lens() or _threats() >= 2:
+		return
+	# If the second wrist is about to come online, use the next strike
+	# for the pair. Starting a solo follow-up here would immediately
+	# overheat this hand and stall the first volley for a whole window.
+	var partner := sides[1 - i]
+	if side.revived and partner.state == "repair" and REPAIR - partner.age <= TRACK.RETURN_TIME:
+		return
+	if not side.revived:
+		# A guard only covers its partner's repair. It cannot keep its own turn waiting.
+		if sides[1 - i].state != "repair" or sides[1 - i].age >= REPAIR - 1.6:
+			return
+	_begin_track(i, _choose(i))
 
 
 func _choose(i: int) -> StringName:
@@ -268,24 +387,30 @@ func _choose(i: int) -> StringName:
 
 func _start_repair(i: int) -> void:
 	var side := sides[i]
+	if side.state != "guard" or sides[1-i].state == "repair" or _counter_open():
+		return
+	_next = 1 - i
+	if sides[_next].state == "guard":
+		sides[_next].wait = 0.52
+	side.weld_frame = -1
 	side.state = "repair"
 	side.seal = 2
 	side.progress = 0.0
 	side.age = 0.0
 	boss.effects.sound(&"power", 0.84)
-	if not _announced:
-		_announced = true
-		boss.room.show_intro_line("它在抢修！打掉金色锁扣，再打里面的控制器。", 2.4)
+	fx.route(art.lamp_world(i), side.controller, i)
 
 
 func _open(i: int) -> void:
+	pair.link.break_link()
 	laser.cancel(0.55)
+	boss.room.show_intro_line("")
 	var side := sides[i]
 	side.state = "open"
 	side.age = 0.0
 	side.progress = 0.0
 	boss.effects.sound(&"unlock")
-	art.burst("arc", side.controller, 0.72)
+	fx.play(&"cut" if not side.revived else &"shutdown", side.controller, 1.35)
 	art.burst("steam", side.controller + Vector2(60, -24), 0.66)
 
 
@@ -295,8 +420,7 @@ func _reset_track(i: int, revived: bool) -> void:
 	side.age = 0.0
 	side.round += 1
 	side.sequence = 0
-	side.wait = 0.56
-	side.budget = 2 if revived or sides[1-i].state == "broken" else 1
+	side.wait = REARM_TIME if revived else 0.0
 	boss.effects.sound(&"lock", 0.76)
 
 
@@ -304,14 +428,17 @@ func _revive(i: int) -> void:
 	var side := sides[i]
 	side.revived = true
 	_reset_track(i, true)
-	side.wait = ARM_START + 0.15
+	side.wait = ARM_START
+	_handoff = SWITCH_PAUSE
 	var seat = boss.room.left_seat if i == 0 else boss.room.right_seat
 	seat.release_wrist()
 	boss.effects.sound(&"power", 0.68)
 	boss.room.request_shake(3.2)
-	art.burst("arc", seat.global_position + Vector2.UP * 116, 1.3)
+	fx.play(&"restart", seat.global_position + Vector2.UP * 116, 1.65)
 	var line := "左掌重启 · 留意重拍和横扫" if i == 0 else "右掌重启 · 留意扇射和重脉冲"
 	if sides[1-i].revived:
+		_sync_arms = true
+		laser.cancel(1.5)
 		line = "双臂重启！躲过合击，趁过热反击。"
 	boss.room.show_intro_line(line, 1.85)
 
@@ -320,10 +447,17 @@ func _window(side: Dictionary) -> float:
 	return HOT_WINDOW if side.revived else INTERRUPT
 
 
+func panel_present(i: int) -> bool:
+	return deployment >= 1.0 and sides[i].state != "broken"
+
+
 func vulnerable(i: int) -> bool:
 	var side := sides[i]
-	return active and boss.phase == boss.Phase.MAINTAIN and (side.state == "repair" or (
-		side.state == "open" and side.age >= SHUTTER and side.hp > 0))
+	if not active or boss.phase != boss.Phase.MAINTAIN or not panel_present(i):
+		return false
+	if side.state == "repair":
+		return not _counter_open()
+	return side.state == "open" and side.age >= SHUTTER and side.hp > 0
 
 
 func contact(i: int, amount: int) -> int:
@@ -344,7 +478,9 @@ func contact(i: int, amount: int) -> int:
 		side.age = 0.0
 		side.revived = false
 		tracks[i].cancel()
-		art.burst("blast", side.controller, 1.06)
+		fx.play(&"shutdown", side.controller, 1.6)
+		_handoff = SWITCH_PAUSE
+		_sync_arms = false
 		boss.effects.sound(&"burst")
 		boss.room.request_shake(4.8)
 		if boss.health == B.OVERLOAD_AT:
@@ -368,11 +504,15 @@ func _pose_tools(i: int, delta: float) -> void:
 	var side := sides[i]
 	var track := tracks[i]
 	var dir := i * 2 - 1
+	side.panel_rise = smoothstep(0.0, 1.0, deployment)
+	var parked: bool = side.revived or side.state == "broken"
+	var target_extension: float = 0.0 if parked else 0.30 + 0.70 * side.panel_rise
+	side.tool_extension = move_toward(side.tool_extension, target_extension, delta * 1.9)
 	for k in 2:
 		var endpoint := _rest_tip(dir, k)
-		var heat := 0.33 if i == 0 and k == 0 else 0.0
+		var heat := 0.0
 		endpoint.y += sin(clock * 2.0 + i * 4 + k) * 8.0
-		if side.state == "repair":
+		if side.state == "repair" and not _counter_open():
 			var seat: Vector2 = (boss.room.left_seat if i == 0 else boss.room.right_seat).global_position
 			endpoint = seat + Vector2(dir * (92 if k == 0 else -102), -108 + sin(side.age * 11) * 15)
 			heat = 0.1 if i == 0 and k == 0 else smoothstep(0, 0.54, side.age)
@@ -385,10 +525,18 @@ func _pose_tools(i: int, delta: float) -> void:
 			continue
 		side.tips[k] = side.tips[k].move_toward(endpoint, delta * 1150.0)
 		side.power[k] = move_toward(side.power[k], heat, delta * 5)
+	# A spot weld lands at the real contact, never on a moving or idle tool.
+	if side.state == "repair" and side.age > 0.56 and not _counter_open():
+		var strike := floori((side.age - 0.56) / 0.56)
+		if strike != side.weld_frame:
+			side.weld_frame = strike
+			fx.play(&"weld", side.tips[(strike + 1) % 2], 1.12)
 
 
 func danger() -> Array[PackedVector2Array]:
 	var regions: Array[PackedVector2Array] = []
+	if pair.link.locked:
+		regions.append_array(pair.link.warning_regions())
 	if laser.locked:
 		regions.append_array(laser.warning_regions())
 	for track in tracks:
@@ -398,44 +546,53 @@ func danger() -> Array[PackedVector2Array]:
 
 
 func hud() -> Dictionary:
-	var title := "Ⅲ  紧急维护协议"
-	var goal := "左右夹攻 · 躲开锁线"
+	if boss.phase == boss.Phase.TRANSITION:
+		return {"form":"Ⅲ  紧急维护协议", "parts":"", "threat":"",
+			"objective":"检修强光 · 清扫者显形" if clock >= 3.8 else "维护系统接管中"}
+	if clearing:
+		var task := "击败显形的清扫者　剩 %d 台" % pair.living()
+		if pair.link.is_displaying():
+			task = "击倒一台，切断电场" if not pair.link.locked else "离开红圈，或击倒任意一台"
+		return {"form":"Ⅲ  强光反击", "parts":"抢修前  %.1f 秒" % clear_left,
+			"objective":task, "threat":pair.link.prompt(),
+			"progress":clear_left / CLEAR_SECONDS}
+	if deployment < 1.0:
+		return {"form":"Ⅲ  紧急抢修", "parts":"", "threat":"", "objective":"维修臂展开中"}
+	var goal := "寻找亮起的金锁"
 	var names := PackedStringArray()
+	if pair.link.is_displaying():
+		names.append(pair.link.prompt())
 	var parts := PackedStringArray()
 	var mask := 0
-	var repairing := false
-	var opening := false
+	var target := -1
 	for i in 2:
 		var side := sides[i]
 		if side.revived:
 			mask |= 1 << i
-		var status := "%d/4" % side.hp
+		var status := "%d/%d" % [side.hp, B.RELAY_HP]
 		if side.state == "broken":
 			status = "断电"
+		elif side.state == "repair" and not _counter_open():
+			target = i
+			status = "锁%d  %.1fs" % [side.seal, REPAIR - side.age]
 		elif side.state == "repair":
-			repairing = true
-			status = "锁%d %.1fs" % [side.seal, REPAIR - side.age]
+			status = "暂停"
 		elif side.state == "open":
-			opening = true
-			status = "%d格 %.1fs" % [side.hp, minf(_window(side), SHUTTER + _window(side) - side.age)]
+			target = i
+			status = "%d格  %.1fs" % [side.hp, minf(_window(side), SHUTTER + _window(side) - side.age)]
 		parts.append(("左 " if i == 0 else "右 ") + status)
 		if tracks[i].name_id != &"":
 			names.append(TRACK.LABEL[tracks[i].name_id])
+	var title: String = ["Ⅲ  紧急抢修", "Ⅲ  左掌重启", "Ⅲ  右炮重启", "Ⅲ  双臂复机"][mask]
 	if mask:
-		title = ["", "Ⅲ  左掌重启", "Ⅲ  右炮重启", "Ⅲ  双臂复机"][mask]
-		goal = "避开复机攻击 · 等过热开盖"
-	if pair.living():
-		goal = "强光已破隐 · 清扫者剩 %d 台" % pair.living()
-	if repairing:
-		goal = "射击金锁 · 阻止巨臂复机"
-	if opening:
-		goal = "趁开盖攻击青框内的控制器"
+		goal = "躲开合击，等过热开盖" if mask == 3 else "躲避攻击，等过热开盖"
+	if target >= 0:
+		var location := "左侧" if target == 0 else "右侧"
+		goal = "击破%s金锁，阻止复机" % location
+		if _counter_open():
+			goal = "%s开盖中" % location if sides[target].age < SHUTTER else "反击 · 攻击%s控制器" % location
 	if laser.is_displaying():
-		names.append("激光" if laser.firing else "激光锁定" if laser.locked else "激光跟踪")
-		if laser.locked:
-			goal = "横移离开光束" if laser.firing else "激光已锁定 · 横移躲避"
-	if boss.phase == boss.Phase.TRANSITION:
-		goal = "检修强光 · 清扫者显形" if clock >= 3.8 else "维护系统接管中"
+		names.append("横移躲激光" if laser.locked else "激光跟踪")
 	return {"form":title, "parts":"    ".join(parts), "objective":goal, "threat":"  +  ".join(names),
 		"progress":float(boss.health - B.OVERLOAD_AT) / (2 * B.RELAY_HP)}
 
@@ -443,6 +600,17 @@ func hud() -> Dictionary:
 func _draw_reveal() -> void:
 	if clock < 3.2 or clock >= 4.5:
 		return
+	if clock < 3.8:
+		for i in 2:
+			var unit := pair.units[i]
+			var sprite: Sprite2D = unit.get_node("BodySprite")
+			var eyes := sprite.to_global(sprite.offset + Vector2(74 if sprite.flip_h else 54, 59))
+			var light := smoothstep(3.2 + i * 0.065, 3.40, clock) * (1.0 - smoothstep(3.64, 3.8, clock))
+			for dx in [-6, 6]:
+				var eye := eyes + Vector2(dx, 0)
+				_screen.draw_circle(eye, 18.0, Color(1, 0.02, 0.01, light * 0.15))
+				_screen.draw_rect(Rect2(eye - Vector2(5, 4), Vector2(10, 8)), Color(1, 0.05, 0.03, light))
+				_screen.draw_rect(Rect2(eye - Vector2(3, 2), Vector2(6, 4)), Color(1, 0.82, 0.55, light))
 	var beam := smoothstep(3.52, 3.8, clock) * (1.0 - smoothstep(3.96, 4.48, clock))
 	if beam <= 0.0:
 		return
@@ -452,13 +620,13 @@ func _draw_reveal() -> void:
 		var width := 158 * beam
 		var offset := Vector2(width, 0)
 		_screen.draw_colored_polygon(PackedVector2Array([start-Vector2(12,0),start+Vector2(12,0),at+offset,at-offset]),
-			Color(0.98, 0.87, 0.57, 0.25 * beam))
+			Color(0.69, 0.87, 1, 0.27 * beam))
 		_screen.draw_set_transform(at, 0.0, Vector2(1,0.46))
-		_screen.draw_circle(Vector2.ZERO, width, Color(1, 0.95, 0.69, 0.34 * beam))
-		_screen.draw_arc(Vector2.ZERO, width, 0, TAU, 52, Color(1,0.83,0.54,beam), 4)
+		_screen.draw_circle(Vector2.ZERO, width, Color(0.77, 0.94, 1, 0.34 * beam))
+		_screen.draw_arc(Vector2.ZERO, width, 0, TAU, 52, Color(0.72,0.97,1,beam), 4)
 		_screen.draw_set_transform(Vector2.ZERO)
 	var flash := smoothstep(3.72, 3.8, clock) * (1.0 - smoothstep(3.8, 4.07, clock))
-	_screen.draw_rect(Rect2(-3500,-2900,9200,7000),Color(1.0,0.92,0.72,0.22*flash))
+	_screen.draw_rect(Rect2(-3500,-2900,9200,7000),Color(0.81,0.93,1.0,0.13*flash))
 
 
 func _draw_power() -> void:

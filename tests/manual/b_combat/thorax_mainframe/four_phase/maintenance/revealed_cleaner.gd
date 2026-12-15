@@ -1,9 +1,13 @@
 extends "res://scenes/enemies/night_cleaner/night_cleaner.gd"
 ## Arena-only variant. The district light circuit still owns normal patrols.
 
-const MAX_HEALTH := 5
+signal conductor_lost
+
+const MAX_HEALTH := 7
 const BURST_LIMIT := 3
 const BREAK_SECONDS := 0.48
+# anticipation_lit_01..04 from the project's night_cleaner.frames.json
+const RAISE_TIPS := [Vector2(31, 91), Vector2(32, 83), Vector2(27, 71), Vector2(51, 21)]
 
 var health := 0
 var reserve_attack: Callable
@@ -20,6 +24,20 @@ func _ready() -> void:
 	super._ready()
 	set_physics_process(false)
 	add_to_group(&"combat_enemies")
+
+
+func _play_sound(sound: AudioStream, volume: float, pitch: float = 1.0) -> void:
+	# Only this encounter uses the mainframe sound palette.
+	if not is_instance_valid(_effects):
+		return
+	if sound == STRIKE_SOUND:
+		_effects.sound(&"clamp", pitch, volume)
+	elif sound == CHARGE_SOUND:
+		_effects.sound(&"coil", pitch, volume)
+	elif sound == DRAG_SOUND:
+		_effects.sound(&"servo", pitch, -18.0)
+	else:
+		_effects.sound(&"arm", pitch, -15.0)
 
 
 func deactivate() -> void:
@@ -112,6 +130,32 @@ func advance(delta: float) -> void:
 	super._physics_process(delta)
 
 
+func channel_baton(toward: Vector2, age: float, discharge: float, delta: float) -> Vector2:
+	# Both grounded units conduct in place. Use the baton tip of each source
+	# frame, including the mirrored pose, for the visible end of the link.
+	velocity = Vector2.ZERO
+	_flash = maxf(0.0, _flash - delta)
+	_orient_toward(toward - global_position)
+	_update_presentation()
+	var index := mini(3, floori(age / 0.095))
+	var tip: Vector2 = RAISE_TIPS[index]
+	_sprite.frame = 4 + index
+	if discharge >= 0.0:
+		var strike := mini(3, floori(discharge / 0.055))
+		_sprite.frame = STRIKE_FIRST_FRAME + strike
+		tip = STRIKE_TIPS[strike]
+		_sprite.position = (_facing * (7.0 * sin(PI * minf(1.0, discharge / 0.31)))).round()
+	if _sprite.flip_h:
+		tip.x = _sprite.get_rect().size.x - 1.0 - tip.x
+	return _sprite.to_global(_sprite.offset + tip).round()
+
+
+func end_channel() -> void:
+	if health > 0 and exposed:
+		_clear_route()
+		_transition(STALK)
+
+
 func _begin_windup(target_position: Vector2) -> void:
 	if reserve_attack.call():
 		super._begin_windup(target_position)
@@ -186,6 +230,7 @@ func _hit(amount: int, at: Vector2) -> int:
 		_audio.stop()
 		_transition(WAITING)
 		_break_left = BREAK_SECONDS
+		conductor_lost.emit()
 		_effects.trigger(&"wrist_vent", $BurnAnchor.global_position, 0.84)
 		_effects.sound(&"burst", 1.4, -15.0)
 	queue_redraw()
@@ -202,6 +247,8 @@ func _draw() -> void:
 			draw_rect(Rect2(offset.round(), Vector2(7, 5)), Color("a8c8db" if i % 3 else "ffbc65", 1.0 - t))
 	elif health > 0 and exposed:
 		draw_rect(Rect2(-31, -81, 62, 12), Color("0a101c"))
+		var stride := 60.0 / MAX_HEALTH
 		for i in MAX_HEALTH:
 			var ink := Color("ff7151") if health > i else Color("364154")
-			draw_rect(Rect2(-29 + i * 12, -79, 10, 8), ink)
+			var x := roundi(i * stride)
+			draw_rect(Rect2(-29 + x, -79, roundi((i + 1) * stride) - x - 2, 8), ink)

@@ -1,0 +1,37 @@
+{
+  "cell": [
+    128,
+    128
+  ],
+  "columns": 16,
+  "pivot": [
+    64,
+    64
+  ],
+  "clips": {
+    "impact": {
+      "start": 0,
+      "count": 16,
+      "fps": 32,
+      "loop": false
+    },
+    "drag": {
+      "start": 16,
+      "count": 16,
+      "fps": 32,
+      "loop": false
+    },
+    "embers": {
+      "start": 32,
+      "count": 16,
+      "fps": 20,
+      "loop": false
+    },
+    "smoke": {
+      "start": 48,
+      "count": 16,
+      "fps": 16,
+      "loop": false
+    }
+  }
+}

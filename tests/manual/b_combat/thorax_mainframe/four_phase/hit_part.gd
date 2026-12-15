@@ -81,7 +81,13 @@ func _draw() -> void:
 		if part_id != &"core" and part_id != &"palm":
 			draw_circle(Vector2.ZERO, _radius * 0.62, Color("664321"))
 			draw_circle(Vector2.ZERO, _radius * 0.44, Color("ffd68a"))
-			draw_rect(Rect2(-4, -4, 8, 8), Color("fffce9"))
+			var pin_index: int = encounter.PINS.find(part_id)
+			if pin_index >= 0 and encounter.pin_health[pin_index] < encounter.B.PIN_HP:
+				var crack := PackedVector2Array([Vector2(5, -13), Vector2(-2, -2), Vector2(3, 0), Vector2(-5, 13)])
+				draw_polyline(crack, Color("2d1c18"), 6.0)
+				draw_polyline(crack, Color("ff8438"), 2.0)
+			else:
+				draw_rect(Rect2(-4, -4, 8, 8), Color("fffce9"))
 	if _flash > 0.0:
 		var color := Color("fff6cb") if _accepted else Color("ade6ff")
 		draw_circle(Vector2.ZERO, _radius * 0.88, Color(color, 0.75 * _flash / 0.13))

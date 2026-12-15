@@ -125,6 +125,8 @@ func present() -> void:
 		pose.left_wrist.x = minf(center,pose.left_wrist.x)
 		pose.right_wrist.x = maxf(center,pose.right_wrist.x)
 	rig.present(pose)
+	if phase == boss.Phase.MAINTAIN:
+		boss.service.tracks[1].follow_muzzle()
 	if phase == boss.Phase.CAPTURE:
 		boss.grip.present(p,boss.hand_side,boss.grab_center)
 
@@ -219,6 +221,19 @@ func _retract(pose: Dictionary, p: float) -> void:
 		pose[prefix+"_fingers"] = fingers
 
 
+func palm_fire_frame(kind: String, shot: int, time: float, travel: float) -> int:
+	if kind == "heavy":
+		var flight := minf(1.0, time / maxf(0.01, travel))
+		return roundi(lerpf(shot, _cue("socket_hit_R"), flight))
+	var last := _cue("row_active", 5) if kind == "floor" else shot + 18
+	return mini(last, shot + floori(time * PALM.data.fps))
+
+
+func palm_recoil(kind: StringName, time: float) -> float:
+	# The heavy pulse holds its socket for the entire flight.
+	return 0.0 if kind == &"heavy" else sin(PI * clampf(time / 0.29, 0, 1)) * 32.0
+
+
 func _palm_clip(p: float) -> int:
 	var phase: int = boss.phase
 	if phase == boss.Phase.TRANSITION:
@@ -239,11 +254,7 @@ func _palm_clip(p: float) -> int:
 		boss.Phase.LOCKED:
 			return roundi(lerpf(lock, shot - 1, p))
 		boss.Phase.STRIKE:
-			if kind == "heavy":
-				var flight := minf(1.0, boss.elapsed / maxf(0.01, boss.attacks.flight_time))
-				return roundi(lerpf(shot, _cue("socket_hit_R"), flight))
-			var last := _cue("row_active", 5) if kind == "floor" else shot + 18
-			return mini(last, shot + floori(boss.elapsed * PALM.data.fps))
+			return palm_fire_frame(kind, shot, boss.elapsed, boss.attacks.flight_time)
 		boss.Phase.RECOVERY:
 			# Follow each fan into the next hold. Never rewind through prior fire events.
 			if kind == "fan":
@@ -280,8 +291,8 @@ func _cannon_hand(pose: Dictionary, p: float) -> void:
 			var aim: Vector2 = stable.direction_to(boss.target)
 			angle = clampf(aim.angle() - PI / 2.0, -1.04, 1.04)
 			var muzzle := stable + Vector2(0.0, 72.0).rotated(angle)
-			if boss.phase == boss.Phase.STRIKE and boss.attack_name != &"heavy":
-				muzzle -= aim * (sin(PI * clampf(boss.elapsed / 0.29, 0, 1)) * 32.0)
+			if boss.phase == boss.Phase.STRIKE:
+				muzzle -= aim * palm_recoil(boss.attack_name, boss.elapsed)
 			at = rig.wrist_for_palm(&"right", muzzle, angle, index)
 			pose.right_heat = 1.0
 		boss.Phase.RETURNING:
@@ -305,10 +316,11 @@ func _cannon_hand(pose: Dictionary, p: float) -> void:
 func _service(pose: Dictionary) -> void:
 	var service = boss.service
 	var t: float = service.clock
-	pose.head_dip = smoothstep(1.18, 1.87, t) * (1.0 - smoothstep(3.12, 4.26, t))
-	if boss.phase == boss.Phase.MAINTAIN:
+	var wake := smoothstep(0.04, 0.97, service.deployment)
+	pose.head_dip = smoothstep(1.18, 1.87, t) * (1.0 - wake)
+	if boss.phase == boss.Phase.MAINTAIN and wake > 0.0:
 		pose.head_target = service.laser.target if service.laser.locked else boss.player.global_position
-	pose.power = 1.0 - 0.86 * smoothstep(1.46, 1.97, t) + 0.5 * smoothstep(3.15, 4.35, t)
+	pose.power = 1.0 - 0.86 * smoothstep(1.46, 1.97, t) + 0.5 * wake
 	_palms_locked(pose)
 	pose.left_lock = 1.0
 	var drop := smoothstep(0.58, 1.11, t)

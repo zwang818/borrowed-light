@@ -64,7 +64,7 @@ func configure(equipment: Sprite2D, shape: CollisionPolygon2D, shadow: LightOccl
 			var origin := to_local(equipment.to_global(sprite_rect.position + cell_origin + cell * 0.5))
 			var direction := origin.normalized().lerp(Vector2(float(column - 2), 0.7).normalized(), 0.48)
 			_pieces.append({"region": region, "origin": origin, "size": cell * equipment.global_scale,
-				"travel": direction * (48.0 + fposmod(seed * 23.67, 78.0)), "lift": 42.0 + fposmod(seed * 31.52, 76.0),
+				"travel": direction * Vector2(1, 0.55) * (56.0 + fposmod(seed * 23.67, 69.0)), "lift": 30.0 + fposmod(seed * 31.52, 58.0),
 				"spin": sin(seed * 61.8) * 3.0, "lag": fposmod(seed * 0.05, 0.085)})
 	reset()
 
@@ -209,13 +209,18 @@ func _draw_well() -> void:
 	for row in 7:
 		var y := -44.0 + row * 14.0
 		draw_line(Vector2(-131, y), Vector2(131, y), Color(0.23, 0.28, 0.36, 0.39), 2.0)
-	if state in [State.BROKEN, State.RISING]:
-		var steam := maxf(0.0, 1.0 - _break_age / BREAK_SECONDS)
-		for i in 8:
-			var x := -128.0 + i * 37.0
-			var drift := sin(_clock * 8.0 + i) * (6.0 + _break_age * 20.0)
-			var y := sin(i * 3.1) * 15.0 - _break_age * 98.0
-			draw_circle(Vector2(x + drift, y), 7.0 + _break_age * 15.0, Color(0.64, 0.74, 0.83, steam * 0.19))
+	if _break_age < BREAK_SECONDS:
+		# Low, stepped puffs escape under the two edges of the collapsing casing.
+		var t := _break_age / BREAK_SECONDS
+		var alpha := 0.45 * (1.0 - smoothstep(0.10, 0.80, t))
+		for side in SIGN:
+			for i in 3:
+				var x: float = side * (91.0 + i * 19.0 + (104.0 - i * 22.0) * (1.0 - pow(1.0 - t, 3)))
+				var y := 27.0 - i * 21.0 - t * 26.0
+				var at := Vector2(x,y).snapped(Vector2(3,3))
+				var width := roundf(8.0 + t * 30.0 + (i % 2) * 9.0)
+				draw_rect(Rect2(at - Vector2(width,6), Vector2(width * 2,13)), Color("4e6079",alpha))
+				draw_rect(Rect2(at - Vector2(width * 0.6,13), Vector2(width * 1.2,9)), Color("8191a3",alpha * 0.7))
 
 
 func _draw_fragments() -> void:
@@ -223,22 +228,26 @@ func _draw_fragments() -> void:
 		return
 	for part in _pieces:
 		var t := clampf((_break_age - float(part.lag)) / (BREAK_SECONDS - float(part.lag)), 0.0, 1.0)
-		var at := Vector2(part.origin) + Vector2(part.travel) * smoothstep(0.0, 1.0, t)
-		var height := sin(t * PI) * float(part.lift)
+		var at := Vector2(part.origin) + Vector2(part.travel) * (1.0 - (1.0 - t) * (1.0 - t))
+		var arc := minf(1.0, t / 0.73)
+		var bounce := maxf(0.0, (t - 0.73) / 0.27)
+		var height := (4.0 * arc * (1.0 - arc) + 0.44 * bounce * (1.0 - bounce)) * float(part.lift)
 		var size: Vector2 = part.size
 		draw_set_transform(at, 0.0, Vector2(1.0, 0.34))
 		draw_circle(Vector2.ZERO, maxf(size.x, size.y) * 0.36, Color(0.0, 0.0, 0.0, 0.42))
 		draw_set_transform(at - Vector2(0, height), float(part.spin) * t, Vector2.ONE * lerpf(1.0, 0.63, t))
-		var tint := Color.WHITE.lerp(Color("53617a"), t)
+		var tint := Color(1.30,1.33,1.36).lerp(Color("7b8da8"), t)
 		draw_texture_rect_region(_equipment.texture, Rect2(-size * 0.5, size), part.region, tint)
 		draw_set_transform(Vector2.ZERO)
-	if _break_age < 0.35:
-		var fade := 1.0 - _break_age / 0.35
-		for i in 18:
-			var heading := Vector2.from_angle(i * 2.4)
-			var run := heading * (28.0 + fposmod(i * 11.6, 70.0))
-			var point := run * (1.0 - fade)
-			draw_line(point, point + heading * (3.0 + fade * 12.0), Color(1.0, 0.68, 0.29, fade), 2.0)
+	if _break_age < 0.29:
+		var t := _break_age / 0.29
+		for side in SIGN:
+			for i in 4:
+				var axis := Vector2(side, -0.9 + 0.38 * i)
+				var pt := Vector2(side * 94, 0) + axis * (24.0 + t * (76 + i * 15))
+				pt.y += t * t * 29.0
+				draw_line(pt.round(), (pt + axis * (14 - 11 * t)).round(), Color(BRASS, 1.0 - t), 3.0)
+				draw_rect(Rect2(pt.round(), Vector2(4,4)), Color(LIT, 1.0 - t))
 
 
 func _draw_pad(rise: float) -> void:

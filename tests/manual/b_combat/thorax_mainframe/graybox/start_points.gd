@@ -9,7 +9,7 @@ const NOTES := [
 	"门左按 E，观看总机唤醒并依次挑战四个形态",
 	"诱导重拍，击破左腕固定销",
 	"躲开探照激光，引导右掌回流",
-	"强光显形、维修臂与双臂复机",
+	"强光下反杀清扫者，再阻止两侧轮流抢修",
 	"双臂断电，射击门上焦点打开芯盖",
 ]
 
@@ -24,7 +24,7 @@ static func prepare(host: Node2D, stage: int, play_transition := true) -> void:
 		return
 	var boss = host.boss
 	if stage >= Start.PULSE:
-		boss.pins = 0
+		boss.pin_health.fill(0)
 		host.left_seat.capture_wrist()
 	if stage >= Start.MAINTENANCE:
 		boss.latches = 0
@@ -42,7 +42,9 @@ static func prepare(host: Node2D, stage: int, play_transition := true) -> void:
 			boss.form = boss.Form.MAINTENANCE
 			boss.service.active = true
 			boss.service.clock = 6.0
+			boss.service.deployment = 1.0
 			for side in boss.service.sides:
+				side.panel_rise = 1.0
 				side.state = "broken"
 				side.hp = 0
 				side.lift = 0.0

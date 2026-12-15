@@ -27,7 +27,7 @@ func setup(host: Node2D) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_voice)
 	_voice.stream = VOICE
-	_voice.volume_db = -6.0
+	_voice.volume_db = 0.0
 	reset()
 
 
@@ -75,8 +75,6 @@ func step(delta: float, before: float) -> void:
 		PH.SHUTDOWN:
 			if before < 0.0:
 				_emit("arc", core, 2.85)
-			if before < 1.61 and t >= 1.61:
-				_emit("sparks", boss.rig.anchor(&"lens"), 2.3)
 	queue_redraw()
 
 
@@ -95,25 +93,19 @@ func _transfer(before: float, t: float) -> void:
 		if lane.lift > 0.05 and before < landing and t >= landing:
 			_emit("impact", pad, 3.15)
 			_emit("sparks", pad + Vector2(side * 96, -39), 1.60)
-		if before < 1.20 + i * 0.18 and t >= 1.20 + i * 0.18:
-			_emit("arc", shoulder, 2.36)
 		for n in 3:
 			var fuse := 2.0 + (n * 2 + i) * 0.061
 			if before < fuse and t >= fuse:
 				_emit("sparks", boss.service.art.lamp_world(i, n), 1.75)
 		var break_at := 3.20 + 0.07 * i
 		if before < break_at and t >= break_at:
-			_emit("vent", shoulder, 2.40, side * 0.63)
-			_emit("sparks", shoulder + Vector2(side * 72, -54), 2.07)
+			_emit("vent", shoulder, 1.50, side * 0.63)
+			_emit("sparks", shoulder + Vector2(side * 72, -54), 1.12)
 		if before < B.CARRIAGE_LOCK and t >= B.CARRIAGE_LOCK:
 			_emit("sparks", boss.room.core_marker.global_position + Vector2(106 * side, 25), 1.26)
-	if before < 2.65 and t >= 2.65:
-		_emit("arc", rig.anchor(&"lens"), 1.18)
 	if before < 3.20 and t >= 3.20:
 		boss.effects.sound(&"burst", 1.12, -13.0)
 		boss.room.request_shake(3.8, 0.16)
-	if before < 3.31 and t >= 3.31:
-		_emit("charge", rig.anchor(&"head_muzzle"), 1.75)
 
 
 func _charge_sockets() -> void:
@@ -125,20 +117,8 @@ func _charge_sockets() -> void:
 			_emit("charge", boss.rig.anchor(&"head_muzzle"), 2.15)
 
 
-func _fire(before: float, t: float) -> void:
+func _fire(before: float, _t: float) -> void:
 	var plan = boss.attacks
-	if boss.attack_name == &"rows":
-		for stripe in plan.slices:
-			if before >= stripe.start or t < stripe.start:
-				continue
-			var region: PackedVector2Array = stripe.polygon
-			var bounds := Rect2(region[0], Vector2.ZERO)
-			for v in region:
-				bounds = bounds.expand(v)
-			for i in 8:
-				var nozzle := bounds.position + Vector2((i + 0.5) * bounds.size.x / 8.0, bounds.size.y * 0.79)
-				_emit("sparks", nozzle, 1.18, 0.0)
-		return
 	if before >= 0.0:
 		return
 	match boss.attack_name:
@@ -178,8 +158,6 @@ func _eyes() -> void:
 		return
 	for i in 2:
 		var at: Vector2 = boss.rig.anchor(&"eye", i)
-		var red := Color("ff381b", intensity * 0.76)
-		bank.halo(self, at, Vector2(75, 52), red)
 		draw_set_transform(at, boss.rig._head.global_rotation)
 		draw_rect(Rect2(-22, -9, 44, 18), Color("ca2819", intensity))
 		draw_rect(Rect2(-19, -6, 38, 12), Color("ff6330", intensity))

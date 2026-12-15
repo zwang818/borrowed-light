@@ -14,6 +14,13 @@
       "count": 41,
       "fps": 24,
       "loop": false
+    },
+    "bay": {
+      "start": 48,
+      "count": 41,
+      "fps": 24,
+      "loop": false
     }
-  }
+  },
+  "timeline": "res://scenes/enemies/thorax_mainframe/art/core_hatch.json"
 }

@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/combat_art/combat_layers.gd" id="6_art"]
 [ext_resource type="Theme" path="res://scenes/gameplay/spine_flow_theme.tres" id="7_theme"]
 [ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/four_phase/seat.gd" id="8_seat"]
+[ext_resource type="Script" path="res://tests/manual/b_combat/thorax_mainframe/graybox/mainframe_health_hud.gd" id="9_meter"]
 
 [sub_resource type="Gradient" id="Gradient_lamp"]
 offsets = PackedFloat32Array(0.0, 0.35, 0.78, 1.0)
@@ -34,12 +35,6 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.38, 0.43, 0.49, 0.85)
-
-[sub_resource type="StyleBoxFlat" id="Style_health_bg"]
-bg_color = Color(0.16, 0.19, 0.24, 1)
-
-[sub_resource type="StyleBoxFlat" id="Style_health_fill"]
-bg_color = Color(0.91, 0.59, 0.31, 1)
 
 [sub_resource type="CanvasItemMaterial" id="Material_exit"]
 light_mode = 1
@@ -182,6 +177,15 @@ script = ExtResource("6_art")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
+[node name="BossHealth" type="Control" parent="HUD"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("9_meter")
+
 [node name="Panel" type="PanelContainer" parent="HUD"]
 offset_left = 16.0
 offset_top = 8.0
@@ -199,16 +203,6 @@ unique_name_in_owner = true
 theme_override_colors/font_color = Color(0.98, 0.88, 0.72, 1)
 theme_override_font_sizes/font_size = 22
 text = "胸腔维护总机"
-
-[node name="BossHealth" type="ProgressBar" parent="HUD/Panel/Rows"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 8)
-mouse_filter = 2
-theme_override_styles/background = SubResource("Style_health_bg")
-theme_override_styles/fill = SubResource("Style_health_fill")
-show_percentage = false
-max_value = 1.0
-step = 0.0
 
 [node name="Parts" type="Label" parent="HUD/Panel/Rows"]
 unique_name_in_owner = true

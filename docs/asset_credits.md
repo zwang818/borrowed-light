@@ -97,6 +97,9 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 
 ## 胸腔维护总机战斗灰盒
 
+- [本场音效与配器](../tests/manual/b_combat/thorax_mainframe/score/README.md)含 26 个动作与命中音效、5 个小一音效、7 个伴奏分层，均由程序合成。战斗节奏复用仓库的 `assets/audio/thorax_cathedral.wav` 与 `assets/audio/thorax_mainframe.wav`，不附独立试听曲。沿用项目既有授权范围，公开发行前由团队核实配乐许可。
+- [扫描、双机电场、抢修和透镜特效](../tests/manual/b_combat/thorax_mainframe/combat_art/README.md)由 PixelFX 生成，图集目录内保留相应 MIT 许可。
+
 - [总机分件与动作](../tests/manual/b_combat/thorax_mainframe/four_phase/rig_art/README.md)沿用《借光》的胸腔门、检修设备和小一。机械头与拳套的早期设计、[主控舱内芯](../scenes/enemies/thorax_mainframe/art/NOTICE.md)和热工喷嘴由内置 ImageGen 参考项目美术生成。项目脚本导出关节、掌炮、手臂动作和命中帧表。
 - [战斗特效](../tests/manual/b_combat/thorax_mainframe/combat_art/README.md)、泄压、灼烧和火流使用 [PixelFX](https://github.com/winkidney/pixelfx-godot) 工具生成并烘焙为图集。保留 Patch 和 Hugo Duprez 的 MIT 许可，见[总机](../tests/manual/b_combat/thorax_mainframe/four_phase/effects/PIXELFX-LICENSE.txt)、[主控舱](../scenes/enemies/thorax_mainframe/art/PIXELFX-LICENSE.txt)和[热工模组](../scenes/weapons/thermal_module/art/PIXELFX-LICENSE.txt)目录。
 - `protocol_zh.wav` 和 `shutdown_zh.wav` 由 Windows Microsoft Huihui Desktop 合成，经过断句、调速或滤波和短回声处理，仅供灰盒试听。[现有机械音](../assets/audio/mechanicals/README.md)沿用原使用范围。公开发行前须核对授权或替换试听音。
