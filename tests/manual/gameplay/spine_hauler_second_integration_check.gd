@@ -11,6 +11,7 @@ const MOVE_ACTIONS := [&"move_right", &"move_left", &"move_down", &"move_up"]
 const FORM_NAMES := [&"sweep", &"lock", &"charge"]
 const BODY_FLOORS := [20, 10, 0]
 const SCENE_LOAD_TIMEOUT_MS := 120_000
+const CHASE_VALVE_HEALTH := 2
 
 var save_path := "user://test_spine_hauler_second_%d.json" % OS.get_process_id()
 var story
@@ -207,8 +208,9 @@ func clear_sentries_and_watch_entry() -> bool:
 		return false
 	return expect(await until(assembled, 2100) and barrage.health == 30 and barrage.maximum_health == 30
 		and barrage.pattern == &"sweep" and hero.controls_enabled and not story.exit_gate.is_open
+		and chase_valves_restored()
 		and encounter.chase_health_hud.get_parent() is CanvasLayer and hud_progress(30, 0, -1),
-		"The full climb and docking must start the three-form fight with 30 HP and the exit locked")
+		"The full climb and docking must start the three-form fight with 30 HP, four intact 2 HP valves and the exit locked")
 
 
 func assembled() -> bool:
@@ -243,19 +245,25 @@ func break_first_valve() -> bool:
 		return false
 	var advanced := await until(func(): return barrage.chase_segment == 1 and barrage.state == &"rest", 2700)
 	encounter.chase_valve_hit.disconnect(count_hit)
-	return expect(advanced and damage_steps == [2, 1, 0] and encounter.chase_valve_health(0) == 0
+	return expect(advanced and damage_steps == [1, 0] and encounter.chase_valve_health(0) == 0
 		and not encounter.cover_is_live(encounter.chase_valves[0]) and not hero.is_dead,
-		"Three real fireball impacts must break the first live valve and advance the row once; got %s" % [damage_steps])
+		"Two real fireball impacts must break the first live valve and advance the row once; got %s" % [damage_steps])
 
 
 func checkpoint_restored() -> bool:
 	if not assembled() or paused or hero.is_dead or not hero.controls_enabled or not encounter.live_ids.is_empty() \
 			or barrage.health != 30 or not hud_progress(30, 0, -1) or story.state.hauler_second_cleared:
 		return false
+	return chase_valves_restored() and hero.global_position.distance_to(encounter.story_checkpoint_spawn()) < 2.0
+
+
+func chase_valves_restored() -> bool:
+	if encounter.chase_valves.size() != 4:
+		return false
 	for index in encounter.chase_valves.size():
-		if encounter.chase_valve_health(index) != 3 or not encounter.cover_is_live(encounter.chase_valves[index]):
+		if encounter.chase_valve_health(index) != CHASE_VALVE_HEALTH or not encounter.cover_is_live(encounter.chase_valves[index]):
 			return false
-	return encounter.chase_valves.size() == 4 and hero.global_position.distance_to(encounter.story_checkpoint_spawn()) < 2.0
+	return true
 
 
 func check_retries() -> bool:
@@ -288,7 +296,7 @@ func check_retries() -> bool:
 		return false
 	retry_button.pressed.emit()
 	return expect(await until(checkpoint_restored, 120),
-		"Formal menu retry must resume with the Boss mounted and without replaying entry")
+		"Formal menu retry must resume with the Boss mounted and all four valves intact at 2 HP")
 
 
 func wait_for_scene(path: String) -> bool:
@@ -327,7 +335,56 @@ func continue_interrupted_fight() -> bool:
 	encounter = story.hauler_second
 	barrage = encounter.barrage
 	return expect(checkpoint_restored() and not story.exit_gate.is_open,
-		"Continuing an interrupted fight must start directly against the assembled Boss")
+		"Continuing an interrupted fight must resume against the assembled Boss with all four valves at 2 HP")
+
+
+func check_scatter_hit() -> bool:
+	var bank := floori(barrage.bank_points.size() * 0.5)
+	var target: Vector2 = barrage.bank_points[bank]
+	var forward: Vector2 = encounter.second.global_transform.x.normalized()
+	var foot: Vector2 = target - forward * 65.0
+	var foot_offset: Vector2 = hero.get_node("CollisionShape2D").global_position - hero.global_position
+	if not expect(barrage.state == &"rest" and barrage.pattern == &"sweep" and not barrage.has_live_core()
+			and encounter.combat.body_fits(foot, encounter.combat.player_radius + 1.0)
+			and encounter.combat.cast_wall(foot, target).is_empty(),
+			"The center bank must offer a clear, legal short-range shot in the first form"):
+		return false
+	stand(foot - foot_offset)
+	await physics_frame
+	await physics_frame
+	if not expect(hero.set_attack_mode(hero.AttackMode.SCATTER), "The formal player could not ready normal scatter"):
+		return false
+	hero.aim_at(target)
+	var muzzle: Dictionary = hero.get_shot_origin(hero.AttackMode.SCATTER)
+	var hp: int = barrage.health
+	var pressure: int = hero.pressure
+	if not expect(pressure > 0 and not muzzle.blocked and encounter.combat.cast_wall(muzzle.position, target).is_empty(),
+			"The equipped scatter muzzle must have pressure and a clear line to the center bank"):
+		return false
+	# The headless display mouse stays fixed. Align its world position for the real shoot action.
+	var canvas := root.canvas_transform
+	var cursor_world: Vector2 = hero.get_global_mouse_position()
+	root.canvas_transform = canvas.translated_local(cursor_world - target)
+	for pressed: bool in [true, false]:
+		var shot := InputEventAction.new()
+		shot.action = hero.shoot_action
+		shot.pressed = pressed
+		root.push_input(shot)
+	root.canvas_transform = canvas
+	if not expect(hero.pressure == pressure - 1 and hero.scatter_remaining > 0.0,
+			"A single normal scatter click must fire exactly one pressure unit"):
+		return false
+	if not expect(await until(func(): return barrage.health <= hp - 3, 48),
+			"The close-range center shot must remove 3 HP; got %d" % (hp - barrage.health)):
+		return false
+	for tick in 45:
+		await physics_frame
+	if not expect(barrage.health == hp - 3 and hero.pressure == pressure - 1
+			and not barrage.has_live_core() and not story.exit_gate.is_open,
+			"The single volley must stay capped at 3 body damage and leave copper and the exit closed"):
+		return false
+	print("SPINE_HAULER_SECOND_SCATTER_PASS body=%d->%d pressure=%d->%d" % [hp, barrage.health, pressure, hero.pressure])
+	return expect(await until(func(): return hero.scatter_remaining <= 0.0, 12), "Normal scatter cooldown did not finish")
 
 
 func check_scatter_refill_hint() -> bool:
@@ -402,6 +459,34 @@ func damage_body_to(floor_hp: int) -> bool:
 	return barrage.health == floor_hp
 
 
+func wait_for_barrage(condition: Callable, ticks: int) -> bool:
+	for tick in ticks:
+		if condition.call():
+			return true
+		if hero.is_dead:
+			return false
+		if barrage.state == &"advance_warning" and not clear_the_advance():
+			return false
+		await physics_frame
+	return condition.call()
+
+
+func clear_the_advance() -> bool:
+	var stop: Vector2 = encounter.barrage_stops[barrage.chase_segment]
+	var safe_x: float = stop.x - barrage.ADVANCE_FRONT - 42.0
+	var foot: Vector2 = encounter.runner.feet.global_position
+	var local_foot: Vector2 = encounter.second.to_local(foot)
+	if local_foot.x <= safe_x:
+		return true
+	for y: float in [local_foot.y, -110.0, 110.0, -152.0, 152.0]:
+		var target: Vector2 = encounter.second.to_global(Vector2(safe_x, y))
+		if encounter.combat.body_fits(target, encounter.combat.player_radius + 1.0):
+			# This integration fixture advances the gun phases. The graybox test walks the dodge.
+			stand(hero.global_position + target - foot)
+			return true
+	return false
+
+
 func defeat_barrage() -> bool:
 	# Shorten the damage grind using the same hit interface as pulse and scatter.
 	# The real Boss timers, copper targeting and completion signals still run.
@@ -409,15 +494,19 @@ func defeat_barrage() -> bool:
 	for index in FORM_NAMES.size():
 		var form: StringName = FORM_NAMES[index]
 		var floor_hp: int = BODY_FLOORS[index]
-		if not expect(await until(func(): return barrage.pattern == form and barrage.state == &"rest", 1100)
-				and damage_body_to(floor_hp) and not barrage.has_live_core() and not story.exit_gate.is_open
+		if not expect(await wait_for_barrage(func(): return barrage.pattern == form and barrage.state == &"rest", 1100),
+				"Could not reach %s rest: state=%s form=%s hp=%d player_dead=%s segment=%d" %
+				[form, barrage.state, barrage.pattern, barrage.health, hero.is_dead, barrage.chase_segment]):
+			return false
+		if not expect(damage_body_to(floor_hp) and not barrage.has_live_core() and not story.exit_gate.is_open
 				and hud_progress(floor_hp, index, -1),
 				"%s must keep copper and the exit closed when the body first reaches %d HP" % [form, floor_hp]):
 			return false
-		if not expect(await until(func(): return barrage.has_live_core(), 1800)
+		if not expect(await wait_for_barrage(func(): return barrage.has_live_core(), 1800)
 				and barrage.pattern == form and barrage.state == &"open" and barrage.chase_core_health == 2
 				and hud_progress(floor_hp, index, index),
-				"%s must expose a separate 2 HP copper core after firing" % form):
+				"%s must expose a separate 2 HP copper core after firing; got %s player_dead=%s" %
+				[form, barrage.state, hero.is_dead]):
 			return false
 		var bank: int = barrage.active_core
 		var point: Vector2 = barrage.bank_points[bank]
@@ -441,6 +530,8 @@ func defeat_barrage() -> bool:
 				and hud_progress(floor_hp, index + 1, -1),
 				"The second hit did not destroy the %s copper core" % form):
 			return false
+		print("SPINE_HAULER_SECOND_COPPER_PASS form=%s body=%d copper=2->1->0 exit=%s" %
+			[form, floor_hp, story.exit_gate.is_open])
 	return await finish_barrage()
 
 
@@ -574,6 +665,8 @@ func run() -> void:
 		return
 	if not await break_first_valve():
 		return
+	if not await check_scatter_hit():
+		return
 	if not await check_scatter_refill_hint():
 		return
 	if not await check_pulse_hit():
@@ -583,5 +676,5 @@ func run() -> void:
 	if not await check_saved_exit():
 		return
 	SAVE.erase(save_path)
-	print("SPINE_HAULER_SECOND_PASS real deck trigger, five sentries, 35 debris, three-hit valve, P stays preview-only, formal menu retry, title Continue, ordinary pulse, 30 HP and three copper gates, persisted win and chest transfer")
+	print("SPINE_HAULER_SECOND_PASS real deck trigger, five sentries, 35 debris, two-hit valve, P stays preview-only, formal menu retry, title Continue, one-click scatter and ordinary pulse, 30 HP and three copper gates, persisted win and chest transfer")
 	quit()

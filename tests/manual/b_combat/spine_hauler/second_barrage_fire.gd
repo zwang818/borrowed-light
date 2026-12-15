@@ -384,6 +384,7 @@ func _detonate(at: Vector2, normal: Vector2, direct: bool, wall: Dictionary = {}
 	if not wall.is_empty():
 		var impact_wall := wall.duplicate()
 		impact_wall["projectile_id"] = projectile_id
+		impact_wall["projectile_kind"] = &"fireball"
 		fireball_wall_impact.emit(impact_wall, at)
 
 

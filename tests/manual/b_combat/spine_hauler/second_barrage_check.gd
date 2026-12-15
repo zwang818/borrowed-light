@@ -6,7 +6,7 @@ const CHASE_VALVES := [&"Valve3", &"Valve4", &"Valve2", &"Valve1"]
 const ORIGINAL_VALVE3_OFFSET := Vector2(426.0, 0.0)
 const CHASE_STATION_OFFSET := Vector2(-76.0, 0.0)
 const CHASE_BODY_MAX := 30
-const CHASE_VALVE_MAX := 3
+const CHASE_VALVE_MAX := 2
 const CHASE_CORE_HEALTH := 2
 const CHASE_CORE_SECONDS := 2.0
 const SALVAGE_POOL_SECONDS := 0.90
@@ -361,7 +361,7 @@ func check_chase_leg(index: int) -> bool:
 	assert(wait_at.is_finite() and retreat.is_finite() and await place_feet(wait_at, 9.0))
 	assert(await chase_until(func(): return barrage.state == &"advance_warning", 2350))
 	assert(not hero.is_dead and not room.cover_is_live(cover) and barrage.health == bank_health)
-	assert(chase_intakes.size() == intake_count, "The third hit alone must not award salvage charge.")
+	assert(chase_intakes.size() == intake_count, "Shattering the valve alone must not award salvage charge.")
 	var hp_before_retreat: int = hero.health
 	if reacts_to_warning:
 		assert(check_chase_stop(index))
@@ -381,9 +381,9 @@ func check_chase_leg(index: int) -> bool:
 		assert(hits[strike].remaining == CHASE_VALVE_MAX - strike - 1)
 		assert(chase_contact_gap(cover, hits[strike].at) < 3.0,
 			"Each accepted hit must come from the real valve contour.")
-		assert(hits[strike].clip == [&"hit_1_crack", &"hit_2_vent_start", &"hit_3_shatter"][strike])
+		assert(hits[strike].clip == [&"hit_2_vent_start", &"hit_3_shatter"][strike])
 		assert(chase_fireball_impacts.has(hits[strike].at) or shell_contacts.has(hits[strike].at))
-	assert(chase_valve_vents.has(index), "A second hit must settle into the leaking steam loop.")
+	assert(chase_valve_vents.has(index), "The first hit must settle into the leaking steam loop.")
 	assert(chase_demolitions.size() == index + 1 and chase_demolitions[-1].index == index)
 	assert(chase_demolitions[-1].at.distance_to(hits[-1].at) < 0.01)
 	await frames(2)
@@ -473,8 +473,35 @@ func check_chase_body() -> bool:
 			assert(barrage.chase_core_health == CHASE_CORE_HEALTH and not room.exit_door.is_open and check_chase_stop(4))
 			await capture("chase-body-form-%s" % next)
 		else:
-			assert(barrage.state == &"done" and barrage.chase_core_health == 0 and room.exit_door.is_open)
+			assert(barrage.chase_core_health == 0 and await finish_chase_barrage())
 		print("BARRAGE_CHASE_PHASE_PASS pattern=", pattern, " body=", floor_hp, " player_hp=", hero.health)
+	return true
+
+
+func finish_chase_barrage() -> bool:
+	var finisher = room.barrage_finisher
+	assert(barrage.state == &"finisher_ready" and finisher.waiting and not room.exit_door.is_open)
+	assert(hero.controls_enabled and not barrage.has_live_core())
+	var lock: Vector2 = room.barrage_art.finisher_lock_world()
+	var foot: Vector2 = room.runner.feet.global_position
+	for offset: Vector2 in [Vector2(-49, 16), Vector2(-50, 28), Vector2(-49, -15),
+			Vector2(-58, 5), Vector2(-43, 41), Vector2(-54, -28), Vector2(-62, 20)]:
+		if room.can_start_barrage_finisher():
+			break
+		var candidate := lock + offset
+		var body := hero.global_transform
+		body.origin += candidate - foot
+		if (not room.combat.body_fits(candidate, room.barrage_foot_radius() + 1.0)
+				or hero.test_move(body, Vector2.ZERO, null, hero.safe_margin, true)):
+			continue
+		await place_feet(candidate, 3.0)
+		foot = room.runner.feet.global_position
+	assert(room.can_start_barrage_finisher() and await until(func(): return finisher.prompt_visible, 30))
+	key(KEY_E)
+	assert(barrage.state == &"finisher" and finisher.playing and not hero.controls_enabled and not room.exit_door.is_open)
+	assert(await until(func(): return barrage.state == &"done" and room.exit_door.is_open, 550))
+	assert(hero.controls_enabled and hero.visible and not finisher.playing)
+	print("BARRAGE_CHASE_FINISHER_PASS")
 	return true
 
 
@@ -490,7 +517,6 @@ func wear_chase_body(pattern: StringName, goal: int) -> bool:
 		assert(barrage.pattern == pattern)
 		if pattern == &"sweep" and shots == 0:
 			assert(await scatter_chase_body(point))
-			assert(barrage.health == body_before - 1)
 		else:
 			var held := 0.0 if body_before % 2 == 0 else 0.70
 			var recovery_left: float = barrage.duration - barrage.elapsed
@@ -533,19 +559,46 @@ func move_to_chase_body() -> Vector2:
 
 
 func scatter_chase_body(at: Vector2) -> bool:
+	var before: int = barrage.health
+	var result := await fire_chase_scatter(at)
+	var body_contacts := scatter_bank_contacts(result, false)
+	assert(not body_contacts.is_empty())
+	var expected := mini(body_contacts.size(), mini(3, before - barrage.chase_body_floor()))
+	assert(barrage.health == before - expected, "The shared body must lose one pip per fragment, with a limit of three.")
+	print("BARRAGE_CHASE_SCATTER_LIMIT_PASS contacts=", body_contacts.size(), " damage=", expected)
+	return true
+
+
+func fire_chase_scatter(at: Vector2) -> Dictionary:
 	assert(await until(func(): return hero.scatter_remaining <= 0.0, 55))
 	assert(hero.set_attack_mode(hero.AttackMode.SCATTER))
 	point_aim(at)
-	var hp: int = barrage.health
+	await frames(2)
 	var pressure: int = hero.pressure
 	var muzzle: Dictionary = hero.get_shot_origin(hero.AttackMode.SCATTER)
+	var earlier := get_nodes_in_group(&"b_scatter_flashes")
 	assert(not muzzle.blocked and hero.fire_scatter(Vector2(muzzle.position).direction_to(at)))
-	assert(await until(func(): return barrage.health < hp, 48))
-	await frames(20)
-	assert(hero.pressure == pressure - 1 and barrage.health == hp - 1,
-		"All pellets from one scatter burst must spend only one body pip.")
-	print("BARRAGE_CHASE_SCATTER_LIMIT_PASS")
-	return true
+	var shot: SPLIT_SHOT
+	for node in get_nodes_in_group(&"b_scatter_flashes"):
+		if node is SPLIT_SHOT and node.player == hero and not node in earlier:
+			shot = node
+			break
+	assert(shot != null and hero.pressure == pressure - 1, "Firing the live scatter gun must spend exactly one pressure.")
+	var result := {"shell": &"", "shell_at": Vector2.INF, "fragments": [],
+		"origin": shot.global_position, "axis": shot.global_transform.x.normalized()}
+	shot.shell_resolved.connect(func(kind: StringName, point: Vector2):
+		result.shell = kind
+		result.shell_at = point)
+	shot.fragment_resolved.connect(func(kind: StringName, point: Vector2, actor: Node2D):
+		result.fragments.append({"kind": kind, "at": point, "actor": actor}))
+	assert(await until(func(): return result.shell == &"wall" or result.fragments.size() == 5, 65),
+		"The heavy shell must resolve five fragments or stop on its first wall.")
+	return result
+
+
+func scatter_bank_contacts(result: Dictionary, copper: bool) -> Array:
+	return result.fragments.filter(func(contact: Dictionary):
+		return contact.actor is Area2D and contact.actor in barrage._targets and contact.actor.weakpoint == copper)
 
 
 func await_chase_copper(pattern: StringName, floor_hp: int, completed: int) -> bool:
@@ -945,7 +998,7 @@ func reach_chase_edge_terminal() -> bool:
 	# Arrange the earlier three defeats, then use the full real fourth advance into FinalArena.
 	for index in last:
 		barrage.chase_segment = index
-		assert(break_chase_edge_valve(index))
+		assert(await break_chase_edge_valve(index))
 	room.barrage_salvage.reset()
 	barrage.chase_segment = last
 	var dock := chase_expected_stops[last]
@@ -955,7 +1008,7 @@ func reach_chase_edge_terminal() -> bool:
 	var safe := chase_footing(chase_expected_stops[-1].x - 168.0, 0.0)
 	assert(safe.is_finite())
 	stand_at(safe)
-	assert(break_chase_edge_valve(last))
+	assert(await break_chase_edge_valve(last))
 	barrage._begin_chase_advance()
 	assert(await until(func(): return barrage.state == &"rest" and barrage.chase_segment == last + 1, 550))
 	assert(check_chase_stop(last + 1) and not hero.is_dead)
@@ -987,7 +1040,7 @@ func check_chase_edge_advance(y: float, retreat: bool) -> bool:
 	var foot: Vector2 = room.second.to_global(local)
 	assert(room.combat.body_fits(foot, room.combat.player_radius))
 	stand_at(foot)
-	assert(break_chase_edge_valve(0))
+	assert(await break_chase_edge_valve(0))
 	barrage._begin_chase_advance()
 	assert(barrage.state == &"advance_warning")
 	var health: int = hero.health
@@ -1025,10 +1078,11 @@ func break_chase_edge_valve(index: int) -> bool:
 	var center: Vector2 = room.chase_valve_center(index)
 	var wall: Dictionary = room.combat.cast_wall(center + room.second.global_transform.x * 80.0, center)
 	assert(wall.get("collider") == room.chase_valves[index].get_parent())
+	wall.projectile_kind = &"breach"
 	for hit in CHASE_VALVE_MAX:
 		assert(room.damage_chase_valve(index, wall, wall.position, 9100 + index * CHASE_VALVE_MAX + hit)
 			== (hit == CHASE_VALVE_MAX - 1))
-	return true
+	return await until(func(): return room.chase_valve_is_shattered(index), 30)
 
 
 func chase_edge_hull_ahead() -> bool:
@@ -1063,7 +1117,7 @@ func check_chase_refill() -> bool:
 		var point: Vector2 = station.global_position
 		hero.pressure = 0
 		assert(await place_feet(point))
-		assert(await until(func(): return room._refill_elapsed >= 1.55, 130))
+		assert(await until(func(): return room._refill_elapsed >= room.SCATTER_REFILL_SECONDS - 0.05, 130))
 		assert(room._refilling_station == station and hero.pressure == 0)
 		assert(await until(func(): return hero.pressure == room.starting_pressure, 10))
 		assert(room._refilling_station == null and is_zero_approx(room._refill_elapsed))
@@ -1090,10 +1144,11 @@ func check_chase_reset_during(state: StringName) -> bool:
 func check_chase_combat_fixtures() -> bool:
 	assert(await check_chase_valve_dedup())
 	assert(await wait_chase_near_mount())
-	assert(await chase_until(func(): return room.chase_valve_health(0) == 2, 1000))
+	assert(await chase_until(func(): return room.chase_valve_health(0) == 1, 1000))
 	var fireball_hit: Dictionary = chase_valve_hits[-1]
 	assert(fireball_hit.index == 0 and chase_fireball_impacts.has(fireball_hit.at))
-	assert(await chase_until(func(): return room.chase_valve_clip(0) == &"hit_1_crack" and room._chase_fixtures[0].art.atlas_frame == 8, 105))
+	assert(await chase_until(func(): return room.chase_valve_clip(0) == &"vent_loop", 105))
+	assert(check_departure_valves(0))
 	assert(await chase_until(func(): return barrage.state == &"firing" and barrage.pattern == &"sweep", 850))
 	var completed := chase_primary_completions
 	var banks := [0, 2]
@@ -1118,30 +1173,26 @@ func check_chase_combat_fixtures() -> bool:
 	assert(barrage.chase_core_health == CHASE_CORE_HEALTH)
 	print("BARRAGE_CHASE_ARMOR_CLAMP_AND_COPPER_DEPLOY_PASS")
 	assert(await check_chase_live_interception())
+	assert(await check_chase_interrupted_salvo(10))
+	completed = chase_primary_completions
 	assert(await place_feet(room.scatter_stations[0].global_position, 8.0))
-	assert(await chase_until(func(): return room.chase_valve_health(0) <= 1, 1200))
+	assert(await chase_until(func(): return room.chase_valve_health(0) == 0, 1200))
 	var shell_hit := false
 	for hit: Dictionary in chase_valve_hits:
-		if hit.index == 0 and hit.remaining < 2 and shell_contacts.has(hit.at):
+		if hit.index == 0 and hit.remaining == 0 and shell_contacts.has(hit.at):
 			shell_hit = true
 	assert(shell_hit, "Fireball and breach shell damage must accumulate on the same valve.")
 	print("BARRAGE_CHASE_MIXED_VALVE_DAMAGE_PASS")
-	assert(await check_chase_interrupted_salvo(10))
-	assert(await place_feet(chase_footing(chase_expected_stops[0].x - 164.0, 112.0), 8.0))
-	completed = chase_primary_completions
-	for _attempt in 3:
-		assert(await await_chase_copper(&"lock", 10, completed))
-		if barrage.advance_requested:
-			break
-		assert(await until(func(): return not barrage.has_live_core(), 180))
-		completed = chase_primary_completions
+	assert(await await_chase_copper(&"lock", 10, completed))
 	assert(barrage.advance_requested and room.chase_valve_health(0) == 0 and barrage.chase_segment == 0)
 	assert(barrage.salvage_charge == 0)
 	assert(await until(func(): return barrage.state == &"advance_warning", 150))
 	assert(barrage.chase_segment == 1 and barrage.pattern == &"lock")
+	assert(chase_core_close_tick - chase_core_open_tick >= roundi(CHASE_CORE_SECONDS * Engine.physics_ticks_per_second) - 1)
 	assert(barrage._targets[0].collision_layer == barrage.TARGET_LAYER, "Body targets stay live as the row moves.")
 	assert(await chase_until(func(): return barrage.state == &"rest", 650))
 	assert(check_chase_stop(1) and barrage.health == 10 and barrage.salvage_charge == 1 and not barrage.has_live_core())
+	assert(await place_feet(room.scatter_stations[1].global_position, 8.0))
 	assert(await check_chase_homing_rack())
 	assert(await chase_until(func(): return room.chase_valve_health(1) == 0 and barrage.has_live_core(), 4800))
 	assert(barrage.advance_requested and barrage.chase_segment == 1 and barrage.pattern == &"lock")
@@ -1306,15 +1357,22 @@ func check_chase_valve_dedup() -> bool:
 	var forward: Vector2 = room.second.global_transform.x
 	var wall: Dictionary = room.combat.cast_wall(center + forward * 80, center)
 	assert(wall.collider == cover.get_parent())
+	wall.projectile_kind = &"laser"
+	assert(not room.damage_chase_valve(0, wall, wall.position, -4099))
+	assert(room.chase_valve_health(0) == 2 and chase_valve_hits.is_empty())
+	wall.projectile_kind = &"fireball"
 	assert(not room.damage_chase_valve(0, wall, wall.position, -4100))
-	assert(room.chase_valve_health(0) == 2 and chase_valve_hits.size() == 1)
-	assert(not room.damage_chase_valve(0, {"rid": wall.rid}, wall.position, -4100))
-	assert(room.chase_valve_health(0) == 2 and chase_demolitions.is_empty() and chase_valve_hits.size() == 1)
-	assert(not room.damage_chase_valve(1, wall, wall.position, -4101) and room.chase_valve_health(1) == 3)
+	assert(room.chase_valve_health(0) == 1 and chase_valve_hits.size() == 1)
+	assert(not room.damage_chase_valve(0, {"rid": wall.rid, "projectile_kind": &"fireball"}, wall.position, -4100))
+	assert(room.chase_valve_health(0) == 1 and chase_demolitions.is_empty() and chase_valve_hits.size() == 1)
+	assert(not room.damage_chase_valve(1, wall, wall.position, -4101) and room.chase_valve_health(1) == CHASE_VALVE_MAX)
 	assert(check_departure_valves(0))
+	wall.projectile_kind = &"breach"
+	assert(room.damage_chase_valve(0, wall, wall.position, -4101))
+	assert(not room.chase_valve_is_shattered(0) and room.cover_is_live(cover))
 	key(KEY_P)
-	await frames(3)
-	assert(check_chase_reset())
+	await frames(8)
+	assert(check_chase_reset() and chase_demolitions.is_empty())
 	chase_valve_hits.clear()
 	print("BARRAGE_CHASE_VALVE_ID_DEDUP_AND_RETRY_PASS")
 	return true
@@ -1904,6 +1962,13 @@ func _observe_fireball_impact(at: Vector2) -> void:
 
 
 func _observe_chase_demolition(index: int, at: Vector2) -> void:
+	var fixture: Dictionary = room._chase_fixtures[index]
+	assert(room.chase_valve_health(index) == 0 and room.chase_valve_is_shattered(index))
+	assert(not room.cover_is_live(room.chase_valves[index]) and room.chase_valves[index].disabled)
+	assert(not fixture.occluder.visible and fixture.body.collision_layer == 0)
+	var impact_frame: int = fixture.art.FRAME_TABLE.data.events.break_impact.frame
+	var shatter_start: int = fixture.art.FRAME_TABLE.data.clips.hit_3_shatter.first
+	assert(fixture.art.atlas_frame == shatter_start + impact_frame)
 	chase_demolitions.append({"index": index, "at": at, "tick": Engine.get_physics_frames()})
 
 
@@ -1921,6 +1986,10 @@ func _observe_salvage_charge(remaining: int) -> void:
 
 func _observe_chase_valve_hit(index: int, remaining: int, at: Vector2) -> void:
 	var clip: StringName = room.chase_valve_clip(index)
+	var fixture: Dictionary = room._chase_fixtures[index]
+	assert(remaining in [0, 1])
+	assert(not room.chase_valve_is_shattered(index) and room.cover_is_live(room.chase_valves[index]))
+	assert(not room.chase_valves[index].disabled and fixture.occluder.visible == fixture.shadow)
 	chase_valve_hits.append({"index": index, "remaining": remaining, "at": at, "clip": clip})
 	if index == 0 and remaining > 0:
 		capture_chase_valve_clip.call_deferred(remaining)
