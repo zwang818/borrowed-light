@@ -3,6 +3,7 @@ extends "res://scenes/gameplay/spine_flow_player.gd"
 const NIGHT_CLEANER_DAMAGE := 1
 const PARALYSIS_TIME := 0.30
 const PARALYSIS_SPARKS_PATH := "res://scenes/enemies/night_cleaner/night_cleaner_paralysis.tscn"
+signal weapon_noise(at: Vector2)
 
 @onready var _paralysis_effect: PackedScene = load(PARALYSIS_SPARKS_PATH)
 var _paralysis_left := 0.0
@@ -12,6 +13,13 @@ var _paralysis_sparks: Node2D
 func _ready() -> void:
 	super._ready()
 	died.connect(clear_paralysis)
+
+
+func fire_scatter(direction: Vector2) -> bool:
+	if not super.fire_scatter(direction):
+		return false
+	weapon_noise.emit(global_position)
+	return true
 
 
 func _physics_process(delta: float) -> void:

@@ -192,7 +192,8 @@ func _can_pursue() -> bool:
 func _retreat_pursuer() -> void:
 	actor._audio.stop()
 	actor._clear_route()
-	actor._transition(actor.RETREAT)
+	cancel()
+	actor._transition(actor.STALK)
 
 
 func _try_lock() -> bool:
@@ -328,7 +329,7 @@ func holds_corner() -> bool:
 
 
 func reserves_corner() -> bool:
-	return (role == BLOCKER and enabled and not actor._zone_lit and not _yielding
+	return (role == BLOCKER and (actor.hunt == null or actor.hold_corner) and enabled and not actor._zone_lit and not _yielding
 		and guard.is_finite() and actor._state not in [actor.RETREAT, actor.ENTERING_PIPE])
 
 

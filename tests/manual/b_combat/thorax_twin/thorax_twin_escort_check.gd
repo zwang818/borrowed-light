@@ -101,8 +101,8 @@ func reset_observations() -> void:
 
 
 func begin_escort() -> bool:
-	if not expect(blocker.get_encounter_state() == &"waiting" and rescue.phase == phase.UNCOVER,
-			"The corner blocker must wait while the rescue is inactive"):
+	if not expect(rescue.phase == phase.UNCOVER and await until(func(): return blocker.get_encounter_state() == &"stalk", 90),
+			"The corner cleaner must patrol before rescue"):
 		return false
 	return await check_wake_and_dialogue()
 
@@ -118,7 +118,7 @@ func record_attack_lock(actor: Node2D) -> void:
 	if last_release_frame >= 0:
 		var elapsed := float(Engine.get_physics_frames() - last_release_frame) / Engine.physics_ticks_per_second
 		shortest_attack_gap = minf(shortest_attack_gap, elapsed)
-		attack_gap_respected = attack_gap_respected and elapsed + 0.0001 >= 0.45
+		attack_gap_respected = attack_gap_respected and elapsed + 0.0001 >= 0.55
 
 
 func record_cover() -> void:
@@ -144,9 +144,20 @@ func record_cover() -> void:
 
 func check_pursuer_and_near_breaker() -> bool:
 	var health: int = player.health
-	if not expect(await walk_local(FIRST_POINT) and await walk_local(PURSUER_LANE),
-			"Walk the original escort route into the pursuer lane"):
-		return false
+	# A moving patrol may intercept the approach. Sample paralysis on the
+	# actual contact tick, even if the first hit precedes the second waypoint.
+	pursuer_contacts.clear()
+	blocker_contacts.clear()
+	for waypoint: Vector2 in [FIRST_POINT, PURSUER_LANE]:
+		var goal: Vector2 = room.map.to_global(waypoint)
+		for tick in 165:
+			if player.global_position.distance_to(goal) <= 13.0 or not pursuer_contacts.is_empty():
+				break
+			set_move(player.global_position.direction_to(goal))
+			await physics_frame
+		stop_moving()
+		if not pursuer_contacts.is_empty():
+			break
 	if not expect(await until(func(): return not pursuer_contacts.is_empty(), 390),
 			"Standing in the dark pursuer's locked sweep must produce a real contact"):
 		return false
@@ -286,7 +297,7 @@ func check_dark_overlap_and_busy_reset() -> bool:
 	var both_locked := func(): return locked_actors.has(pursuer) and locked_actors.has(blocker)
 	if not expect(await until(both_locked, 660) and is_finite(shortest_attack_gap)
 			and not overlapping_strikes and attack_gap_respected,
-			"Both dark cleaners must acquire the shared strike turn with at least 0.45 seconds between attacks"):
+		"Both dark cleaners must acquire the shared strike turn with at least 0.55 seconds between attacks"):
 		return false
 	var busy := func(): return blocker.escort_arc_remaining() > 0.0 and rescue.escort_cover_state == rescue.CoverState.HOLD
 	if not expect(await until(busy, 600), "Observe an active floor arc and a waiting cover pose before resetting"):
@@ -303,6 +314,7 @@ func check_dark_overlap_and_busy_reset() -> bool:
 func check_preview_reset() -> bool:
 	await choice(KEY_P)
 	return expect(rescue.phase == phase.UNCOVER and rescue.escort_cover_state == rescue.CoverState.NONE
-		and pursuer.get_encounter_state() == &"waiting" and blocker.get_encounter_state() == &"waiting"
+		and pursuer.get_encounter_state() == &"stalk" and pursuer.hunt.mode == &"patrol"
+		and blocker.get_encounter_state() == &"stalk" and blocker.hunt.mode == &"patrol"
 		and player.health == player.max_health and not player.is_dead and not player.is_paralyzed() and room.lighting.lit_switch_ids().is_empty(),
 		"F6 P reset must clear both attacks, cover, paralysis and light clocks without touching a journey save")

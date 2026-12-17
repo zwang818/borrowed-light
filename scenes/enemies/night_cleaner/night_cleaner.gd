@@ -62,6 +62,11 @@ var _pipe := Vector2.ZERO
 var _bounds := Rect2()
 var _configured := false
 var _zone_lit := false
+var _light_exposure := 0.0
+var _patrol := PackedVector2Array()
+var _waypoint := 0
+var hold_corner := false
+const LIGHT_RESISTANCE := 1.0
 var _state := WAITING
 var _state_time := 0.0
 var _gait_time := 0.0
@@ -79,6 +84,22 @@ var _baton_trail := PackedVector2Array()
 var _contact_at := Vector2.ZERO
 var _contact_arc_left := 0.0
 var _escort: ESCORT_ATTACK
+var hunt
+
+
+func configure_hunt(circuit: StringName, points: PackedVector2Array, leash: Rect2, index: int, powered_at: Callable) -> void:
+	if hunt == null:
+		hunt = load("res://scenes/enemies/night_cleaner/hunt_brain.gd").new()
+	hunt.setup(self, circuit, points, leash, index, powered_at)
+
+
+func hunt_warning_areas() -> Array[PackedVector2Array]:
+	var areas := escort_threat_areas()
+	if hunt != null and not hunt.attack.locked:
+		areas.append_array(hunt.attack.regions)
+	if _escort != null and _state == WINDUP and not _escort.locked and not _escort._preview_band.is_empty():
+		areas.append(_escort._preview_band.area)
+	return areas
 
 
 func _ready() -> void:
@@ -99,7 +120,18 @@ func configure(player: Node2D, pipe_global: Vector2, patrol_bounds: Rect2, deck:
 	reset_encounter()
 
 
+func configure_patrol(destination: Vector2) -> void:
+	_patrol = PackedVector2Array([destination, _pipe])
+	_waypoint = 0
+
+
 func reset_encounter() -> void:
+	if hunt != null:
+		hunt.reset(false)
+		return
+	_waypoint = 0
+	_light_exposure = 0.0
+	hold_corner = false
 	if _escort != null:
 		_escort.cancel()
 	_clear_route()
@@ -130,6 +162,9 @@ func configure_escort_role(role: StringName, guard := Vector2.INF, lane_start :=
 
 
 func set_escort_active(active: bool) -> void:
+	if hunt != null:
+		hunt.set_protected(not active)
+		return
 	if _escort == null or _escort.enabled == active:
 		return
 	_escort.enabled = active
@@ -139,13 +174,8 @@ func set_escort_active(active: bool) -> void:
 	if is_node_ready():
 		_audio.stop()
 	_clear_route()
-	match _state:
-		WAITING, ENTERING_PIPE:
-			pass
-		EMERGING:
-			_transition(WAITING)
-		_:
-			_transition(RETREAT)
+	if _state in [WINDUP, STRIKE, RECOVERY]:
+		_transition(STALK)
 
 
 func request_escort_attack(area: PackedVector2Array) -> bool:
@@ -153,7 +183,12 @@ func request_escort_attack(area: PackedVector2Array) -> bool:
 
 
 func escort_threat_areas() -> Array[PackedVector2Array]:
-	return _escort.threat_areas() if _escort != null else []
+	var areas: Array[PackedVector2Array] = []
+	if _escort != null:
+		areas.append_array(_escort.threat_areas())
+	if hunt != null and hunt.attack.locked:
+		areas.append_array(hunt.attack.regions)
+	return areas
 
 
 func is_holding_escort_corner() -> bool:
@@ -173,6 +208,19 @@ func escort_arc_remaining() -> float:
 
 
 func set_zone_lit(lit: bool) -> void:
+	if hunt != null:
+		# The main deck samples each powered circuit at the actor's feet.
+		return
+	if not lit:
+		_light_exposure = 0.0
+	elif not _patrol.is_empty() and _state in [STALK, WINDUP, STRIKE, RECOVERY]:
+		if _light_exposure == 0.0:
+			_light_exposure = LIGHT_RESISTANCE
+		return
+	_apply_light(lit)
+
+
+func _apply_light(lit: bool) -> void:
 	if _zone_lit == lit:
 		return
 	_zone_lit = lit
@@ -197,6 +245,13 @@ func set_zone_lit(lit: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if not _configured:
 		return
+	if hunt != null:
+		hunt.tick(delta)
+		return
+	if _light_exposure > 0.0:
+		_light_exposure = maxf(0.0, _light_exposure - delta)
+		if _light_exposure <= 0.0:
+			_apply_light(true)
 	var previous_state_time := _state_time
 	_state_time += delta
 	_contact_arc_left = maxf(0.0, _contact_arc_left - delta)
@@ -214,7 +269,10 @@ func _physics_process(delta: float) -> void:
 			elif _state_time >= EMERGE_TIME:
 				_transition(STALK)
 		STALK:
-			if _escort != null:
+			if not _patrol.is_empty() and not hold_corner and (
+					not _target_inside() or global_position.distance_to(_target.global_position) > activation_distance):
+				_patrol_step(delta)
+			elif _escort != null:
 				_escort.advance_stalk(delta)
 			else:
 				_stalk(delta)
@@ -261,7 +319,19 @@ func _start_appearance() -> void:
 	_play_sound(EMERGE_SOUND, -4.0)
 
 
+func _patrol_step(delta: float) -> void:
+	if global_position.distance_squared_to(_patrol[_waypoint]) < 9.0:
+		_waypoint = 1 - _waypoint
+	_move_toward(_patrol[_waypoint], stalk_speed * 0.55, 0.0, delta)
+	if velocity.is_zero_approx():
+		_waypoint = 1 - _waypoint
+
+
 func _can_emerge() -> bool:
+	if not _patrol.is_empty():
+		if _zone_lit or not is_instance_valid(_target) or _target.is_dead or not _can_stand_at(_pipe):
+			return false
+		return not _target_inside() or _target.global_position.distance_to(_pipe) >= PIPE_CLEARANCE
 	var clearance := BLOCKER_PIPE_CLEARANCE if _escort != null and _escort.role == ESCORT_ATTACK.BLOCKER else PIPE_CLEARANCE
 	return (
 		not _zone_lit
@@ -274,6 +344,8 @@ func _can_emerge() -> bool:
 
 
 func _target_inside() -> bool:
+	if hunt != null:
+		return hunt.target_valid() and hunt.in_range(_target.global_position)
 	if not is_instance_valid(_target) or _target.is_queued_for_deletion():
 		return false
 	if "is_dead" in _target and _target.get("is_dead"):
@@ -461,6 +533,9 @@ func _actor_opacity() -> float:
 
 
 func _update_presentation() -> void:
+	if hunt != null:
+		hunt.present()
+		return
 	var opacity := _actor_opacity()
 	_sprite.visible = opacity > 0.0
 	_sprite.modulate.a = opacity
@@ -525,6 +600,8 @@ func _draw() -> void:
 	if _state == EMERGING:
 		var beat := 0.5 + sin(_state_time * 18.0) * 0.45
 		_draw_pipe_cue(beat)
+	elif hunt != null:
+		return
 	elif _escort != null:
 		_escort.draw_baton()
 	elif _state == STRIKE or (_state == RECOVERY and _state_time < TRAIL_FADE_TIME):
@@ -541,6 +618,11 @@ func _draw_pipe_cue(beat: float) -> void:
 
 
 func _draw_windup_band() -> void:
+	if hunt != null:
+		hunt.attack.draw(_ground_warning)
+		if _escort != null and _escort.ground_visible():
+			_escort.draw_ground(_ground_warning)
+		return
 	if _escort != null:
 		_escort.draw_ground(_ground_warning)
 		return

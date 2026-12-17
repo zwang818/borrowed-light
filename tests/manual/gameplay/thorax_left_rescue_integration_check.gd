@@ -6,7 +6,8 @@ const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const ROUTE := preload("res://scenes/enemies/cleaner/cleaner_pathfinder.gd")
 const TITLE := "res://scenes/main.tscn"
 const MOVE_ACTIONS := [&"move_left", &"move_right", &"move_up", &"move_down"]
-const ESCORT_NEAR_FOOT := Vector2(520, 997)
+# Approach the near switch from the west, outside the pursuer patrol lane.
+const ESCORT_NEAR_FOOT := Vector2(410, 978)
 const ESCORT_CORNER_BAIT := Vector2(515, 862)
 const ESCORT_CORNER_EVADE := Vector2(451, 876)
 const ESCORT_JOIN := Vector2(527, 917)
@@ -97,6 +98,9 @@ func wait_for_scene(path: String) -> bool:
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
 		var loading = root.get_node_or_null("EntryLoading")
+		# Yield the CPU to the real background loader during uncapped headless runs.
+		if loading != null and loading.packed == null and DisplayServer.get_name() == "headless":
+			OS.delay_msec(3)
 		if loading != null and loading.failed:
 			report_loading("failed", path, loading)
 			return false
@@ -244,7 +248,8 @@ func check_legacy_thorax() -> bool:
 		return false
 	if not await capture("breaker"):
 		return false
-	await press(&"interact")
+	if not await operate_breaker():
+		return false
 	await physics_frame
 	if not expect(not cue.visible, "A powered breaker has no interaction cue"):
 		return false
@@ -330,12 +335,32 @@ func walk_local(point: Vector2, reach := 15.0) -> bool:
 	return await walk_near(room.map.to_global(point), reach)
 
 
+func operate_breaker() -> bool:
+	if player.is_paralyzed():
+		await until(func(): return not player.is_paralyzed(), 35)
+	var handle = room.lighting.switch_near(player.global_position)
+	if not is_instance_valid(handle):
+		return false
+	var circuit: String = room.lighting.circuit_id(handle)
+	await press(&"interact")
+	var panel = room.calibrator
+	for tick in 540:
+		if not panel.is_open():
+			return room.lighting.is_switch_on(circuit) and not player.is_dead
+		var reel: int = panel.current_reel()
+		if reel >= 0 and panel.is_lockable(reel):
+			await choice(KEY_SPACE)
+		else:
+			await physics_frame
+	return expect(false, "Timed out waiting for the three contacts to lock and the breaker to close")
+
+
 func pull_near_escort_breaker() -> bool:
 	if not expect(await walk_local(ESCORT_NEAR_FOOT), "Reach the left-near breaker from the escort lane"):
 		return false
 	var near: String = room.map.get_node("Markers/LeftNearSwitch").object_id
-	if not room.lighting.is_switch_on(near):
-		await press(&"interact")
+	if not room.lighting.is_switch_on(near) and not await operate_breaker():
+		return false
 	return expect(room.lighting.is_switch_on(near), "The native E action must power the left-near breaker")
 
 
@@ -344,22 +369,36 @@ func walk_to_far_breaker() -> bool:
 		if not expect(await walk_local(point, 22.0), "Walk the western bypass to the far breaker"):
 			return false
 	var far = room.map.get_node("Markers/LeftFarSwitch")
-	if not expect(await walk_near(far.global_position, 60.0), "Reach a legal position at the left-far breaker"):
+	# The twin can already be waiting at the chamber. Stand west of its dialogue prompt.
+	if not expect(await walk_near(far.global_position + Vector2.LEFT * 78.0, 12.0), "Reach a legal position at the left-far breaker"):
 		return false
-	if not room.lighting.is_switch_on(far.object_id):
-		await press(&"interact")
+	if not room.lighting.is_switch_on(far.object_id) and not await operate_breaker():
+		return false
 	return expect(room.lighting.is_switch_on(far.object_id), "The native E action must power the left-far breaker")
 
 
 func lead_to_corner_cover() -> bool:
 	var route := room.map.get_node("RouteWaypoints/TwinEscort") as Node2D
-	for index in range(2, 4):
+	# The faster pursuit can cut the previous leg. Return to the waiting twin
+	# before leading her north, as the objective marker now requests.
+	if rescue.snapshot().escort_checkpoint < 4 and (rescue._escort_separated() or rescue.escort_cover_state != rescue.CoverState.NONE):
+		if not await walk_near(rescue.twin.global_position, 95.0):
+			return false
+		if not await until(func(): return rescue.escort_cover_state == rescue.CoverState.NONE, 170):
+			return false
+	for index in range(maxi(2, rescue.snapshot().escort_checkpoint), 4):
 		var point := route.get_child(index) as Marker2D
-		if not expect(await walk_near(point.global_position, 14.0), "Return to the twin and lead her to the next escort marker"):
+		var staging: Vector2 = point.global_position
+		if index == 3:
+			# Keep outside the 115px guard trigger until the twin has reached cover.
+			staging += Vector2.DOWN * 46
+		if not expect(await walk_near(staging, 14.0), "Return to the twin and lead her to the next escort marker"):
 			return false
 		if not expect(await until(func(): return rescue.snapshot().escort_checkpoint >= index + 1, 310),
 				"The twin must catch up to each marker before the player leaves the leash"):
 			return false
+	if not expect(await until(corner_cover_reached, 260), "Wait for the twin before entering the guard lane"):
+		return false
 	return expect(await walk_local(ESCORT_CORNER_BAIT, 8.0), "Reach the real corner warning lane")
 
 

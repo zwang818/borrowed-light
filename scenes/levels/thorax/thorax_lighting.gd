@@ -173,6 +173,19 @@ func _on_timed_phase_changed(switch_id: StringName, phase: int) -> void:
 func is_switch_on(switch_id: String) -> bool:
 	return _active.has(switch_id)
 
+
+func circuit_covers(switch_id: StringName, foot: Vector2) -> bool:
+	# Only live breaker-fed lamp footprints count, never player or decorative lights.
+	var id := String(switch_id)
+	if not is_switch_on(id) or not _timed_switches.has(id):
+		return false
+	var marker: Marker2D = _timed_switches[id]
+	for lamp in _circuits[marker.linked_ids[0]]:
+		var center: Vector2 = lamp.to_global(lamp.spill_offset)
+		if center.distance_squared_to(foot) <= lamp.light_radius * lamp.light_radius:
+			return true
+	return false
+
 func lit_switch_ids() -> Array:
 	return _active.keys()
 

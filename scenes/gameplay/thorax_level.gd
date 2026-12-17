@@ -32,27 +32,38 @@ var state := FLOW.fresh()
 var entry_ready := false
 var menus: MENUS
 var inventory: INVENTORY
-var item_acquisition := preload("res://scenes/gameplay/item_acquisition_panel.gd").new()
-var item_submission := preload("res://scenes/gameplay/blueprint_submission_panel.gd").new()
+# The inherited F6 scene replaces this script before entering the tree.
+# Allocate child nodes only for the final instance that can adopt them.
+@onready var item_acquisition := preload("res://scenes/gameplay/item_acquisition_panel.gd").new()
+@onready var item_submission := preload("res://scenes/gameplay/blueprint_submission_panel.gd").new()
 var status: NOTICE
-var switch_prompt := preload("res://scenes/gameplay/interaction_hint.gd").new()
-var escort_notice := NOTICE.new()
+@onready var switch_prompt := preload("res://scenes/gameplay/interaction_hint.gd").new()
+@onready var escort_notice := NOTICE.new()
 var ammo: AMMO
 var arrival_notice_left := 0.0
 var transfer_pending := false
 var breaker_points: Dictionary[Marker2D, INTERACTION_POINT] = {}
 var baffle: INTERACTION_POINT
-var generator_check := INTERACTION_POINT.new()
+@onready var generator_check := INTERACTION_POINT.new()
 var gantry_check: INTERACTION_POINT
 var door_check: INTERACTION_POINT
 var door_checked := false
 var objective: INTERACTION_POINT
-var tank := preload("res://scenes/gameplay/thorax_generator.gd").new()
+@onready var tank := preload("res://scenes/gameplay/thorax_generator.gd").new()
 @onready var gantry = $Map/Art/RightGantry
 @onready var cabinet = $Map/Art/RightBridgeCabinet
 var right_control_powered: bool:
 	get:
 		return is_instance_valid(left_rescue) and left_rescue.right_control_powered
+
+
+# The room is streamed from Spine. Resolve this nested scene on the main thread
+# when the room is instantiated, after the worker has finished loading this script.
+@onready var calibrator = load("res://power_calibrator/calibrator.tscn").instantiate()
+@onready var calibration_feedback := preload("res://scenes/gameplay/thorax_calibration_feedback.gd").new()
+var _pending_breaker: Marker2D
+var _locked_reels: Dictionary[String, int] = {}
+var _calibrated: Array[String] = []
 
 
 func _ready() -> void:
@@ -113,6 +124,18 @@ func _ready() -> void:
 	left_rescue.right_control_power_changed.connect(right_control_power_changed.emit)
 	if transfer_payload.is_empty() and save_data.get("scene") == JOURNEY.THORAX:
 		_restore_room(save_data.snapshot)
+	add_child(calibrator)
+	calibrator.allow_emergency_release = true
+	# Stagger the first three contacts so a clean run needs no extra revolution.
+	calibrator.set_roll_frame(0, 18)
+	calibrator.set_roll_frame(1, 9)
+	calibrator.set_roll_frame(2, 21)
+	calibrator.attempted.connect(_on_reel_attempt)
+	calibrator.powered.connect(_commit_breaker)
+	calibrator.closed.connect(_release_breaker)
+	calibrator.interrupted.connect(_release_breaker.bind(false))
+	calibrator.add_child(calibration_feedback)
+	calibration_feedback.bind_hunt(player, night_encounter)
 	_setup_salvage_points()
 	if right_control_powered and SALVAGE.reached(save_data, SALVAGE.READY):
 		_restore_safe_deck()
@@ -391,7 +414,7 @@ func _physics_process(delta: float) -> void:
 	var marker = lighting.switch_near(player.global_position) if night_encounter.visible else null
 	if marker != null and not _breaker_enabled(marker):
 		marker = null
-	var can_interact: bool = player.controls_enabled and not player.is_dead
+	var can_interact: bool = player.controls_enabled and not player.is_dead and not calibrator.is_open()
 	var can_talk: bool = can_interact and left_rescue.is_interaction_available()
 	var at_breaker: bool = can_interact and marker != null
 	var escort_cover: bool = can_interact and left_rescue.escort_cover_state != left_rescue.CoverState.NONE
@@ -455,6 +478,11 @@ func _breaker_enabled(marker: Marker2D) -> bool:
 
 
 func _breaker_prompt(id: String) -> String:
+	if not id in _calibrated:
+		var count := int(_locked_reels.get(id, 0))
+		if count == 3:
+			return "继续合闸"
+		return "校准电闸  %d/3" % count
 	match id:
 		"p3_left_near_switch": return "拉下左近电闸"
 		"p3_right_near_switch": return "拉下右近电闸"
@@ -464,12 +492,19 @@ func _breaker_prompt(id: String) -> String:
 
 
 func _input(event: InputEvent) -> void:
+	if calibrator.can_cancel() and not event.is_echo():
+		for action in [&"move_left", &"move_right", &"move_up", &"move_down"]:
+			if event.is_action_pressed(action):
+				calibrator.cancel_panel()
+				return
 	if entry_ready and left_rescue.is_dialogue_open() and left_rescue.handle_input(event):
 		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not entry_ready or transfer_pending or player.is_dead or event.is_echo():
+		return
+	if calibrator.is_open():
 		return
 	if left_rescue.handle_input(event):
 		get_viewport().set_input_as_handled()
@@ -490,10 +525,58 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif target == baffle:
 			_show_notice("右桥片好像被压在这下面了，得想办法启动吊臂装置")
 		return
-	if night_encounter.visible and _breaker_enabled(lighting.switch_near(player.global_position)) and lighting.pull_switch(player.global_position):
-		_show_notice("区域灯已亮，清扫者撤离。", 2.5)
+	var marker: Marker2D = lighting.switch_near(player.global_position)
+	if not night_encounter.visible or not _breaker_enabled(marker) or player.is_paralyzed():
+		return
+	var circuit: String = lighting.circuit_id(marker)
+	if not lighting.can_pull_switch(circuit):
+		return
+	get_viewport().set_input_as_handled()
+	_pending_breaker = marker
+	if circuit in _calibrated:
+		_commit_breaker()
+		_pending_breaker = null
+	elif calibrator.open_panel(_locked_reels.get(circuit, 0)):
+		player.set_meta(&"calibrating", true)
+		player.pulse_gun.cancel()
+		player.controls_enabled = false
+		calibration_feedback.show_panel()
+	else:
+		_pending_breaker = null
+
+
+func _on_reel_attempt(reel: int, success: bool) -> void:
+	if success and is_instance_valid(_pending_breaker):
+		_locked_reels[lighting.circuit_id(_pending_breaker)] = mini(reel + 1, 3)
+
+
+func _commit_breaker() -> void:
+	var handle := _pending_breaker
+	# F17 and cancellation return movement immediately. The cover finishes on its own.
+	_release_breaker(true)
+	if not player.is_dead and is_instance_valid(handle) and night_encounter.visible \
+			and lighting.switch_near(player.global_position) == handle and lighting.pull_switch(player.global_position):
+		var circuit: String = lighting.circuit_id(handle)
+		if circuit not in _calibrated:
+			_calibrated.append(circuit)
+		_locked_reels.erase(circuit)
+		_show_notice("区域灯已亮，清扫者即将撤离。", 2.5)
 		_save_journey()
-		get_viewport().set_input_as_handled()
+
+
+func _release_breaker(_success: bool) -> void:
+	_pending_breaker = null
+	if not player.has_meta(&"calibrating"):
+		return
+	player.remove_meta(&"calibrating")
+	player.controls_enabled = not player.is_dead and not transfer_pending and not left_rescue.is_dialogue_open()
+	calibration_feedback.release_panel()
+
+
+func _reset_breaker() -> void:
+	_release_breaker(false)
+	calibration_feedback.reset_feedback()
+	calibrator.reset_panel()
 
 
 func _show_notice(message: String, seconds := 4.0) -> void:
@@ -548,6 +631,7 @@ func flow_transfer_cancelled() -> void:
 
 
 func _on_player_died() -> void:
+	_reset_breaker()
 	night_encounter.on_player_death()
 	_update_ammo(player.pressure)
 	var checkpoint: Vector2 = left_rescue.retry_position()
@@ -562,6 +646,9 @@ func _update_ammo(amount: int) -> void:
 
 
 func _toggle_pause() -> void:
+	if calibrator.is_open():
+		calibrator.cancel_panel()
+		return
 	if left_rescue.sync_puzzle.visible:
 		left_rescue.sync_puzzle.dismiss()
 	elif left_rescue.puzzle.visible:
@@ -577,6 +664,8 @@ func _toggle_pause() -> void:
 
 
 func _toggle_inventory() -> bool:
+	if calibrator.is_open():
+		return true
 	if left_rescue.sync_puzzle.visible or left_rescue.puzzle.visible or item_acquisition.visible or item_submission.visible:
 		return true
 	if inventory.visible:
@@ -603,6 +692,7 @@ func commit_level_restart() -> bool:
 
 
 func _retry() -> void:
+	_reset_breaker()
 	menus.close_and_resume()
 	var progress: Dictionary = left_rescue.snapshot()
 	left_rescue.restore_snapshot(progress)
@@ -679,6 +769,8 @@ func _facility_snapshot() -> Dictionary:
 	return {
 		"door_checked": door_checked,
 		"lit_switches": lighting.lit_switch_ids(),
+		"calibrated_circuits": _calibrated.duplicate(),
+		"breaker_locks": _locked_reels.duplicate(),
 		"escort_lights": night_encounter.clock.snapshot_remaining(),
 		"thorax_twin": left_rescue.snapshot(),
 	}
@@ -693,6 +785,23 @@ func _restore_room(snapshot: Dictionary) -> void:
 
 
 func _restore_facilities(room: Dictionary) -> void:
+	_reset_breaker()
+	_calibrated.clear()
+	var circuits: Variant = room.get("calibrated_circuits", [])
+	if circuits is Array:
+		for circuit in circuits:
+			if circuit is String and circuit not in _calibrated:
+				_calibrated.append(circuit)
+	_locked_reels.clear()
+	var locks: Variant = room.get("breaker_locks", {})
+	if locks is Dictionary:
+		for marker in map.get_node("Markers").get_children():
+			if marker.get_meta("role", "") != "light_switch":
+				continue
+			var id: String = lighting.circuit_id(marker)
+			var count: Variant = locks.get(id)
+			if not id in _calibrated and (count is int or count is float) and is_finite(float(count)):
+				_locked_reels[id] = clampi(int(count), 0, 3)
 	door_checked = room.get("door_checked", false) == true
 	night_encounter.reset_encounter()
 	var saved_switches: Variant = room.get("lit_switches")
