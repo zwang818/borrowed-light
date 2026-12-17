@@ -68,6 +68,7 @@ var _intro_line_left := 0.0
 var _shake_left := 0.0
 var _shake_time := 0.0
 var _shake_strength := 0.0
+var _shake_axes := Vector2.ONE
 
 
 func _ready() -> void:
@@ -117,6 +118,7 @@ func _ready() -> void:
 
 
 func _setup_practice_tools() -> void:
+	music.use_practice_score()
 	contacts = CONTACTS.new()
 	selector = SELECTOR.new()
 	add_child(contacts)
@@ -259,9 +261,10 @@ func _place_overhead_caption() -> void:
 		banner.offset_bottom = banner.offset_top + 34.0
 
 
-func request_shake(strength: float, duration := 0.18) -> void:
+func request_shake(strength: float, duration := 0.18, axes := Vector2.ONE) -> void:
 	if strength < _shake_strength and _shake_left > 0.0:
 		return
+	_shake_axes = axes
 	_shake_strength = clampf(strength, 0.0, 12.0)
 	_shake_time = maxf(0.01, duration)
 	_shake_left = _shake_time
@@ -341,7 +344,7 @@ func _update_shake(delta: float) -> void:
 	var remaining := _shake_left / _shake_time
 	var progress := (1.0 - remaining) * TAU
 	var jitter := Vector2(sin(progress * 2.8), cos(progress * 2.2))
-	camera.offset = jitter * (_shake_strength * remaining * remaining / camera.zoom.x)
+	camera.offset = jitter * _shake_axes * (_shake_strength * remaining * remaining / camera.zoom.x)
 
 
 func _unhandled_input(event: InputEvent) -> void:

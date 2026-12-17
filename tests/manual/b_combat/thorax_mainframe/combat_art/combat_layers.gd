@@ -7,6 +7,7 @@ const SHEETS := preload("atlas_player.gd")
 const TRAILS := preload("energy_layer.gd")
 const SCAN := preload("deck_scan.gd")
 const DIRECTIVE_FX := preload("last_directive_fx.gd")
+const PALM_FX := preload("palm_impact.gd")
 const GOLD := Color("ffbf56")
 const ICE := Color("aaffed")
 
@@ -23,6 +24,7 @@ var helmet: Sprite2D
 var trails: Node2D
 var directive_fx: DIRECTIVE_FX
 var deck_scan := SCAN.new()
+var palm_fx := PALM_FX.new()
 var clock := 0.0
 var phase_time := -1.0
 var phase_id := -1
@@ -41,6 +43,9 @@ func bind(host: Node2D) -> void:
 	z_index=11
 	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	material=bank.unlit
+	palm_fx.name = "PalmContact"
+	room.add_child(palm_fx)
+	palm_fx.setup(boss, bank)
 	trails=TRAILS.new()
 	trails.name="EmitterPass"
 	trails.z_index=8
@@ -79,6 +84,7 @@ func bind(host: Node2D) -> void:
 	_reset()
 
 func _reset() -> void:
+	palm_fx.reset()
 	deck_scan.reset()
 	directive_fx.reset()
 	phase_time=-1.0
@@ -126,6 +132,10 @@ func _physics_process(delta:float) -> void:
 	deck_scan.step(delta)
 	if boss.phase==PH.STANDBY:return
 	if boss.phase==PH.PLAYER_DOWN:
+		if palm_fx.visible:
+			palm_fx.reset()
+			palm_fx.hide()
+			queue_redraw()
 		if directive_fx.visible:
 			directive_fx.reset()
 		if not sparks.is_empty():
@@ -134,6 +144,12 @@ func _physics_process(delta:float) -> void:
 		trails.queue_redraw()
 		return
 	clock+=delta
+	if boss.form == 1:
+		palm_fx.show()
+		palm_fx.advance(delta)
+	elif palm_fx.visible:
+		palm_fx.reset()
+		palm_fx.hide()
 	if phase_id!=boss.phase:
 		phase_id=boss.phase
 		phase_time=-1.0
@@ -151,13 +167,20 @@ func _events()->void:
 	match boss.phase:
 		PH.STRIKE:
 			var id:StringName=boss.attack_name
-			if _cross(0) and id in [&"slam",&"hammer",&"bait",&"cannon"]:
-				_burst("impacts","slam",boss.target,1.45 if id==&"hammer" else 1.95)
+			if _cross(0) and boss.form == 1 and id in B.PALM_DROPS:
+				palm_fx.hit(boss.target, boss.palm_weight(), boss.catches_left_palm())
+			elif _cross(0) and id==&"cannon":
+				_burst("impacts","slam",boss.target,1.95)
 			if id in [&"cage",&"snatch"]:
 				for i in boss.attacks.finger_points.size():
-					if _cross(i*B.FINGER_INTERVAL):_burst("impacts","slam",boss.attacks.finger_points[i],.65)
+					if _cross(i*B.FINGER_INTERVAL):
+						_burst("impacts","slam",boss.attacks.finger_points[i],.65)
+						if id == &"cage":
+							room.request_shake(2.3, 0.10, Vector2(0.42, 1.0))
 			if id==&"clamp" and _cross(boss.duration*.89):
 				_burst("impacts","clap",boss.target,2.08)
+				room.request_shake(8.2, 0.21, Vector2(1.0, 0.28))
+				boss.effects.sound(&"steel", 0.78, -14.0)
 			if id==&"sweep" or id==&"clamp":
 				for tick in 7:
 					if not _cross(.015+tick*.115):continue
@@ -363,6 +386,8 @@ func _draw()->void:
 			_draw_cabinet_blast(seat)
 	for event in sparks:
 		bank.stamp(self,event.sheet,event.clip,event.at,clock-event.start,event.size,event.angle)
+	if boss.form == 1:
+		palm_fx.draw_debris(self)
 	if boss.phase in [PH.WRIST_LOCK,PH.PALM_LOCK,PH.EXPOSED]:
 		for part in boss.weak_points():
 			var p:Vector2=part.global_position

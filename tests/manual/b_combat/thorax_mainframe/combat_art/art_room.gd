@@ -10,7 +10,7 @@ const FORM := ENCOUNTER.Form
 # World-space margins around the walkable rectangle, independent of the
 # moving shoulders, the dispatch ring and the length of an attack.
 const DECK_PADDING := Vector2(108, 348)
-const WIDE_ATTACKS := [&"clamp", &"search", &"blackout", &"head_fan", &"eyes"]
+const WIDE_ATTACKS := [&"search", &"blackout", &"head_fan", &"eyes"]
 const WIDE_SCALE := 0.84
 
 
@@ -31,6 +31,18 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 		return super.camera_frame_for_size(viewport)
 	var foot: Vector2 = player.global_position
 	var deck := _deck_frame(viewport, foot)
+	if boss.form == FORM.PALMS and boss.phase in [PH.READY, PH.WINDUP, PH.LOCKED, PH.STRIKE, PH.RECOVERY]:
+		# Compose the whole sequence once. The visor clears the top meter and
+		# every point on the deck stays in view, even on the third hammer.
+		var top: float = boss.rig.anchor(&"gate_top").y - 620.0
+		var bottom := arena_bounds.end.y + 147.0
+		var center := Vector2(arena_bounds.get_center().x, (top + bottom) * 0.5)
+		var zoom := minf(viewport.x / 2190.0, viewport.y / (bottom - top))
+		if boss.phase == PH.READY:
+			var pullback := smoothstep(0.0, 0.68 * maxf(0.01, boss.duration), boss.elapsed)
+			center = deck.position.lerp(center, pullback)
+			zoom = lerpf(deck.zoom, zoom, pullback)
+		return {"position": center, "zoom": zoom, "subjects": arena_bounds, "response": 6.4}
 	if boss.phase in [PH.INTRO, PH.TRANSITION, PH.SHUTDOWN]:
 		var wide := _presentation_frame(viewport)
 		if boss.phase == PH.SHUTDOWN:
@@ -52,7 +64,9 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 		PH.DOCK, PH.FOCUS, PH.UNLOCK, PH.FOCUS_MISSED:
 			return _detail_frame(viewport, deck, foot, boss.core.global_position, 0.76)
 		PH.WRIST_LOCK:
-			return _detail_frame(viewport, deck, foot, left_seat.global_position + Vector2.UP * 82.0, 0.87)
+			var wrist := _detail_frame(viewport, deck, foot, left_seat.global_position + Vector2.UP * 82.0, 0.78)
+			wrist.response = 4.7
+			return wrist
 		PH.PALM_LOCK:
 			return _detail_frame(viewport, deck, foot, right_seat.global_position + Vector2.UP * 125.0, 0.85)
 		PH.OPENING, PH.EXPOSED:

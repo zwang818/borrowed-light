@@ -158,6 +158,8 @@ func present(pose: Dictionary, wrist_px: Vector2, angle: float, from: Dictionary
 		var rest := _sample(from, to, "wrist", blend)
 		var movement := maxf(_failure, ART.ramp(rest.distance_to(wrist_px), 0.0, 100.0))
 		var live_shoulder := Vector2(_side * (204.0 + 18.0 * _failure), -28.0 - 25.0 * rise + 29.0 * _failure)
+		# Take up the impact in the shoulder linkage while the palm stays planted.
+		live_shoulder += Vector2(-_side * 6.0, 20.0) * float(pose.get(prefix + "_load", 0.0))
 		shoulder = _sample(from, to, "shoulder", blend).lerp(live_shoulder, movement)
 		var rib_axis := ART.point(_rib.elbow) - ART.point(_rib.shoulder)
 		var rest_axis := _sample(from, to, "elbow", blend) - _sample(from, to, "shoulder", blend)
