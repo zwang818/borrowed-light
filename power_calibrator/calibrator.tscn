@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="calibrator.gd" id="1_calibrator"]
+
+[node name="PowerCalibrator" type="CanvasLayer"]
+visible = false
+layer = 16
+script = ExtResource("1_calibrator")
+
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.25)
+
+[node name="Artwork" type="Node2D" parent="."]
+texture_filter = 1

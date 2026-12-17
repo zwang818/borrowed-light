@@ -22,6 +22,8 @@ func _input(event: InputEvent) -> void:
 
 
 func reset_playtest() -> void:
+	_reset_breaker()
+	_locked_reels.clear()
 	menus.close_and_resume()
 	left_rescue.reset()
 	left_rescue.restore_snapshot({"phase": "UNCOVER"})

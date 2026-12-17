@@ -1,0 +1,835 @@
+{
+  "frame_base": 1,
+  "canvas": [
+    96,
+    64
+  ],
+  "clips": {
+    "pipe_red_eyes": {
+      "file": "pipe.png",
+      "fps": 20,
+      "loop": false,
+      "pivot": [
+        48,
+        32
+      ],
+      "frames": [
+        {
+          "frame": 1,
+          "rect": [
+            0,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 2,
+          "rect": [
+            96,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 2
+        },
+        {
+          "frame": 3,
+          "rect": [
+            192,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": -2
+        },
+        {
+          "frame": 4,
+          "rect": [
+            288,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 1
+        },
+        {
+          "frame": 5,
+          "rect": [
+            384,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": -1
+        },
+        {
+          "frame": 6,
+          "rect": [
+            480,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 7,
+          "rect": [
+            576,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 8,
+          "rect": [
+            672,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 9,
+          "rect": [
+            768,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 10,
+          "rect": [
+            864,
+            0,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 11,
+          "rect": [
+            0,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 12,
+          "rect": [
+            96,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 13,
+          "rect": [
+            192,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 14,
+          "rect": [
+            288,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 15,
+          "rect": [
+            384,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 16,
+          "rect": [
+            480,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 17,
+          "rect": [
+            576,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 18,
+          "rect": [
+            672,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 19,
+          "rect": [
+            768,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 20,
+          "rect": [
+            864,
+            64,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        }
+      ],
+      "events": {
+        "1": "lid_knock"
+      }
+    },
+    "pipe_warning": {
+      "file": "pipe.png",
+      "fps": 20,
+      "loop": false,
+      "pivot": [
+        48,
+        32
+      ],
+      "frames": [
+        {
+          "frame": 1,
+          "rect": [
+            0,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 2,
+          "rect": [
+            96,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 3,
+          "rect": [
+            192,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 4,
+          "rect": [
+            288,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 5,
+          "rect": [
+            384,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 6,
+          "rect": [
+            480,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 7,
+          "rect": [
+            576,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 8,
+          "rect": [
+            672,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 9,
+          "rect": [
+            768,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 10,
+          "rect": [
+            864,
+            128,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 11,
+          "rect": [
+            0,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 12,
+          "rect": [
+            96,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 13,
+          "rect": [
+            192,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 14,
+          "rect": [
+            288,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 15,
+          "rect": [
+            384,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 16,
+          "rect": [
+            480,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 17,
+          "rect": [
+            576,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 18,
+          "rect": [
+            672,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 19,
+          "rect": [
+            768,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 20,
+          "rect": [
+            864,
+            192,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        }
+      ],
+      "events": {
+        "1": "claw_peek"
+      }
+    },
+    "pipe_ready": {
+      "file": "pipe.png",
+      "fps": 20,
+      "loop": false,
+      "pivot": [
+        48,
+        32
+      ],
+      "frames": [
+        {
+          "frame": 1,
+          "rect": [
+            0,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 2,
+          "rect": [
+            96,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 3,
+          "rect": [
+            192,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 4,
+          "rect": [
+            288,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 5,
+          "rect": [
+            384,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 6,
+          "rect": [
+            480,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 7,
+          "rect": [
+            576,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 8,
+          "rect": [
+            672,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 9,
+          "rect": [
+            768,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 10,
+          "rect": [
+            864,
+            256,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 11,
+          "rect": [
+            0,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 12,
+          "rect": [
+            96,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 13,
+          "rect": [
+            192,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 14,
+          "rect": [
+            288,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 15,
+          "rect": [
+            384,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 16,
+          "rect": [
+            480,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 17,
+          "rect": [
+            576,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 18,
+          "rect": [
+            672,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 19,
+          "rect": [
+            768,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        },
+        {
+          "frame": 20,
+          "rect": [
+            864,
+            320,
+            96,
+            64
+          ],
+          "duration_ms": 50,
+          "lid_dx": 0
+        }
+      ],
+      "events": {
+        "1": "relay"
+      }
+    },
+    "pipe_emerge_fast": {
+      "file": "pipe.png",
+      "fps": 24,
+      "loop": false,
+      "pivot": [
+        48,
+        32
+      ],
+      "frames": [
+        {
+          "frame": 1,
+          "rect": [
+            0,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 2,
+          "rect": [
+            96,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 3,
+          "rect": [
+            192,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 4,
+          "rect": [
+            288,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 5,
+          "rect": [
+            384,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 6,
+          "rect": [
+            480,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 7,
+          "rect": [
+            576,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 8,
+          "rect": [
+            672,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 9,
+          "rect": [
+            768,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        },
+        {
+          "frame": 10,
+          "rect": [
+            864,
+            384,
+            96,
+            64
+          ],
+          "duration_ms": 41.666666666666664,
+          "lid_dx": 0
+        }
+      ],
+      "events": {
+        "1": "release"
+      }
+    }
+  }
+}
