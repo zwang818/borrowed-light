@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://briir2rkk8e6i"
-path="res://.godot/imported/thermal_module.svg-014f559dadf00f1e9578b331eaaca849.ctex"
+uid="uid://nkic0mpxewpm"
+path="res://.godot/imported/startup_chip.png-1cecccc987718c4b2896bbed71ead82f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/ui/thermal_module.svg"
-dest_files=["res://.godot/imported/thermal_module.svg-014f559dadf00f1e9578b331eaaca849.ctex"]
+source_file="res://assets/sprites/ui/startup_chip.png"
+dest_files=["res://.godot/imported/startup_chip.png-1cecccc987718c4b2896bbed71ead82f.ctex"]
 
 [params]
 
@@ -36,8 +36,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
+process/size_limit=384
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

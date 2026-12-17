@@ -1,0 +1,11 @@
+[gd_resource type="FontVariation" format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/lxgw_wenkai.ttf" id="1_story"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_spine_flow.ttf" id="2_flow"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_protocol_glyphs.ttf" id="3_glyphs"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_gameplay_ui.ttf" id="4_ui"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_thorax_salvage.ttf" id="5_chest"]
+
+[resource]
+base_font = ExtResource("1_story")
+fallbacks = Array[Font]([ExtResource("2_flow"), ExtResource("3_glyphs"), ExtResource("4_ui"), ExtResource("5_chest")])

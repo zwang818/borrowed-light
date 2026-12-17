@@ -36,10 +36,7 @@ func setup(path: Array) -> void:
 	route = path
 	process_mode = PROCESS_MODE_WHEN_PAUSED
 	texture_filter = TEXTURE_FILTER_LINEAR
-	var base := SystemFont.new()
-	base.font_names = ["PingFang SC","Microsoft YaHei","Noto Sans CJK SC"]
-	base.font_weight = 700
-	font.base_font = base
+	font.base_font = preload("res://scenes/gameplay/spine_flow_theme.tres").default_font
 	font.variation_embolden = 0.43
 	name = "MaintenanceDialog"
 	size = PANEL_SIZE

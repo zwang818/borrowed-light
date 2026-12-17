@@ -41,14 +41,18 @@ var status: NOTICE
 @onready var escort_notice := NOTICE.new()
 var ammo: AMMO
 var arrival_notice_left := 0.0
+var _next_notice := ""
+var _next_notice_seconds := 5.0
+var _chip_hint_seen := false
 var transfer_pending := false
 var breaker_points: Dictionary[Marker2D, INTERACTION_POINT] = {}
 var baffle: INTERACTION_POINT
-@onready var generator_check := INTERACTION_POINT.new()
 var gantry_check: INTERACTION_POINT
 var door_check: INTERACTION_POINT
 var door_checked := false
 var objective: INTERACTION_POINT
+@onready var cooling := preload("res://scenes/gameplay/thorax_cooling_puzzle.gd").new()
+@onready var cooling_line := preload("res://scenes/gameplay/thorax_cooling_line.gd").new()
 @onready var tank := preload("res://scenes/gameplay/thorax_generator.gd").new()
 @onready var gantry = $Map/Art/RightGantry
 @onready var cabinet = $Map/Art/RightBridgeCabinet
@@ -108,7 +112,7 @@ func _ready() -> void:
 	visual.enhanced_gait = true
 	visual.relaxed_walk_arms = true
 	visual.dynamic_walk_preview = true
-	visual.dust_color = Color("7a7a82")
+	player.setup_movement_feedback(visual)
 	player.facing.get_node("Body").hide()
 	player.facing.get_node("DirectionIndicator").hide()
 	player.facing.add_child(visual)
@@ -200,12 +204,11 @@ func _resize_notices() -> void:
 
 
 func _setup_salvage_points() -> void:
+	add_child(cooling)
+	cooling.solved.connect(_cool_exchanger)
+	map.add_child(cooling_line)
 	map.add_child(tank)
 	tank.global_position = Vector2(2625, 715)
-	tank.add_child(generator_check)
-	generator_check.z_index = 8
-	generator_check.position = Vector2.DOWN * 29
-	generator_check.cue_offset = Vector2.UP * 8
 	tank.commit_ignition = _advance_right.bind(SALVAGE.RUNNING)
 	player.generator_ignition_finished.connect(_ignition_finished)
 	objective = INTERACTION_POINT.new()
@@ -220,7 +223,6 @@ func _setup_salvage_points() -> void:
 	baffle = _add_interaction_point($Map/Markers/RightBridgeCabinet)
 	baffle.cue_offset = Vector2.UP * 12
 	baffle.material = $Map/Art/RightBridgeCabinet/CabinetLayer/CabinetIndicators.material
-	generator_check.material = baffle.material
 	door_check = _add_interaction_point(core_door)
 	door_check.global_position.y = $Map/Markers/LeftBridgeSocket.global_position.y
 	door_check.cue_offset = Vector2.UP * 10
@@ -242,7 +244,6 @@ func _add_interaction_point(marker: Marker2D) -> INTERACTION_POINT:
 
 func _refresh_salvage_points() -> void:
 	var phase := SALVAGE.phase(save_data)
-	generator_check.visible = not SALVAGE.reached(save_data, SALVAGE.UNLOCKED)
 	door_check.visible = left_rescue.phase == left_rescue.Phase.GATE
 	gantry_check.visible = not right_control_powered
 	baffle.visible = not SALVAGE.reached(save_data, SALVAGE.MOVED)
@@ -252,7 +253,10 @@ func _refresh_salvage_points() -> void:
 	objective.cue_offset = Vector2.ZERO
 	if not right_control_powered:
 		return
-	player.equip_thermal_module(false)
+	var has_module := SALVAGE.reached(save_data, SALVAGE.MODULE)
+	cooling_line.refresh(SALVAGE.reached(save_data, SALVAGE.SEEK_MODULE), SALVAGE.reached(save_data, SALVAGE.COOLED), has_module)
+	if has_module:
+		player.equip_thermal_module(false)
 	tank.state = player.GeneratorState.EMPTY
 	if SALVAGE.reached(save_data, SALVAGE.RUNNING):
 		tank.state = player.GeneratorState.RUNNING
@@ -268,8 +272,13 @@ func _refresh_salvage_points() -> void:
 		SALVAGE.PARTS_COLLECTED, SALVAGE.RUNNING:
 			objective.global_position = gantry_check.global_position
 			objective.cue_offset = gantry_check.cue_offset
-		SALVAGE.UNLOCKED, SALVAGE.FILLED:
-			objective.global_position = generator_check.global_position
+		SALVAGE.SEEK_MODULE, SALVAGE.COOLED:
+			objective.global_position = map.to_global(cooling_line.RACK)
+		SALVAGE.COOLING:
+			objective.global_position = map.to_global(cooling_line.TANKS)
+		SALVAGE.UNLOCKED, SALVAGE.MODULE, SALVAGE.FILLED:
+			objective.global_position = tank.global_position + Vector2.DOWN * 29
+			objective.cue_offset = Vector2.UP * 8
 		SALVAGE.MOVED:
 			if gantry.is_animating():
 				return
@@ -297,8 +306,12 @@ func _restore_safe_deck() -> void:
 
 func _objective_label() -> String:
 	match SALVAGE.phase(save_data):
-		SALVAGE.PARTS_COLLECTED: return "插入启动芯片"
-		SALVAGE.UNLOCKED: return "注入一格脊液" if player.pressure > 0 else "使用应急滴注"
+		SALVAGE.PARTS_COLLECTED: return "插入启动芯片" if _chip_hint_seen else "检查吊臂控制台"
+		SALVAGE.UNLOCKED: return "检查发电罐"
+		SALVAGE.SEEK_MODULE: return "检查热能交换器"
+		SALVAGE.COOLING: return "启动双罐冷却循环"
+		SALVAGE.COOLED: return "取出热工模块"
+		SALVAGE.MODULE: return "注入一格脊液" if player.pressure > 0 else "使用应急滴注"
 		SALVAGE.FILLED: return "热工模块点火"
 		SALVAGE.RUNNING: return "确认吊走挡板"
 		SALVAGE.MOVED: return "取出右桥片"
@@ -320,10 +333,42 @@ func _advance_right(next: String) -> bool:
 	return true
 
 
+func _cool_exchanger() -> void:
+	if not _save_journey(SALVAGE.COOLED):
+		cooling.reset()
+		return
+	_refresh_salvage_points()
+	objective.hide()
+	await cooling_line.play_flow()
+	if SALVAGE.phase(save_data) == SALVAGE.COOLED:
+		objective.show()
+		_show_salvage_notice()
+
+
 func _use_objective() -> void:
 	match SALVAGE.phase(save_data):
-		SALVAGE.PARTS_COLLECTED: _request_submission(ITEMS.STARTUP_CHIP)
-		SALVAGE.UNLOCKED:
+		SALVAGE.PARTS_COLLECTED:
+			if not _chip_hint_seen:
+				_chip_hint_seen = true
+				_show_notice("这台装置好像需要一枚启动芯片……", 2.5)
+				_next_notice = "对了，从回流清运机残骸里拆下的那枚，插进去试试吧。"
+				_next_notice_seconds = 4.0
+				return
+			arrival_notice_left = 0.0
+			_next_notice = ""
+			status.hide()
+			switch_prompt.hide()
+			_request_submission(ITEMS.STARTUP_CHIP)
+		SALVAGE.UNLOCKED: _advance_right(SALVAGE.SEEK_MODULE)
+		SALVAGE.SEEK_MODULE: _advance_right(SALVAGE.COOLING)
+		SALVAGE.COOLING:
+			player.pulse_gun.cancel()
+			player.velocity = Vector2.ZERO
+			cooling.present()
+		SALVAGE.COOLED:
+			if _advance_right(SALVAGE.MODULE):
+				item_acquisition.present(ITEMS.THERMAL_MODULE)
+		SALVAGE.MODULE:
 			var before: int = player.pressure
 			player.pressure = maxi(0, before - 1)
 			if not _advance_right(SALVAGE.FILLED):
@@ -382,7 +427,7 @@ func _enter_finale(path: String) -> void:
 func _salvage_target() -> INTERACTION_POINT:
 	if transfer_pending or not player.controls_enabled or player.is_dead or player.is_paralyzed():
 		return null
-	for point: INTERACTION_POINT in [objective, baffle, generator_check, gantry_check, door_check]:
+	for point: INTERACTION_POINT in [objective, baffle, gantry_check, door_check]:
 		if point.visible and point.can_interact_from(player.global_position, INTERACTION_REACH):
 			return point
 	return null
@@ -423,7 +468,6 @@ func _physics_process(delta: float) -> void:
 		var point := breaker_points[breaker]
 		point.visible = _breaker_enabled(breaker) and night_encounter.visible and not player.is_dead and not left_rescue.is_dialogue_open() and lighting.can_pull_switch(lighting.circuit_id(breaker))
 		point.set_focused(point.visible and at_breaker and breaker == marker and not can_talk and target == null)
-	generator_check.set_focused(target == generator_check)
 	door_check.set_focused(target == door_check)
 	gantry_check.set_focused(target == gantry_check)
 	baffle.set_focused(target == baffle)
@@ -434,9 +478,7 @@ func _physics_process(delta: float) -> void:
 	if can_talk:
 		switch_prompt.show_action(_rescue_action())
 	elif target != null:
-		if target == generator_check:
-			switch_prompt.show_action("检查发电机")
-		elif target == door_check:
+		if target == door_check:
 			switch_prompt.show_action("与神明交谈")
 		elif target == gantry_check:
 			switch_prompt.show_action("检查吊臂控制台")
@@ -456,6 +498,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		switch_prompt.hide()
 	arrival_notice_left = maxf(0.0, arrival_notice_left - delta)
+	if arrival_notice_left == 0.0 and not _next_notice.is_empty():
+		_show_notice(_next_notice, _next_notice_seconds)
 	status.visible = arrival_notice_left > 0.0 and not player.is_dead and not escort_cover
 
 
@@ -464,7 +508,7 @@ func _rescue_action() -> String:
 		left_rescue.Phase.CALIBRATE: return "校准管路"
 		left_rescue.Phase.UNCOVER: return "打开通风盖板"
 		left_rescue.Phase.INSPECT: return "查看下方通道"
-		left_rescue.Phase.CLIMB: return "拉孪生机上来"
+		left_rescue.Phase.CLIMB: return "启动检修平台"
 		left_rescue.Phase.SYNC: return "双机接通"
 		left_rescue.Phase.TALK_READY, left_rescue.Phase.MEET_AT_CHAMBER: return "与孪生机交谈"
 		left_rescue.Phase.SEAL: return "关闭隔离舱"
@@ -518,8 +562,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_objective()
 		elif target == door_check:
 			left_rescue.speak_at_gate()
-		elif target == generator_check:
-			_show_notice("发电机好像没燃料了，得找些燃料来启动它")
 		elif target == gantry_check:
 			_show_notice("先插入左桥片，接通右胸控制电。")
 		elif target == baffle:
@@ -580,6 +622,7 @@ func _reset_breaker() -> void:
 
 
 func _show_notice(message: String, seconds := 4.0) -> void:
+	_next_notice = ""
 	status.label.text = message
 	status.show()
 	arrival_notice_left = seconds
@@ -597,7 +640,9 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		item_acquisition.present(ITEMS.LEFT_BRIDGE)
 	if phase == left_rescue.Phase.COMPLETE:
 		_refresh_salvage_points()
-		_show_salvage_notice()
+		_show_notice("左桥片已归位。", 2.0)
+		_next_notice = "探索右胸区域，查找右桥片的线索。"
+		_next_notice_seconds = 5.0
 		return
 	var hint: String = left_rescue.story_hint()
 	if not hint.is_empty() and phase in [
@@ -613,7 +658,11 @@ func _show_salvage_notice() -> void:
 	match SALVAGE.phase(save_data):
 		SALVAGE.PARTS_COLLECTED:
 			_show_notice("右胸控制电已接通。前往右上方吊臂工作台插入启动芯片。")
-		SALVAGE.UNLOCKED: _show_notice("机械锁已解除。到工作台右侧发电罐补充脊液。")
+		SALVAGE.UNLOCKED: _show_notice("机械锁已解除。检查右侧的发电罐。")
+		SALVAGE.SEEK_MODULE: _show_notice("发电罐需要热工模块才能点火。去下方的热能交换器找找。", 7.0)
+		SALVAGE.COOLING: _show_notice("热工模块过热。到左侧的双罐装置启动冷却循环。", 7.0)
+		SALVAGE.COOLED: _show_notice("冷却完成。回到热能交换器取出热工模块。", 7.0)
+		SALVAGE.MODULE: _show_notice("到吊臂工作台右侧的发电罐注入脊液。")
 		SALVAGE.FILLED: _show_notice("发电罐已注满。在罐前使用热工模块点火。")
 		SALVAGE.RUNNING: _show_notice("供能正常。返回吊臂控制台确认吊运。")
 		SALVAGE.MOVED: _show_notice("吊运中，可离开台前。" if gantry.is_animating() else "挡板已移开。到吊臂左侧取右桥片。")
@@ -649,7 +698,9 @@ func _toggle_pause() -> void:
 	if calibrator.is_open():
 		calibrator.cancel_panel()
 		return
-	if left_rescue.sync_puzzle.visible:
+	if cooling.visible:
+		cooling.dismiss()
+	elif left_rescue.sync_puzzle.visible:
 		left_rescue.sync_puzzle.dismiss()
 	elif left_rescue.puzzle.visible:
 		left_rescue.puzzle.dismiss()
@@ -666,7 +717,7 @@ func _toggle_pause() -> void:
 func _toggle_inventory() -> bool:
 	if calibrator.is_open():
 		return true
-	if left_rescue.sync_puzzle.visible or left_rescue.puzzle.visible or item_acquisition.visible or item_submission.visible:
+	if cooling.visible or left_rescue.sync_puzzle.visible or left_rescue.puzzle.visible or item_acquisition.visible or item_submission.visible:
 		return true
 	if inventory.visible:
 		inventory.dismiss()

@@ -41,6 +41,7 @@ const SFX := {
 
 
 func _ready() -> void:
+	theme = preload("res://scenes/gameplay/spine_flow_theme.tres")
 	text = "菱形对槽时按空格或左键扣合    移动、Esc 或右键撤离"
 	horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

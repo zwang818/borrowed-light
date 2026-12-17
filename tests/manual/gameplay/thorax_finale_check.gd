@@ -27,6 +27,8 @@ func route(pressure: int) -> bool:
 	data.thorax_flow = {"phase": SALVAGE.PARTS_COLLECTED}
 	data.spine_flow.ammo = pressure
 	data.snapshot.player.global_position = [1425, 1596]
+	# This route calibrates both live breakers without dodging patrols.
+	data.snapshot.player.health = 5
 	data.snapshot.room.lit_switches = []
 	if SAVE.write_save(save_path, data, SAVE.THORAX) != OK or not await resume_from_title(SAVE.THORAX):
 		return false
@@ -35,12 +37,14 @@ func route(pressure: int) -> bool:
 		if not await walk(chest.player,goal):
 			return false
 	await press(&"interact")
+	await calibrate_breaker()
 	if not expect(chest.lighting.is_switch_on("p3_right_near_switch"), "Pull near breaker"):
 		return false
 	for goal in [Vector2(2265,1181), Vector2(2337,1010), Vector2(2337,835), Vector2(2170,709)]:
 		if not await walk(chest.player,goal):
 			return false
 	await press(&"interact")
+	await calibrate_breaker()
 	if not expect(chest.lighting.is_switch_on("p3_right_far_switch"), "Pull far breaker"):
 		return false
 	if not await walk(chest.player, chest.baffle.global_position, 18):
@@ -59,32 +63,38 @@ func route(pressure: int) -> bool:
 		await capture_frame()
 		capture_path = original
 	print("THORAX_BAFFLE_HINT_PASS")
-	if not await walk(chest.player, Vector2(2170,709)) or not await walk(chest.player, chest.generator_check.global_position, 18):
+	var tank_point: Vector2 = chest.tank.global_position + Vector2.DOWN * 29
+	if not await walk(chest.player, Vector2(2170,709)) or not await walk(chest.player, tank_point, 18):
 		return false
-	await physics_frame
-	if not expect(chest.generator_check._rectangle_focused and chest.switch_prompt.label.text.ends_with("检查发电机"), "Inspect generator"):
+	if not expect(chest._salvage_target() == null and not chest.cooling_line.active, "No tank before chip"):
 		return false
-	before = SAVE.read_save(save_path)
-	await press(&"interact")
-	if not expect(chest.status.visible and chest.status.label.text == "发电机好像没燃料了，得找些燃料来启动它"
-			and SAVE.read_save(save_path) == before and chest.player.pressure == pressure, "Generator clue preserves fuel and progress"):
+	if not await use(SALVAGE.UNLOCKED) or not expect(chest.objective.global_position == tank_point
+			and not chest.status.label.text.contains("热工模块") and SALVAGE.inventory_items(chest.save_data).is_empty(), "Chip unlocks tank only"):
 		return false
-	if not capture_path.is_empty():
-		var original := capture_path
-		capture_path = original.get_basename() + "-generator.png"
-		await capture_frame()
-		capture_path = original
+	if not await use(SALVAGE.SEEK_MODULE) or not expect(chest.status.label.text.contains("热工模块")
+			and chest.player.pressure == pressure, "Tank reveals module clue"):
+		return false
 	print("THORAX_GENERATOR_HINT_PASS")
-	if not await use(SALVAGE.UNLOCKED) or not expect(not chest.generator_check.visible, "Fill replaces inspection"):
+	if not await walk(chest.player, Vector2(2490,730)) or not await use(SALVAGE.COOLING):
 		return false
-	if not expect(SALVAGE.inventory_items(chest.save_data) == [&"thermal_module"], "Consume chip only"):
+	if not await walk(chest.player, Vector2(2320,835)) or not await walk(chest.player, Vector2(2320,1044)):
+		return false
+	if not await walk(chest.player, chest.objective.global_position):
+		return false
+	await press(&"interact")
+	if not await solve_cooling(chest) or not await walk(chest.player, Vector2(2320,1044)):
+		return false
+	if not await walk(chest.player, Vector2(2320,835)) or not await use(SALVAGE.MODULE) or not chest.item_acquisition.visible:
+		return false
+	await press(&"pause")
+	if not await walk(chest.player, Vector2(2490,730)):
 		return false
 	if not await walk(chest.player, chest.objective.global_position, 15):
 		return false
 	chest.save_path = save_path.path_join("blocked.json")
 	await press(&"interact")
 	chest.save_path = save_path
-	if not expect(chest.player.pressure == pressure and SALVAGE.phase(chest.save_data) == SALVAGE.UNLOCKED, "Failed fill refunded"):
+	if not expect(chest.player.pressure == pressure and SALVAGE.phase(chest.save_data) == SALVAGE.MODULE, "Failed fill refunded"):
 		return false
 	if not await use(SALVAGE.FILLED) or not await save_and_continue(SAVE.THORAX):
 		return false
@@ -93,7 +103,11 @@ func route(pressure: int) -> bool:
 		return false
 	print("THORAX_FUEL_PASS ", pressure)
 	await capture_frame()
-	if not await use(SALVAGE.RUNNING) or not await use(SALVAGE.MOVED):
+	if not await use(SALVAGE.RUNNING):
+		return false
+	if "fuel_only" in OS.get_cmdline_user_args():
+		return true
+	if not await use(SALVAGE.MOVED):
 		return false
 	if not expect(chest.gantry.is_animating() and not chest.cabinet.is_unlocked() and not chest.baffle.visible, "Cabinet locked while moving"):
 		return false
@@ -170,6 +184,8 @@ func use(next: String) -> bool:
 	if not await walk(chest.player, chest.objective.global_position, 18):
 		return false
 	await press(&"interact")
+	if next == SALVAGE.UNLOCKED and not await read_chip_monologue(chest):
+		return false
 	if next in [SALVAGE.UNLOCKED, SALVAGE.READY] and not click_button(chest.item_submission, "确认提交"):
 		return false
 	for tick in 100:

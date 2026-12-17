@@ -9,7 +9,7 @@ var trigger := Button.new()
 
 func _build(layout: VBoxContainer) -> void:
 	layout.theme = Theme.new()
-	layout.theme.default_font = preload("res://assets/fonts/lxgw_wenkai.ttf")
+	layout.theme.default_font = preload("res://scenes/gameplay/thorax_story_font.tres")
 	_caption(layout, "双机同步", 24, GOLD)
 	_caption(layout, "孪生机稳住上排，等下排的灯对齐时接通", 18, Color.WHITE)
 	board.custom_minimum_size = Vector2(420, 120)
@@ -79,7 +79,7 @@ func _draw_rows() -> void:
 	for row in 2:
 		var y := 30 + row * 60
 		var tint := FLOW if row == 0 else GOLD
-		board.draw_string(preload("res://assets/fonts/lxgw_wenkai.ttf"), Vector2(6, y+6),
+		board.draw_string(preload("res://scenes/gameplay/thorax_story_font.tres"), Vector2(6, y+6),
 			"孪生机" if row == 0 else "小一", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, tint)
 		board.draw_line(Vector2(90,y), Vector2(390,y), Color("42525d"), 6)
 		for i in 7:

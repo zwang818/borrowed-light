@@ -51,6 +51,7 @@ func check_round_trip() -> bool:
 		for id in ["LeftNearSwitch", "LeftFarSwitch"]:
 			var marker = chest.map.get_node("Markers/" + id)
 			await use_at(marker.global_position)
+			await calibrate_breaker()
 			if not expect(chest.lighting.is_switch_on(marker.object_id) and rescue.phase == phase.UNCOVER, "Early " + id):
 				return false
 		return true
@@ -82,7 +83,7 @@ func check_round_trip() -> bool:
 		rescue.puzzle.buttons[index].pressed.emit()
 	if not await reached(phase.CLIMB, 300) or not expect(rescue._live_cable.points[-1].is_equal_approx(rescue._supply_cable.points[-1])
 			and not rescue.is_dialogue_open() and chest.player.controls_enabled and not rescue.twin.visible
-			and chest.status.label.text.contains("井口"), "Wait at powered shaft"):
+			and chest.status.label.text.contains("井口") and chest.status.label.text.contains("启动检修平台"), "Wait at powered shaft"):
 		return false
 	await press(&"interact")
 	if rescue.is_dialogue_open() or not await save_and_continue(SAVE.THORAX):
@@ -92,7 +93,8 @@ func check_round_trip() -> bool:
 	if not expect(rescue.phase == phase.CLIMB and not rescue.is_dialogue_open() and not rescue.twin.visible, "Resume before assist"):
 		return false
 	await use_at(rescue._rest_point.global_position + Vector2.DOWN * 25)
-	if not expect(rescue._dialogue.illustration.visible and not rescue.twin.visible, "Assist at shaft"):
+	if not expect(rescue._dialogue.illustration.visible and rescue._dialogue.illustration.powered
+			and not rescue.twin.visible, "Start lift at shaft"):
 		return false
 	await talk()
 	if not expect(rescue.phase == phase.TALK_READY and rescue.twin.visible and rescue.is_interaction_available(), "Arrive beside player"):
@@ -109,6 +111,7 @@ func check_round_trip() -> bool:
 			return false
 		rescue.restore_snapshot({"phase": "ESCORT"})
 		await use_at(breaker.global_position)
+		await calibrate_breaker()
 		return expect(chest.lighting.is_switch_on("p3_left_near_switch") and breaker.get_node("Breaker/PowerWindow").visible
 			and not chest.lighting.can_pull_switch("p3_left_near_switch"), "Independent switch shares west lighting")
 	if not await save_and_continue(SAVE.THORAX):
@@ -139,6 +142,7 @@ func check_round_trip() -> bool:
 	for id in ["LeftNearSwitch", "LeftFarSwitch"]:
 		var marker = chest.map.get_node("Markers/" + id)
 		await use_at(marker.global_position)
+		await calibrate_breaker()
 		if not expect(chest.lighting.is_switch_on(marker.object_id), id):
 			return false
 	for tick in 1200:
