@@ -79,15 +79,24 @@ func restore_loop(seconds: float) -> void:
 	update_visuals()
 	queue_redraw()
 
-func _place_on_loop() -> void:
-	var inspection_elapsed := clampf(loop_time - _inspection_time, 0.0, INSPECTION_PAUSE)
-	var travel := maxf(0.0, loop_time - START_PAUSE - inspection_elapsed) * SPEED
+func route_progress(seconds: float) -> float:
+	if seconds >= _inspection_time and seconds < _inspection_time + INSPECTION_PAUSE:
+		return float(stop_after)
+	var inspection_elapsed := clampf(seconds - _inspection_time, 0.0, INSPECTION_PAUSE)
+	var travel := maxf(0.0, seconds - START_PAUSE - inspection_elapsed) * SPEED
 	for i in range(waypoints.size()):
 		var from := waypoints[i]
 		var to := waypoints[(i + 1) % waypoints.size()]
 		var distance := from.distance_to(to)
 		if travel <= distance:
-			global_position = from.move_toward(to, travel)
-			$Facing.rotation = from.angle_to_point(to)
-			return
+			return i + travel / distance
 		travel -= distance
+	return 0.0
+
+func _place_on_loop() -> void:
+	var progress := route_progress(loop_time)
+	var i := int(progress) % waypoints.size()
+	var start := waypoints[i]
+	var end := waypoints[(i + 1) % waypoints.size()]
+	global_position = start.lerp(end, fmod(progress, 1.0))
+	$Facing.rotation = start.angle_to_point(end)

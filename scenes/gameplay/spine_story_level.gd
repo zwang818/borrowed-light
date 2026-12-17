@@ -49,26 +49,15 @@ const FRONT_READER_ART := preload("res://assets/backgrounds/spine_dialogue/front
 const REAR_READER_ART := preload("res://assets/backgrounds/spine_dialogue/rear-reader.webp")
 const RETURN_SHAFT_ART := preload("res://assets/backgrounds/spine_dialogue/return-shaft.webp")
 const DUCT_SLIDE := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
-const TERMINAL_CLEAR_ART := preload("res://assets/backgrounds/spine_dialogue/terminal-clear.webp")
+
 const SIDE_PIPE_ART := preload("res://assets/backgrounds/spine_dialogue/side-01.webp")
 const SIDE_SEAM_ART := preload("res://assets/backgrounds/spine_dialogue/side-02.webp")
 const SIDE_OPEN_ART := preload("res://assets/backgrounds/spine_dialogue/side-03.webp")
 const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord",
 	"ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
-const SLIDER_RELEASE := "SliderRelease"
-const SLIDER_SOCKET := "SliderSocket"
-const SLIDER_INSTRUCTIONS := "观察清扫者的路线，等它回位后攻击它。\n从方块后方沿原路线前进，完成后接入维护协议。"
-const SLIDER_WRONG_ROUTE := "路线不符 · 将方块移回起点重试"
-const SLIDER_PROMPTS := {
-	SLIDER.Stage.PATROL: "观察清扫者的路线",
-	SLIDER.Stage.EXPOSED: "清扫者已回位 · 攻击清扫者",
-	SLIDER.Stage.RAIL: "沿清扫者的路线移动方块",
-	SLIDER.Stage.RELEASE: "路线已还原 · 解除导轨锁定",
-	SLIDER.Stage.FLOOR: "将方块移入接入装置",
-	SLIDER.Stage.SEATING: "方块正在接入",
-	SLIDER.Stage.DOCKED: "方块已就位 · 接入维护协议",
-}
+const CIRCUIT := "ProtocolTerminalUse"
+const SLIDER_INSTRUCTIONS := "观察清扫者的巡检路线，记住它停顿的位置。\n在左上方检修台还原回路，接入维护协议。"
 const SOLID_INTERACTION_FIXTURES := {
 	"MaintenanceRecord": "Fittings/OptionalRecord",
 	"ProtocolGateReader": "ProtocolFittings/ProtocolGateReader",
@@ -109,7 +98,6 @@ var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
 var resume_hauler_second_combat := false
 var slider_fixture: SLIDER
-var slider_hookup: Tween
 var slider_camera_weight := 0.0
 var demo_cleaner
 var patrol_guards: Array[CharacterBody2D] = []
@@ -259,6 +247,7 @@ func _ready() -> void:
 	sheet.presentation_theme = health_display.theme
 	_setup_interaction_points(hud)
 	_setup_top_notices(hud)
+	slider_fixture.panel.visibility_changed.connect(func(): hud.visible = not slider_fixture.panel.visible)
 	_setup_pressure_panel()
 	_setup_checkpoints()
 	hauler_first = HAULER_FIRST.new()
@@ -341,12 +330,11 @@ func _setup_slider() -> void:
 	slider_fixture = SLIDER.new()
 	slider_fixture.name = "MaintenanceSlider"
 	add_child(slider_fixture)
-	slider_fixture.configure(demo_cleaner, hero(), anchor("ProtocolCleaner"), F)
-	slider_fixture.docked.connect(_update_interaction_prompts)
-	slider_fixture.rail_finished.connect(_update_interaction_prompts)
+	slider_fixture.configure(demo_cleaner, anchor("ProtocolCleaner"), F)
+	slider_fixture.panel.closed.connect(_finish_slider_hookup)
 
 func _place_at_slider() -> void:
-	hero().global_position = slider_fixture.to_global(Vector2(-78, 14))
+	hero().global_position = slider_fixture.to_global(SLIDER.APPROACH)
 
 func _setup_hauler_second() -> void:
 	hauler_second.bind_story(map, hero(), $Camera2D, exit_gate, menus, state.capacity)
@@ -474,12 +462,10 @@ func _update_camera() -> void:
 		return
 	if not is_instance_valid(slider_fixture) or not story_ready or hauler_first.active:
 		return
-	var framing_slider: bool = slider_fixture.stage >= SLIDER.Stage.RAIL \
-			and slider_fixture.stage <= SLIDER.Stage.SEATING \
-			and hero().global_position.distance_to(slider_fixture.global_position) < 280.0
+	var framing_slider: bool = not state.receipt_learned and hero().global_position.distance_to(slider_fixture.global_position) < 280.0
 	slider_camera_weight = move_toward(slider_camera_weight, float(framing_slider), get_process_delta_time() * 1.9)
 	if slider_camera_weight > 0.0:
-		var center := slider_fixture.to_global(Vector2(81, 29))
+		var center := slider_fixture.to_global(Vector2(35, -5))
 		var bounds := Rect2(center, Vector2.ZERO).grow_individual(213, 118, 213, 118)
 		_frame_camera(bounds, smoothstep(0.0, 1.0, slider_camera_weight), $Camera2D.zoom.x)
 
@@ -687,10 +673,6 @@ func _test_protocol_active() -> bool:
 
 func _after_player_move() -> void:
 	if _can_interact():
-		var player = hero()
-		var motion := Input.get_vector(player.move_left_action, player.move_right_action,
-			player.move_up_action, player.move_down_action)
-		slider_fixture.push_from(player.map_movement_direction(motion), get_physics_process_delta_time())
 		if not state.assembled and hauler_second.touches_story_approach_seal():
 			status_message = SCATTER_GATE_HINT
 			status_message_left = SCATTER_GATE_HINT_SECONDS
@@ -741,12 +723,8 @@ func _setup_interaction_points(hud: CanvasLayer) -> void:
 	salvage_wreck.modulate = Color("8b8481")
 	map.add_child(salvage_wreck)
 	salvage_wreck.global_position = salvage.global_position - F * 42.0 + Vector2(0, -10)
-	var release := _add_interaction_point(markers, SLIDER_RELEASE, slider_fixture.to_global(SLIDER.RELEASE_OFFSET))
-	release.global_rotation = slider_fixture.global_rotation
-	release.target_body = slider_fixture.block.get_rid()
-	var socket_point := _add_interaction_point(markers, SLIDER_SOCKET,
-		slider_fixture.to_global(SLIDER.SOCKET_CENTER + Vector2(-48, 0)))
-	socket_point.global_rotation = slider_fixture.global_rotation
+	var terminal := _add_interaction_point(markers, CIRCUIT, slider_fixture.to_global(SLIDER.USE))
+	terminal.global_rotation = slider_fixture.global_rotation
 	# The closed seal is the hatch itself. Intervening walls still block the ray.
 	var hatch := map.get_node("EntranceDefense/ServiceSeals/MaintenanceHatch") as StaticBody2D
 	interaction_points["MaintenanceHatch"].target_body = hatch.get_rid()
@@ -793,10 +771,8 @@ func _interaction_candidates() -> Dictionary:
 	}
 	if not state.hatch_open:
 		candidates["MaintenanceHatch"] = "开启检修盖板" if state.first_fall else "检查装甲接缝"
-	if slider_fixture.stage == SLIDER.Stage.RELEASE:
-		candidates[SLIDER_RELEASE] = "解除导轨锁定"
-	if slider_fixture.stage == SLIDER.Stage.DOCKED and (not state.receipt_learned or protocol_suspended):
-		candidates[SLIDER_SOCKET] = "接入维护协议"
+	if not state.receipt_learned or protocol_suspended:
+		candidates[CIRCUIT] = "恢复维护协议" if state.receipt_learned else "操作检修台"
 	var reader_prompt := "检查检修传送装置"
 	if state.receipt_learned:
 		reader_prompt = "传送至门后掩体" if _test_protocol_active() else "接入维护协议后传送"
@@ -864,9 +840,7 @@ func _update_status(delta: float) -> void:
 		lines.append(status_message)
 	elif not showing_patrol and not state.receipt_learned and _can_interact() \
 			and hero().global_position.distance_to(slider_fixture.global_position) <= 260.0:
-		var prompt: String = SLIDER_WRONG_ROUTE if slider_fixture.off_route \
-			else SLIDER_PROMPTS.get(slider_fixture.stage, "")
-		if not prompt.is_empty(): lines.append(prompt)
+		lines.append("观察巡检路线 · 绕到检修台左侧点亮回路")
 	if not showing_patrol and refill_time >= 0:
 		lines.append("脊液接入  %d%%" % int(refill_time / 1.6 * 100))
 	status_label.text = "\n".join(lines)
@@ -917,10 +891,7 @@ func _interact(key: String) -> void:
 					state.record_read = true
 					menus.unlock_achievement("spine_record")
 					_save_progress(false))
-		SLIDER_RELEASE:
-			slider_fixture.release_cube()
-			_update_interaction_prompts()
-		SLIDER_SOCKET: _begin_slider_hookup()
+		CIRCUIT: _begin_slider_hookup()
 		"ProtocolGateReader": _transfer_at_reader("ProtocolTransferReceiver")
 		"ProtocolTransferReceiver": _transfer_at_reader("ProtocolGateReader")
 		"ScatterEvolution":
@@ -1019,7 +990,7 @@ func _dialog_finished(token: int, completed: bool) -> void:
 	if completed and action.is_valid(): action.call()
 
 func _begin_slider_hookup() -> void:
-	if slider_fixture.stage != SLIDER.Stage.DOCKED or slider_hookup != null:
+	if busy or get_tree().paused:
 		return
 	if state.receipt_learned:
 		protocol_suspended = false
@@ -1029,36 +1000,33 @@ func _begin_slider_hookup() -> void:
 	hero().controls_enabled = false
 	hero().velocity = Vector2.ZERO
 	hero().pulse_gun.cancel()
-	slider_fixture.power_on()
-	_show_status_message("正在接入维护协议…", 0.65)
-	slider_hookup = create_tween()
-	slider_hookup.tween_interval(0.65)
-	slider_hookup.tween_callback(_finish_slider_hookup)
+	slider_fixture.panel.open()
 
-func _finish_slider_hookup() -> void:
-	slider_hookup = null
+func _finish_slider_hookup(solved: bool) -> void:
 	busy = false
 	if hero().is_dead:
 		return
 	hero().controls_enabled = true
+	if not solved: return
 	state.receipt_learned = true
 	if not _save_progress(false):
 		state.receipt_learned = false
+		slider_fixture.panel._undo()
 		return
 	protocol_suspended = false
 	menus.unlock_achievement("spine_receipt")
 	_sync_protocol()
 	_update_interaction_prompts()
 	_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0)
-	_illustrate(["隐身已接通 · 检修区内可自由移动"], [TERMINAL_CLEAR_ART],
-		29, [SCATTER_SEAT], "返回", Callable())
+	slider_fixture.reset(true)
+	slider_fixture.flash_protocol(hero())
 
 func _transfer_at_reader(destination_key: String, show_sequence := true) -> void:
 	var forward := destination_key == "ProtocolTransferReceiver"
 	var art: Texture2D = FRONT_READER_ART if forward else REAR_READER_ART
 	var shot := 30 if forward else 31
 	if not state.receipt_learned:
-		_illustrate(["小一：传送需要维护回执。先沿清扫者的路线移动方块，再接入维护协议。"],
+		_illustrate(["小一：传送需要维护回执。先在检修台还原巡检路线，接入维护协议。"],
 			[art], shot, [RECORD_TICK], "结束通讯", Callable())
 		return
 	if forward and not _test_protocol_active():
@@ -1095,9 +1063,6 @@ func _on_player_died() -> void:
 	if death_pending or (is_instance_valid(hauler_second) and hauler_second.story_active): return
 	_stop_hatch_preview()
 	_stop_patrol_intro()
-	if slider_hookup != null:
-		slider_hookup.kill()
-		slider_hookup = null
 	slider_camera_weight = 0.0
 	if story_ready:
 		status_notice.hide()
