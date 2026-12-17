@@ -130,7 +130,7 @@ func _run() -> void:
 	fresh_spine.saved_beacons.append(FLOW.SPAWN_CHECKPOINT)
 	check(spine.state == fresh_spine and spine.checkpoint_beacons[FLOW.SPAWN_CHECKPOINT].activated
 		and spine.checkpoint_beacons.values().filter(func(beacon): return beacon.activated).size() == 1
-		and spine.slider_fixture.stage == spine.SLIDER.Stage.PATROL and not spine.hero().scatter_unlocked
+		and not spine.slider_fixture.completed and spine.slider_fixture.panel.step == 0 and not spine.hero().scatter_unlocked
 		and spine.hero().pulse_gun_equipped and spine.hero().pressure == 0 and not spine.hero().has_protocol,
 		"New spine entry restores fresh progression and activates the starting beacon")
 	check(not spine.authorized_gate.is_open and not spine.exit_gate.is_open and spine.defense.elapsed < 0.2

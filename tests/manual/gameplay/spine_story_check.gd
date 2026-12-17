@@ -247,7 +247,7 @@ func check_patrol_preview(capture_name: String) -> void:
 	check(player.controls_enabled and not level.patrol_notice.visible and is_equal_approx(camera.zoom.x, level.follow_zoom),
 		"The camera and controls return automatically without replaying while standing in the trigger")
 	var guidance: Label = level.patrol_guide.get_child(0)
-	check(level.patrol_guide.is_visible_in_tree() and guidance.text.contains("维护协议") and guidance.text.contains("方块")
+	check(level.patrol_guide.is_visible_in_tree() and guidance.text.contains("维护协议") and guidance.text.contains("检修台")
 		and guidance.get_global_rect().get_center().y < root.get_visible_rect().size.y * 0.3,
 		"The remaining guidance appears at the top after the camera returns")
 	await capture(capture_name + "_guide")
@@ -277,14 +277,13 @@ func run() -> void:
 		check(is_equal_approx(level.defense.cycle_speed, 4.0 / 3.0), "Entrance devices release 25% sooner each cycle")
 		var hatch = level.interaction_points["MaintenanceHatch"]
 		var camera: Camera2D = level.get_node("Camera2D")
-		var release = level.interaction_points[level.SLIDER_RELEASE]
-		var socket = level.interaction_points[level.SLIDER_SOCKET]
+		var terminal = level.interaction_points[level.CIRCUIT]
 		var reader = level.interaction_points["ProtocolGateReader"]
 		var receiver = level.interaction_points["ProtocolTransferReceiver"]
 		check(level.interaction_points.size() == 10 and hatch.cue == hatch.Cue.RECTANGLE and not hatch.visible,
 			"Spine uses the abdomen rectangle cue and conceals the distant maintenance seam")
-		check(is_equal_approx(release.global_rotation, socket.global_rotation),
-			"The release and socket markers align with the rail")
+		check(is_equal_approx(terminal.global_rotation, level.F.angle()),
+			"The terminal aligns with the deck")
 		var art_root := level.map.get_node("SpineArt") as Node2D
 		var reader_model = art_root.get_node("ProtocolFittings/ProtocolGateReader")
 		var receiver_model = art_root.get_node("ProtocolFittings/ProtocolTransferReceiver")
@@ -310,9 +309,9 @@ func run() -> void:
 		check(paused and level.hero().is_dead and level.menus.recovery_phase == level.menus.RecoveryPhase.FALLING
 			and level.menus.page == level.menus.Page.CLOSED, "The first lethal hit plays the shutdown without opening the death menu")
 		var recovery_deadline := Time.get_ticks_msec() + 5000
-		while not is_instance_valid(level.sheet.overlay) and Time.get_ticks_msec() < recovery_deadline:
+		while not level.illustrated_dialogue.visible and Time.get_ticks_msec() < recovery_deadline:
 			await process_frame
-		check(level.state.first_fall and paused and is_instance_valid(level.sheet.overlay) and not level.hero().is_dead
+		check(level.state.first_fall and paused and level.illustrated_dialogue.visible and not level.hero().is_dead
 			and level.menus.recovery_phase == level.menus.RecoveryPhase.IDLE,
 			"The scripted recovery finishes before the communications open")
 		var respawn: Vector2 = level.first_fall_spawn.global_position
@@ -369,6 +368,7 @@ func run() -> void:
 		var deck: Polygon2D = level.map.get_node("Floors/ServiceCatwalk/Top")
 		var deck_material := deck.material
 		await press("interact")
+		await dialogue()
 		check(level.state.hatch_open,"Real E input opens maintenance passage")
 		check(level.menus.achievements.has("spine_hatch"), "Opening the hatch unlocks its achievement")
 		check(not hatch.visible, "The marker disappears once the hatch opens")
@@ -427,29 +427,20 @@ func run() -> void:
 		await check_guard_alert(new_guard)
 		slider.reset(false)
 		level._place_at_slider()
-		var observed: Array[Vector2] = []
-		var observed_stop := 0
+		var observed: Array[int] = [0]
 		var stopped_frames := 0
-		var previous: Vector2 = cleaner.global_position
 		var health: int = level.hero().health
-		for i in range(480):
+		for i in range(ceili(cleaner.loop_duration * Engine.physics_ticks_per_second) + 5):
 			await physics_frame
-			var step: Vector2 = cleaner.global_position - previous
-			previous = cleaner.global_position
-			if step.length() < 0.05:
+			var pos: Vector2 = slider.to_local(cleaner.global_position)
+			for point in slider.points.size():
+				if pos.distance_to(slider.points[point]) < 3.0 and observed.back() != point:
+					observed.append(point)
+			if pos.distance_to(slider.points[4]) < 0.1:
 				stopped_frames += 1
-				if stopped_frames >= 20 and observed.size() > 0 and observed.size() < 6:
-					observed_stop = observed.size()
-				continue
-			stopped_frames = 0
-			var direction := step.normalized().rotated(-slider.global_rotation).round()
-			if observed.is_empty() or observed[-1] != direction:
-				observed.append(direction)
-			if observed.size() == 6 and cleaner.global_position.distance_to(slider.global_position) < 2:
-				break
-		check(observed == [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
-			and observed_stop == 3,
-			"The real cleaner demonstrates six moves and an observable intermediate stop")
+			if observed.size() == 9: break
+		check(observed == [0,1,2,5,4,7,6,3,0] and stopped_frames * Engine.time_scale >= Engine.physics_ticks_per_second,
+			"The cleaner visits every circuit waypoint and pauses at the center")
 		check(not cleaner.can_detect() and cleaner.state == cleaner.State.PATROL
 			and cleaner.web_phase == 0 and level.hero().health == health, "The guide walks past a visible player without attacking")
 		cleaner.apply_damage(99)
@@ -457,35 +448,22 @@ func run() -> void:
 			and not cleaner.has_node("ModelHurtbox"), "The demonstration stays available during combat")
 
 		await wait_game(0.4)
-		check(slider.stage == level.SLIDER.Stage.EXPOSED, "The demonstration exposes the removable module")
-		level._update_camera()
-		level.get_node("Camera2D").reset_smoothing()
 		await capture("patrol")
-
-		# The focused slider check covers real shots, contact pushes and an incorrect route.
-		slider.target.apply_damage(2)
-		await wait_game(0.3)
-		for next: int in slider.DEMONSTRATION_ROUTE.slice(1):
-			slider._record_rail_step(next)
+		level._place_at_slider()
+		await physics_frame
+		await press("interact")
+		check(slider.panel.visible and paused, "The terminal stops combat while routing")
 		await capture("protocol")
-		check(slider.stage == level.SLIDER.Stage.RELEASE and not level.state.receipt_learned,
-			"Copying the demonstrated route makes the release available")
-		level.hero().global_position = release.global_position
-		await physics_frame
-		await press("interact")
-		check(slider.stage == level.SLIDER.Stage.FLOOR, "The release interacts through the normal gameplay input")
-		slider.seating_start = slider.SOCKET_CENTER
-		slider.clock = 0.0
-		slider.stage = level.SLIDER.Stage.SEATING
-		await wait_game(1.1)
-		level.hero().global_position = socket.global_position
-		await physics_frame
-		await press("interact")
-		await wait_game(0.75)
-		check(level.state.receipt_learned and level.hero().has_protocol,
-			"Connecting the socket enables concealment")
-		check(level.menus.achievements.has("spine_receipt"), "Connecting the socket unlocks the receipt achievement")
-		check(not release.visible and not socket.visible, "Learning the route clears both slider markers")
+		for next in slider.ROUTE.slice(1):
+			slider.panel._select(next)
+			if next == 4:
+				slider.panel.holding = true
+				await wait_game(0.8)
+				slider.panel.holding = false
+		await wait_game(2.0)
+		check(level.state.receipt_learned and level.hero().has_protocol, "Circuit enables concealment")
+		check(level.menus.achievements.has("spine_receipt"), "Circuit unlocks the receipt achievement")
+		check(not terminal.visible, "Learning the route clears the terminal marker")
 		var success_at: Vector2 = level.status_notice.get_global_rect().get_center()
 		check(level.status_notice.visible and level.status_label.text.begins_with("维护协议已启用\n隐身已接通")
 			and is_equal_approx(success_at.x, root.get_visible_rect().get_center().x)
@@ -514,9 +492,11 @@ func run() -> void:
 			"The player can walk through the patrol unharmed without raising the alert while hidden")
 		await walk_to(reader.global_position, 4.0)
 		await press("interact")
+		await dialogue()
 		check(level.hero().global_position.distance_to(receiver.global_position) < 1.0
 			and level.menus.achievements.has("spine_quiet_transfer"), "A concealed transfer without alerting the patrol unlocks the achievement")
 		await press("interact")
+		await dialogue()
 		await walk_to(gate_approach + level.F * 8 + side * 54, 4)
 		check(level.hero().has_protocol, "Moving across the width of the corridor stays hidden")
 		await press("protocol_exit")
@@ -543,6 +523,7 @@ func run() -> void:
 			"Both transfer prompts describe the destination")
 		await walk_to(reader.global_position, 4.0)
 		await press("interact")
+		await dialogue()
 		check(level.hero().global_position.distance_to(receiver.global_position) < 1.0 and not level.hero().has_protocol,
 			"Arriving at the far reader immediately ends concealment")
 		var partition = level.authorized_gate
@@ -559,9 +540,11 @@ func run() -> void:
 				"The partition blocks the cleaner's body: " + String(unit.entity_id))
 		await capture("protocol_receiver")
 		await press("interact")
+		await dialogue()
 		check(level.hero().global_position.distance_to(reader.global_position) < 1.0 and level.hero().has_protocol,
 			"Returning to the front reader restores concealment")
 		await press("interact")
+		await dialogue()
 		await walk_to(level.anchor("AuthorizedDoor") + level.F * 55, 6)
 		check(level.hero().global_position.distance_to(level.anchor("AuthorizedDoor") + level.F * 55) < 12,
 			"The player can walk around the far side after transfer")
