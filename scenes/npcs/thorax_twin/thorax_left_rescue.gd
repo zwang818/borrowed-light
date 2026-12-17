@@ -34,7 +34,7 @@ const INSIDE_ROUTE := [Vector2(764, 677), Vector2(764, 608)]
 const GATE_LINES := [
 	[&"xiaoyi", "神明，我到了。为什么门还关着？"],
 	[&"god", "小一，看门边的两道光。左、右桥片各接通一道，生命之门才会打开。"],
-	[&"god", "先去左胸找左桥片吧。沿着检修台旁的路往左下走。"],
+	[&"god", "先去左胸找左桥片吧。"],
 ]
 # TODO(成员D) 细化两段图文的台词与分镜，保留换向站方位和通电后回井口交互的时机。
 const HELP_LINES := [
@@ -793,8 +793,8 @@ func _update_objective_marker() -> void:
 
 func story_hint() -> String:
 	match phase:
-		Phase.GATE: return "循着灯光前进，到生命之门前与神明交谈。"
-		Phase.UNCOVER: return "去左胸找左桥片。看看下方的通风盖板。"
+		Phase.GATE: return "循着灯光前进，生命之门就在前方。"
+		Phase.UNCOVER: return "探索左胸区域，查找左桥片的线索。"
 		Phase.INSPECT: return "盖板已打开。检查下方的通道。"
 		Phase.CALIBRATE: return "到左上方的换向站接通管路。"
 		Phase.WAKING: return "管路已接通，电力正在流向盖板。"
