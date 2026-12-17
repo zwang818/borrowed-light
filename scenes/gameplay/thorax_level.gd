@@ -51,6 +51,8 @@ var door_checked := false
 var objective: INTERACTION_POINT
 @onready var tank := preload("res://scenes/gameplay/thorax_generator.gd").new()
 @onready var gantry = $Map/Art/RightGantry
+@onready var gantry_session := preload("res://scenes/gameplay/thorax_gantry_session.gd").new()
+@onready var pause_input := preload("res://scenes/gameplay/pause_input.gd").new()
 @onready var cabinet = $Map/Art/RightBridgeCabinet
 var right_control_powered: bool:
 	get:
@@ -120,12 +122,15 @@ func _ready() -> void:
 	night_encounter.enable_escort_battle(left_rescue)
 	left_rescue.snapshot_changed.connect(_save_journey)
 	left_rescue.phase_changed.connect(_on_rescue_phase_changed)
-	left_rescue.dialogue_changed.connect(func(open: bool): $HUD.visible = not open)
+	left_rescue.dialogue_changed.connect(_sync_rescue_hud.unbind(1))
+	left_rescue.puzzle.visibility_changed.connect(_sync_rescue_hud)
+	left_rescue.sync_puzzle.visibility_changed.connect(_sync_rescue_hud)
 	left_rescue.right_control_power_changed.connect(right_control_power_changed.emit)
 	if transfer_payload.is_empty() and save_data.get("scene") == JOURNEY.THORAX:
 		_restore_room(save_data.snapshot)
 	add_child(calibrator)
 	calibrator.allow_emergency_release = true
+	calibrator.enable_interaction_time()
 	# Stagger the first three contacts so a clean run needs no extra revolution.
 	calibrator.set_roll_frame(0, 18)
 	calibrator.set_roll_frame(1, 9)
@@ -151,6 +156,11 @@ func _ready() -> void:
 		on_entry_revealed()
 
 
+func _sync_rescue_hud() -> void:
+	# Gameplay hints otherwise remain frozen across the panel's title and controls.
+	$HUD.visible = not (left_rescue.is_dialogue_open() or left_rescue.puzzle.visible or left_rescue.sync_puzzle.visible)
+
+
 func _setup_interface() -> void:
 	menus = MENUS.new()
 	menus.recovery_player = player
@@ -165,7 +175,6 @@ func _setup_interface() -> void:
 	add_child(item_submission)
 	item_submission.confirmed.connect(_submit_item)
 	left_rescue.bridge_submission_requested.connect(_request_submission.bind(ITEMS.LEFT_BRIDGE))
-	var pause_input := preload("res://scenes/gameplay/pause_input.gd").new()
 	pause_input.target = self
 	pause_input.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_input)
@@ -228,7 +237,30 @@ func _setup_salvage_points() -> void:
 	gantry_check = _add_interaction_point($Map/Markers/RightGantryConsole)
 	gantry_check.cue_offset = Vector2.UP * 10
 	gantry_check.material = baffle.material
+	add_child(gantry_session)
+	gantry_session.configure(self, pause_input)
+	_restore_gantry()
+	# A pre-crane journey may have stopped on the new storage or socket pad.
+	# Move only feet covered by a newly introduced load to the console approach.
+	if transfer_payload.is_empty() and save_data.get("scene") == JOURNEY.THORAX:
+		var motion = gantry.puzzle.motion
+		for id in ["A", "B", "D"]:
+			var center: Vector2 = map.to_global(motion.PADS[motion.pads[id]])
+			var size: Vector2 = motion.oriented_size(id, motion.turns[id])
+			if Rect2(center - size * 0.5, size).grow(10).has_point(player.global_position):
+				player.global_position = gantry_check.global_position
+				player.velocity = Vector2.ZERO
+				player.reset_physics_interpolation()
+				break
 	_refresh_salvage_points()
+
+
+func _restore_gantry() -> void:
+	var stored: Variant = save_data.get("snapshot", {}).get("room", {}).get("right_gantry")
+	var moved := SALVAGE.reached(save_data, SALVAGE.MOVED)
+	if not stored is Dictionary or not stored.get("pads") is Dictionary or not SALVAGE.reached(save_data, SALVAGE.RUNNING):
+		stored = {}
+	gantry.puzzle.restore_snapshot(stored, moved)
 
 
 func _add_interaction_point(marker: Marker2D) -> INTERACTION_POINT:
@@ -300,7 +332,7 @@ func _objective_label() -> String:
 		SALVAGE.PARTS_COLLECTED: return "插入启动芯片"
 		SALVAGE.UNLOCKED: return "注入一格脊液" if player.pressure > 0 else "使用应急滴注"
 		SALVAGE.FILLED: return "热工模块点火"
-		SALVAGE.RUNNING: return "确认吊走挡板"
+		SALVAGE.RUNNING: return "操纵检修吊臂"
 		SALVAGE.MOVED: return "取出右桥片"
 		SALVAGE.CARRYING: return "插入右桥片"
 		SALVAGE.READY: return "启动维护总机"
@@ -309,10 +341,12 @@ func _objective_label() -> String:
 
 
 func _advance_right(next: String) -> bool:
+	if next == SALVAGE.MOVED and (not gantry_session.committing or SALVAGE.phase(save_data) != SALVAGE.RUNNING):
+		return false
 	if not _save_journey(next):
 		return false
 	if next == SALVAGE.MOVED:
-		gantry.set_gantry_state(true)
+		gantry.set_gantry_state(true, true)
 	if next == SALVAGE.READY:
 		_restore_safe_deck()
 	_refresh_salvage_points()
@@ -333,7 +367,9 @@ func _use_objective() -> void:
 		SALVAGE.FILLED:
 			if player.try_ignite_generator(tank) != player.IgnitionResult.ACCEPTED:
 				_show_notice("靠近发电罐，保持点火位置。")
-		SALVAGE.RUNNING: _advance_right(SALVAGE.MOVED)
+		SALVAGE.RUNNING:
+			if right_control_powered and tank.state == player.GeneratorState.RUNNING:
+				gantry_session.begin()
 		SALVAGE.MOVED:
 			if _advance_right(SALVAGE.CARRYING):
 				item_acquisition.present(ITEMS.RIGHT_BRIDGE)
@@ -492,11 +528,6 @@ func _breaker_prompt(id: String) -> String:
 
 
 func _input(event: InputEvent) -> void:
-	if calibrator.can_cancel() and not event.is_echo():
-		for action in [&"move_left", &"move_right", &"move_up", &"move_down"]:
-			if event.is_action_pressed(action):
-				calibrator.cancel_panel()
-				return
 	if entry_ready and left_rescue.is_dialogue_open() and left_rescue.handle_input(event):
 		get_viewport().set_input_as_handled()
 
@@ -525,24 +556,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif target == baffle:
 			_show_notice("右桥片好像被压在这下面了，得想办法启动吊臂装置")
 		return
-	var marker: Marker2D = lighting.switch_near(player.global_position)
-	if not night_encounter.visible or not _breaker_enabled(marker) or player.is_paralyzed():
-		return
+	if _begin_breaker(lighting.switch_near(player.global_position)):
+		get_viewport().set_input_as_handled()
+
+
+func _begin_breaker(marker: Marker2D) -> bool:
+	if not entry_ready or transfer_pending or not is_instance_valid(marker) or player.is_dead \
+			or not player.controls_enabled or player.is_paralyzed() or not night_encounter.visible \
+			or calibrator.is_open() or get_tree().paused or not _breaker_enabled(marker) \
+			or lighting.switch_near(player.global_position) != marker:
+		return false
 	var circuit: String = lighting.circuit_id(marker)
 	if not lighting.can_pull_switch(circuit):
-		return
-	get_viewport().set_input_as_handled()
+		return false
 	_pending_breaker = marker
 	if circuit in _calibrated:
 		_commit_breaker()
-		_pending_breaker = null
-	elif calibrator.open_panel(_locked_reels.get(circuit, 0)):
+		return lighting.is_switch_on(circuit)
+	if calibrator.open_panel(_locked_reels.get(circuit, 0)):
 		player.set_meta(&"calibrating", true)
 		player.pulse_gun.cancel()
 		player.controls_enabled = false
+		switch_prompt.hide()
+		breaker_points[marker].set_focused(false)
 		calibration_feedback.show_panel()
-	else:
-		_pending_breaker = null
+		return true
+	_pending_breaker = null
+	return false
 
 
 func _on_reel_attempt(reel: int, success: bool) -> void:
@@ -615,8 +655,8 @@ func _show_salvage_notice() -> void:
 			_show_notice("右胸控制电已接通。前往右上方吊臂工作台插入启动芯片。")
 		SALVAGE.UNLOCKED: _show_notice("机械锁已解除。到工作台右侧发电罐补充脊液。")
 		SALVAGE.FILLED: _show_notice("发电罐已注满。在罐前使用热工模块点火。")
-		SALVAGE.RUNNING: _show_notice("供能正常。返回吊臂控制台确认吊运。")
-		SALVAGE.MOVED: _show_notice("吊运中，可离开台前。" if gantry.is_animating() else "挡板已移开。到吊臂左侧取右桥片。")
+		SALVAGE.RUNNING: _show_notice("供能正常。返回控制台操纵吊臂，移开封锁板。")
+		SALVAGE.MOVED: _show_notice("挡板已移开。到吊臂左侧取右桥片。")
 		SALVAGE.CARRYING: _show_notice("已取得右桥片。插入门左检修台的下杆。")
 		SALVAGE.READY: _show_notice("神明：双桥片已归位。去门左检修台，准备好再启动总机。")
 		SALVAGE.OPEN: _show_notice("总机已停机。沿核心门向北进入核心。")
@@ -631,6 +671,8 @@ func flow_transfer_cancelled() -> void:
 
 
 func _on_player_died() -> void:
+	gantry_session.abort()
+	left_rescue.close_puzzles_for_death()
 	_reset_breaker()
 	night_encounter.on_player_death()
 	_update_ammo(player.pressure)
@@ -692,10 +734,12 @@ func commit_level_restart() -> bool:
 
 
 func _retry() -> void:
+	gantry_session.abort()
 	_reset_breaker()
 	menus.close_and_resume()
 	var progress: Dictionary = left_rescue.snapshot()
 	left_rescue.restore_snapshot(progress)
+	_restore_gantry()
 	_refresh_salvage_points()
 	$HUD.show()
 	night_encounter.reset_encounter()
@@ -773,6 +817,7 @@ func _facility_snapshot() -> Dictionary:
 		"breaker_locks": _locked_reels.duplicate(),
 		"escort_lights": night_encounter.clock.snapshot_remaining(),
 		"thorax_twin": left_rescue.snapshot(),
+		"right_gantry": gantry.puzzle.snapshot(),
 	}
 
 

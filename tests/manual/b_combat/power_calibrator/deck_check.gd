@@ -64,8 +64,16 @@ func _run() -> void:
 	_key(KEY_P)
 	_key(KEY_E)
 	var full_hp: int = room.player.max_health
-	await _ticks(600 + 120 * full_hp)
+	_check(paused, "Opening freezes the deck immediately")
+	await _ticks(60)
+	_check(not paused and is_equal_approx(Engine.time_scale, 0.15), "Hold becomes bullet time")
+	# Leave it idle for the same world-time budget, allowing the real hunter to attack.
+	for tick in ceili((600 + 120 * full_hp) / 0.15):
+		if room.player.is_dead:
+			break
+		await physics_frame
 	_check(room.player.is_dead and _off() and not room.unlocked and hits == full_hp, "Patrol still acts during calibration")
+	_check(not paused and is_equal_approx(Engine.time_scale, 1.0), "Death releases the breaker clock")
 	_key(KEY_P)
 	_check(not room.player.is_dead and _off() and not room.unlocked and room.player.health == full_hp, "Retry after death")
 

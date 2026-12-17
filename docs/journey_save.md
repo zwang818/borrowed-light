@@ -72,7 +72,9 @@
 
 ## 第三关右侧与终战
 
-版本 2 增加可选的 `thorax_flow.phase`。左桥片归位时自动接通右胸。阶段依次为 `parts_collected → unlocked → filled → running → moved → carrying → ready → open`。背包按阶段显示芯片、热工模块和右桥片。注液成功后才扣除一格弹压，空弹时只给发电罐补液。点火中断保留注液。确认吊运后存档，读档直接显示落位结果。
+版本 2 增加可选的 `thorax_flow.phase`。左桥片归位时自动接通右胸。阶段依次为 `parts_collected → unlocked → filled → running → moved → carrying → ready → open`。背包按阶段显示芯片、热工模块和右桥片。注液成功后才扣除一格弹压，空弹时只给发电罐补液。点火中断保留注液。
+
+吊臂作业处于 `running` 阶段。每次完成落位后写入 `snapshot.room.right_gantry`，内含 `pads`、`turns`（每格 90°）、`pressure`、`power`、`heavy`、`done`。读档按合法位置与朝向重新计算电路和承载状态。悬空时退出恢复上一次放稳的布局。长按 R 只重置吊装区。重板在卸货位落地并完成锁定后才写入 `moved`，取片、插片分别写入 `carrying` 和 `ready`。旧档缺少布局时，`running` 使用初始布局，`moved` 及之后阶段保留已解锁的柜体。
 
 第二关用 `spine_flow.hauler_parts_collected` 记录遗骸取件状态。两件道具同时入包，续玩不可重复领取。漏捡时第二关出口自动补收。第三关只保留本关进度。旧档若正处于返程访问，读取时将原胸腔房间进度恢复到第三关入口，清除返程字段。右胸探索死亡重试回中央甲板，保留工位阶段。
 

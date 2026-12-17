@@ -10,14 +10,7 @@ func run() -> void:
 	if args.size() > 1 and args[1].ends_with(".png"):
 		capture_path = args[1]
 	var passed := await route(0 if "empty" in args else 3)
-	move(Vector2.ZERO)
-	paused = false
-	if is_instance_valid(current_scene):
-		current_scene.queue_free()
-		await process_frame
-	SAVE.erase(save_path)
-	print("THORAX_FINALE_", "PASS" if passed else "FAIL")
-	quit(0 if passed else 1)
+	await finish_check("THORAX_FINALE_", passed)
 
 
 func route(pressure: int) -> bool:
@@ -35,15 +28,32 @@ func route(pressure: int) -> bool:
 		if not await walk(chest.player,goal):
 			return false
 	await press(&"interact")
+	if not expect(await PANEL_INPUTS.close_breaker(self, chest.calibrator), "Calibrate near breaker"):
+		return false
 	if not expect(chest.lighting.is_switch_on("p3_right_near_switch"), "Pull near breaker"):
 		return false
 	for goal in [Vector2(2265,1181), Vector2(2337,1010), Vector2(2337,835), Vector2(2170,709)]:
 		if not await walk(chest.player,goal):
 			return false
 	await press(&"interact")
+	# Leave the locked sweep on F17. The deck lights allow one second of
+	# resistance, so the two-heart save cannot wait for the shutters to close.
+	var panel = chest.calibrator
+	for tick in 540:
+		if not panel.is_open() or chest.lighting.is_switch_on("p3_right_far_switch"):
+			break
+		var reel: int = panel.current_reel()
+		if reel >= 0 and panel.is_lockable(reel):
+			PANEL_INPUTS.key(self, KEY_SPACE)
+		await physics_frame
+	if not expect(panel.is_open() and chest.player.controls_enabled, "Control returns before the guard closes"):
+		return false
 	if not expect(chest.lighting.is_switch_on("p3_right_far_switch"), "Pull far breaker"):
 		return false
-	if not await walk(chest.player, chest.baffle.global_position, 18):
+	Input.action_press(&"b_sprint")
+	var clear := await walk(chest.player, chest.baffle.global_position, 18)
+	Input.action_release(&"b_sprint")
+	if not clear or not await PANEL_INPUTS.wait_until(self, func(): return not panel.is_open(), 90):
 		return false
 	await physics_frame
 	if not expect(chest.baffle._rectangle_focused and chest.switch_prompt.label.text.ends_with("检查挡板"), "Inspect baffle from the deck"):
@@ -93,9 +103,7 @@ func route(pressure: int) -> bool:
 		return false
 	print("THORAX_FUEL_PASS ", pressure)
 	await capture_frame()
-	if not await use(SALVAGE.RUNNING) or not await use(SALVAGE.MOVED):
-		return false
-	if not expect(chest.gantry.is_animating() and not chest.cabinet.is_unlocked() and not chest.baffle.visible, "Cabinet locked while moving"):
+	if not await use(SALVAGE.RUNNING) or not await solve_gantry():
 		return false
 	if not await walk(chest.player,Vector2(2170,709)) or not await use(SALVAGE.CARRYING):
 		return false
