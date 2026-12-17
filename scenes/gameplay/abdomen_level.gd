@@ -1234,6 +1234,12 @@ func _on_enemy_died(_entity_id: StringName) -> void:
 	if remaining <= 0 and current_objective == Objective.KILL_ENEMIES:
 		current_objective = Objective.ACTIVATE_TERMINAL
 		_show_notification(C.t_all_enemies_down, 2.5)
+		var signal_tone := AudioStreamPlayer.new()
+		signal_tone.stream = preload("res://assets/audio/voices/deity/calm.wav")
+		signal_tone.volume_db = -6.0
+		add_child(signal_tone)
+		signal_tone.finished.connect(signal_tone.queue_free)
+		signal_tone.play()
 
 ## ---------- 查询函数 ----------
 

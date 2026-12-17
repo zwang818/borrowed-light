@@ -14,10 +14,12 @@ const SHOTS := [
 	{"crop": Rect2(0, 546, 965, 537), "length": 3.6,
 		"start": Vector3(0.0, 0.025, 1.05), "end": Vector3(0.0, 0.015, 1.17),
 		"lamp": Vector2(0.505, 0.57), "color": Vector3(0.37, 0.71, 1.0),
+		"voice": preload("res://assets/audio/voices/deity/a23.wav"),
 		"line": "神明  ·  穿过接收通道。再往前，就是胸腔。"},
 	{"crop": Rect2(0, 1090, 965, 537), "length": 4.2,
 		"start": Vector3(0.0, -0.04, 1.15), "end": Vector3(0.0, -0.01, 1.025),
 		"lamp": Vector2(0.50, 0.36), "color": Vector3(1.0, 0.67, 0.33),
+		"voice": preload("res://assets/audio/voices/deity/a24.wav"),
 		"line": "神明  ·  看见门上的光了吗？跟着它走。"},
 ]
 
@@ -55,9 +57,11 @@ func _play_shot(index: int) -> void:
 	tween.tween_method(_move_camera, shot.start, shot.end, duration).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(_blackout, "color:a", 0.0, 0.65)
 	tween.tween_property(_blackout, "color:a", 1.0, 0.57).from(0.0).set_delay(duration - 0.57)
+	if shot.has("voice"):
+		_play_sound(shot.voice, -2.0)
 	if not _subtitle.text.is_empty():
-		tween.tween_property(_subtitle, "modulate:a", 1.0, 0.32).set_delay(0.62)
-		tween.tween_property(_subtitle, "modulate:a", 0.0, 0.32).from(1.0).set_delay(duration - 0.73)
+		tween.tween_property(_subtitle, "modulate:a", 1.0, 0.18)
+		tween.tween_property(_subtitle, "modulate:a", 0.0, 0.22).from(1.0).set_delay(duration - 0.24)
 	match index:
 		0:
 			tween.tween_callback(_play_sound.bind(STEP, -19.0)).set_delay(0.71)
