@@ -1,11 +1,49 @@
 extends "res://scenes/gameplay/thorax_puzzle_panel.gd"
 
+const GOLD := Color("efc37b")
+const FLOW := Color("80ecd9")
 const CAPACITY := [5, 3]
 const FONT := preload("res://scenes/gameplay/thorax_story_font.tres")
 const BLUE := Color("65dcff")
+var tanks := Control.new()
 var liters := [0, 0]
 var controls: Array[Button] = []
 var start := Button.new()
+
+
+func _ready() -> void:
+	super._ready()
+	shade.color = Color("050c19ca")
+	shade.theme = preload("res://scenes/gameplay/inventory_theme.tres")
+	var center := CenterContainer.new()
+	shade.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := PanelContainer.new()
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color("10212e")
+	plate.border_color = Color("bc915c")
+	plate.set_border_width_all(2)
+	plate.set_corner_radius_all(7)
+	plate.set_content_margin_all(18)
+	frame.add_theme_stylebox_override("panel", plate)
+	center.add_child(frame)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 12)
+	frame.add_child(layout)
+	_build(layout)
+	var back := Button.new()
+	back.text = "返回"
+	back.pressed.connect(dismiss)
+	layout.add_child(back)
+
+
+func _caption(parent: Control, text: String, size: int, tint: Color) -> void:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", tint)
+	parent.add_child(label)
 
 
 func _build(layout: VBoxContainer) -> void:
@@ -13,9 +51,9 @@ func _build(layout: VBoxContainer) -> void:
 	layout.theme.default_font = FONT
 	_caption(layout, "双罐冷却循环", 25, GOLD)
 	_caption(layout, "让左罐恰好留有 4 格冷却液，再启动循环。", 18, Color.WHITE)
-	board.custom_minimum_size = Vector2(448, 164)
-	layout.add_child(board)
-	board.draw.connect(_draw_tanks)
+	tanks.custom_minimum_size = Vector2(448, 164)
+	layout.add_child(tanks)
+	tanks.draw.connect(_draw_tanks)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
@@ -35,10 +73,8 @@ func _build(layout: VBoxContainer) -> void:
 
 
 func present() -> void:
-	if visible or complete:
+	if not _open():
 		return
-	show()
-	get_tree().paused = true
 	controls[0].grab_focus()
 	_refresh()
 
@@ -47,7 +83,7 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event.is_action_pressed("interact"):
 		return
 	get_viewport().set_input_as_handled()
-	var focus := board.get_viewport().gui_get_focus_owner()
+	var focus := tanks.get_viewport().gui_get_focus_owner()
 	if focus is Button and is_ancestor_of(focus) and not focus.disabled:
 		focus.pressed.emit()
 
@@ -73,36 +109,38 @@ func _refresh() -> void:
 	start.text = "左罐已就位  ·  启动循环" if not start.disabled else "启动循环   %d / 4" % liters[0]
 	if not start.disabled:
 		start.grab_focus()
-	board.queue_redraw()
+	tanks.queue_redraw()
 
 
 func _activate() -> void:
 	if visible and not complete and liters[0] == 4:
 		start.text = "冷却液输送中…"
+		_commit()
+		await get_tree().create_timer(0.42).timeout
 		_finish()
 
 
 func _draw_tanks() -> void:
-	var middle := board.size.x / 2
-	board.draw_rect(Rect2(0, 0, board.size.x, 164), Color("081522"))
-	board.draw_line(Vector2(middle-65, 95), Vector2(middle+65, 95), Color("495d71"), 12)
-	board.draw_circle(Vector2(middle,95), 17, Color("96673c"))
-	board.draw_circle(Vector2(middle,95), 13, Color("192937"))
-	board.draw_circle(Vector2(middle,95), 7, FLOW if liters[0] == 4 else GOLD)
+	var middle := tanks.size.x / 2
+	tanks.draw_rect(Rect2(0, 0, tanks.size.x, 164), Color("081522"))
+	tanks.draw_line(Vector2(middle-65, 95), Vector2(middle+65, 95), Color("495d71"), 12)
+	tanks.draw_circle(Vector2(middle,95), 17, Color("96673c"))
+	tanks.draw_circle(Vector2(middle,95), 13, Color("192937"))
+	tanks.draw_circle(Vector2(middle,95), 7, FLOW if liters[0] == 4 else GOLD)
 	for i in 2:
 		var x := middle + (i * 2 - 1) * 114
 		var top: int = 144 - 21 * CAPACITY[i]
 		var title := "%s罐   %d / %d" % ["左" if i == 0 else "右", liters[i], CAPACITY[i]]
-		board.draw_string(FONT, Vector2(x-64, 23), title, HORIZONTAL_ALIGNMENT_CENTER, 128, 18, BLUE)
-		board.draw_rect(Rect2(x-54, top-4, 108, 152-top), Color("415568"))
+		tanks.draw_string(FONT, Vector2(x-64, 23), title, HORIZONTAL_ALIGNMENT_CENTER, 128, 18, BLUE)
+		tanks.draw_rect(Rect2(x-54, top-4, 108, 152-top), Color("415568"))
 		for y in [top-6,144]:
-			board.draw_rect(Rect2(x-59,y,118,6), Color("b58a53"))
-			board.draw_rect(Rect2(x-57,y,114,2), GOLD)
+			tanks.draw_rect(Rect2(x-59,y,118,6), Color("b58a53"))
+			tanks.draw_rect(Rect2(x-57,y,114,2), GOLD)
 		for j in CAPACITY[i]:
 			var cell := Rect2(x-48, 124-j*21, 96, 18)
-			board.draw_rect(cell, Color("187eaa") if j < liters[i] else Color("0c1e2d"))
+			tanks.draw_rect(cell, Color("187eaa") if j < liters[i] else Color("0c1e2d"))
 			if j < liters[i]:
-				board.draw_rect(Rect2(cell.position, Vector2(96,3)), BLUE)
+				tanks.draw_rect(Rect2(cell.position, Vector2(96,3)), BLUE)
 			if i == 0 and j == 3:
-				board.draw_rect(cell, GOLD, false, 2)
-				board.draw_string(FONT, Vector2(x-98, 76), "目标", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
+				tanks.draw_rect(cell, GOLD, false, 2)
+				tanks.draw_string(FONT, Vector2(x-98, 76), "目标", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)

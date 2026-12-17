@@ -21,6 +21,11 @@ var _obscured: Array[PackedVector2Array] = []
 var danger_directions: Array[Vector2] = []
 var _separations: Array[float] = []
 var _telegraphs: Array[bool] = []
+var _mix_level := 0.0
+var _music: AudioStreamPlayer
+var _music_db: float
+var _music_mode: ProcessMode
+var _sources: Array[Node] = []
 
 const SFX := {
 	&"unlatch": [preload("res://assets/audio/mechanicals/03_bulkhead_unlock.wav"), 1.36, -14.0],
@@ -42,6 +47,7 @@ const SFX := {
 
 func _ready() -> void:
 	theme = preload("res://scenes/gameplay/spine_flow_theme.tres")
+	process_physics_priority = 110
 	text = "菱形对槽时按空格或左键扣合    移动、Esc 或右键撤离"
 	horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -66,6 +72,18 @@ func bind_hunt(player: Node2D, encounter: Node2D) -> void:
 func show_panel() -> void:
 	_watching = true
 	_clock = 0.0
+	_mix_level = 0.0
+	# Only duck this room's mix. Do not touch the player's bus settings.
+	_music = _player.get_parent().get_node_or_null("ThoraxMusic") as AudioStreamPlayer
+	if _music != null:
+		_music_db = _music.volume_db
+		_music_mode = _music.process_mode
+		_music.process_mode = Node.PROCESS_MODE_ALWAYS
+		_music.stream_paused = false
+	for actor in _encounter._actors_by_circuit.values():
+		if actor.hunt != null:
+			_sources.append(actor.hunt.fx)
+	_apply_mix()
 	# Dock on opening and keep the position fixed through all three attempts.
 	# This leaves the ground at the player's feet visible during actual attacks.
 	var screen := get_viewport_rect().size
@@ -101,11 +119,38 @@ func _layout() -> void:
 	offset_bottom = offset_top + 26.0 * scale_px
 
 
-func _physics_process(delta: float) -> void:
-	if not _watching:
-		return
+func _physics_process(_delta: float) -> void:
+	var delta: float = get_parent().CLOCK.real_delta()
 	_clock += delta
-	_update_directions()
+	_mix_level = get_parent().focus
+	if _watching:
+		_update_directions()
+	_apply_mix()
+	if not _watching and _mix_level <= 0.0:
+		_stop_mix()
+
+
+func _apply_mix() -> void:
+	var blend := smoothstep(0.0, 1.0, _mix_level)
+	if is_instance_valid(_music):
+		_music.volume_db = _music_db - 7.5 * blend
+	for source in _sources:
+		if is_instance_valid(source):
+			source.set_calibration_mix(blend)
+
+
+func _stop_mix() -> void:
+	set_physics_process(false)
+	_mix_level = 0.0
+	_apply_mix()
+	if is_instance_valid(_music):
+		_music.process_mode = _music_mode
+	_music = null
+	_sources.clear()
+
+
+func _exit_tree() -> void:
+	_stop_mix()
 
 
 func _update_directions() -> void:
@@ -173,11 +218,9 @@ func _draw_danger() -> void:
 
 func release_panel() -> void:
 	_watching = false
-	set_physics_process(false)
 	danger_directions.clear()
 	_obscured.clear()
 	_rim.queue_redraw()
-	get_parent().get_node("Shade").modulate.a = 0.0
 	_art.modulate.a = 0.7
 	hide()
 
@@ -186,6 +229,7 @@ func reset_feedback() -> void:
 	if not is_node_ready():
 		return
 	release_panel()
+	_stop_mix()
 	for child in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()

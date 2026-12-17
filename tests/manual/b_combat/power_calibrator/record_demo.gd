@@ -9,7 +9,10 @@ const ROOM := preload("res://tests/manual/b_combat/power_calibrator/deck.tscn")
 const SHOTS := [0, 1, 1, 2]
 const GOALS := [true, false, true, true]
 const EARLIEST := [2.58, 3.38, 4.31, 6.38]
-const DURATION := 11.0
+# Let the legacy slow patrol reach the switch before pulling, now that
+# calibration runs in bullet time. Keep all relative reel timings intact.
+const APPROACH := 5.9
+const DURATION := 11.0 + APPROACH
 const FRAME_SIZE := Vector2i(1920, 1080)
 
 var room
@@ -91,14 +94,14 @@ func _run() -> void:
 	var ticks := Engine.physics_ticks_per_second
 	for tick in ceili(ticks * DURATION):
 		elapsed = float(tick) / ticks
-		if not is_equal_approx(Engine.time_scale, 1.0) or paused:
-			errors.append("scene clock was altered")
+		if not panel.is_open() and (not is_equal_approx(Engine.time_scale, 1.0) or paused):
+			errors.append("scene clock leaked outside calibration")
 			break
-		if not opened and elapsed >= 0.5:
+		if not opened and elapsed >= APPROACH + 0.5:
 			opened = true
 			_tap(KEY_E)
 			print("OPEN t=", elapsed)
-		if attempts < SHOTS.size() and elapsed >= EARLIEST[attempts]:
+		if attempts < SHOTS.size() and elapsed >= APPROACH + EARLIEST[attempts]:
 			var reel: int = SHOTS[attempts]
 			if panel.current_reel() == reel and panel.is_lockable(reel) == GOALS[attempts]:
 				# Aim for the actual notch centre. The mistake also requires a

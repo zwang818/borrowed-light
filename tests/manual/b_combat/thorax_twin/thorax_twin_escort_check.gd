@@ -57,8 +57,13 @@ func run() -> void:
 	if passed:
 		passed = await check_dark_overlap_and_busy_reset()
 	stop_moving()
+	if physics_frame.is_connected(record_cover):
+		physics_frame.disconnect(record_cover)
 	room.queue_free()
 	await process_frame
+	for i in 12:
+		OS.delay_msec(10)
+		await process_frame
 	print("THORAX_TWIN_ESCORT_F6_", "PASS" if passed else "FAIL")
 	quit(0 if passed else 1)
 

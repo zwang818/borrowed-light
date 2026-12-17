@@ -1,75 +1,76 @@
 extends CanvasLayer
-## Replaceable switching-station puzzle. The rescue owns all world progression.
+## A relay commits one durable milestone. The rescue only takes over once the
+## closing animation has finished and this panel has released its own pause.
+signal committed
 signal solved
+signal closed(success: bool)
 
-const GOLD := Color("efc37b")
-const FLOW := Color("80ecd9")
+const DESIGN := Vector2(640, 360)
 const BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
-var board := Control.new()
 var complete := false
+var board := Node2D.new()
+var shade := ColorRect.new()
+var _time_control := preload("res://scenes/gameplay/interaction_time_controller.gd").new()
 
 
 func _ready() -> void:
 	layer = 28
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	hide()
-	var shade := ColorRect.new()
-	shade.color = Color("050c19ca")
-	shade.theme = preload("res://scenes/gameplay/inventory_theme.tres")
+	add_child(_time_control)
+	shade.name = "Shade"
+	shade.color = Color("03091063")
+	shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	shade.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var frame := PanelContainer.new()
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color("10212e")
-	plate.border_color = Color("bc915c")
-	plate.set_border_width_all(2)
-	plate.set_corner_radius_all(7)
-	plate.set_content_margin_all(18)
-	frame.add_theme_stylebox_override("panel", plate)
-	center.add_child(frame)
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 12)
-	frame.add_child(layout)
-	_build(layout)
-	var back := Button.new()
-	back.text = "返回"
-	back.pressed.connect(dismiss)
-	layout.add_child(back)
+	board.name = "Artwork"
+	board.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(board)
+	get_viewport().size_changed.connect(_fit_mechanism)
+	_fit_mechanism()
 
 
-func _caption(parent: Control, text: String, size: int, tint: Color) -> void:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", tint)
-	parent.add_child(label)
+func _fit_mechanism() -> void:
+	var size := get_viewport().get_visible_rect().size
+	var ratio := minf(size.x / DESIGN.x, size.y / DESIGN.y)
+	board.scale = Vector2.ONE * ratio
+	board.position = ((size - DESIGN * ratio) * 0.5).round()
 
 
-func _build(_layout: VBoxContainer) -> void:
-	pass
+func _open() -> bool:
+	if visible or complete or not _time_control.begin_pause(self):
+		return false
+	_fit_mechanism()
+	show()
+	board.queue_redraw()
+	return true
+
+
+func _commit() -> void:
+	if visible and not complete:
+		complete = true
+		committed.emit()
+
+
+func _finish() -> void:
+	if not visible or not complete:
+		return
+	_close(true)
+	solved.emit()
+
+
+func dismiss() -> void:
+	if visible and not complete:
+		_close(false)
 
 
 func reset() -> void:
 	complete = false
-	dismiss()
+	if visible:
+		_close(false)
 
 
-func dismiss() -> void:
-	if not visible or complete:
-		return
+func _close(success: bool) -> void:
 	hide()
-	get_tree().paused = false
-
-
-func _finish() -> void:
-	complete = true
-	await get_tree().create_timer(0.42).timeout
-	if not visible or not complete:
-		return
-	hide()
-	get_tree().paused = false
-	solved.emit()
+	_time_control.release()
+	closed.emit(success)

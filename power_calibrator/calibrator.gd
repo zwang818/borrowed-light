@@ -10,6 +10,7 @@ signal cue(event: StringName, reel: int)
 
 const REELS := 3
 const EPS := 0.0000001
+const CLOCK := preload("res://scenes/gameplay/interaction_time_controller.gd")
 const HOLD_SECONDS := 0.2
 const TRACKS := ["background", "reel_roll", "reel_locked", "lock_success", "lock_fail",
 	"mechanism_idle", "open", "power_on", "close", "cancel"]
@@ -26,6 +27,10 @@ var phase: StringName = &"hidden"
 ## The live hunt allows an escape until electrical contact, even mid-lever.
 ## The standalone animation bench retains its atomic final playback.
 var allow_emergency_release := false
+var interaction_time: CLOCK
+var focus := 0.0
+var _pulse := 1.0
+var _focus_shader: ShaderMaterial
 var _reels: Array[Reel] = []
 var _clips: Dictionary
 var _sheets: Dictionary[String, Texture2D] = {}
@@ -54,6 +59,27 @@ func _ready() -> void:
 	_art.draw.connect(_paint)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
+
+
+## Animation-only users retain seekable delta and do not change world time.
+func enable_interaction_time() -> void:
+	if interaction_time != null:
+		return
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_physics_priority = 100
+	interaction_time = CLOCK.new()
+	add_child(interaction_time)
+	_focus_shader = ShaderMaterial.new()
+	_focus_shader.shader = preload("res://power_calibrator/time_focus.gdshader")
+	$Shade.material = _focus_shader
+
+
+func _update_focus(delta: float) -> void:
+	var released := _committed or phase == &"cancel"
+	focus = clampf(focus + (-delta / CLOCK.EASE_OUT if released else delta / 0.15), 0.0, 1.0)
+	_pulse = minf(1.0, _pulse + delta / CLOCK.EASE_OUT)
+	_focus_shader.set_shader_parameter(&"focus", smoothstep(0.0, 1.0, focus))
+	_focus_shader.set_shader_parameter(&"pulse", _pulse)
 
 
 func _load_art() -> bool:
@@ -173,6 +199,8 @@ func open_panel(locked_count := 0) -> bool:
 	if not _loaded or is_open():
 		return false
 	reset_panel()
+	if interaction_time != null and not interaction_time.begin_breaker(self):
+		return false
 	for i in clampi(locked_count, 0, REELS):
 		_reels[i].state = &"reel_locked"
 		_reels[i].cursor = 0.0
@@ -184,6 +212,11 @@ func open_panel(locked_count := 0) -> bool:
 
 ## Forced teardown for checkpoint resets. No delayed closed or powered signals survive it.
 func reset_panel() -> void:
+	if interaction_time != null:
+		interaction_time.release()
+		focus = 0.0
+		_pulse = 1.0
+		_update_focus(0.0)
 	_session += 1
 	_generation += 1
 	phase = &"hidden"
@@ -211,6 +244,8 @@ func attempt_lock(i := -1) -> bool:
 	_feedback = i
 	_index = 0
 	_frame_age = 0.0
+	if success and interaction_time != null:
+		interaction_time.latch()
 	var generation := _generation
 	attempted.emit(i, success)
 	if generation == _generation:
@@ -235,6 +270,8 @@ func cancel_panel() -> bool:
 		var accepted := _reels[_feedback].state == &"lock_success"
 		_reels[_feedback].state = &"reel_locked" if accepted else &"stopped"
 		_feedback = -1
+	if interaction_time != null:
+		interaction_time.release()
 	_begin(&"cancel", first)
 	interrupted.emit()
 	return true
@@ -243,6 +280,11 @@ func cancel_panel() -> bool:
 func _input(event: InputEvent) -> void:
 	if not is_open() or (allow_emergency_release and (_committed or phase == &"cancel")):
 		return
+	if allow_emergency_release and can_cancel() and not event.is_echo():
+		for action in [&"move_left", &"move_right", &"move_up", &"move_down"]:
+			if event.is_action_pressed(action):
+				cancel_panel()
+				return
 	var lock := false
 	var cancel := false
 	if event is InputEventKey:
@@ -269,6 +311,8 @@ func _length(track: StringName) -> int:
 func _begin(next: StringName, index := 0) -> void:
 	_generation += 1
 	phase = next
+	if next == &"power_on" and interaction_time != null:
+		interaction_time.hold_lever()
 	_index = index
 	_frame_age = 0.0
 	_enter_frame()
@@ -290,6 +334,11 @@ func _enter_frame() -> void:
 		var event := StringName(item.event)
 		if track == &"power_on" and event == &"power_on" and not _committed:
 			_committed = true
+			if interaction_time != null:
+				interaction_time.powered()
+				_pulse = 0.0
+				var stop := _art.get_global_transform_with_canvas() * Vector2(269, 129)
+				_focus_shader.set_shader_parameter(&"source", stop / get_viewport().get_visible_rect().size)
 			powered.emit()
 			if generation != _generation:
 				return
@@ -299,6 +348,9 @@ func _enter_frame() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if interaction_time != null:
+		delta = CLOCK.real_delta()
+		_update_focus(delta)
 	# Consume each crossed frame edge, including multiple cue frames on a slow tick.
 	var session := _session
 	while delta > EPS and is_open() and _session == session:

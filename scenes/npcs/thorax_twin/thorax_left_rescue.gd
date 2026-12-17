@@ -123,13 +123,25 @@ var _farewell_confirmed := false
 var _shutdown_finished := false
 var _power_tween: Tween
 var _supply_length := 0.0
+var _supply_path := Curve2D.new()
+var _contacts := PackedFloat32Array()
+var _current_distance := -1.0
+var lit_connectors := 0
+var _relay := AudioStreamPlayer2D.new()
 var camera_focus := Vector2.INF
 
 
 func _ready() -> void:
+	_live_cable.draw.connect(_draw_connectors)
+	_relay.stream = preload("res://assets/audio/mechanicals/01_connector_seat.wav")
+	_relay.max_distance = 610.0
+	_relay.volume_db = -9
+	_rest_point.add_child(_relay)
 	add_child(sync_puzzle)
+	sync_puzzle.committed.connect(_on_mechanism_committed.bind(Phase.SYNC))
 	sync_puzzle.solved.connect(_on_synced)
 	add_child(puzzle)
+	puzzle.committed.connect(_on_mechanism_committed.bind(Phase.CALIBRATE))
 	puzzle.solved.connect(_on_calibrated)
 	add_child(interaction_cue)
 	interaction_cue.z_index = _objective.z_index
@@ -166,9 +178,15 @@ func configure(map: Node2D, player: CharacterBody2D, camera: Camera2D,
 	for i in cable.size():
 		cable[i] = _supply_cable.to_local(_core_cables.to_global(cable[i]))
 	_supply_cable.points = cable
-	_supply_length = 0.0
-	for index in range(1, cable.size()):
-		_supply_length += cable[index - 1].distance_to(cable[index])
+	_supply_path.clear_points()
+	for point in cable:
+		_supply_path.add_point(point)
+	_supply_length = _supply_path.get_baked_length()
+	_contacts.clear()
+	for mount in _core_cables.station_connectors():
+		var local := _supply_cable.to_local(_core_cables.to_global(mount))
+		_contacts.append(_supply_path.get_closest_offset(local))
+	_contacts.sort()
 	if dialogue_parent != null:
 		_dialogue.reparent(dialogue_parent, false)
 	restore_snapshot({})
@@ -205,6 +223,8 @@ func snapshot() -> Dictionary:
 
 func _stable_phase() -> Phase:
 	match phase:
+		Phase.CALIBRATE: return Phase.CLIMB if puzzle.complete else Phase.CALIBRATE
+		Phase.SYNC: return Phase.DECISION if sync_puzzle.complete else Phase.SYNC
 		Phase.WAKING: return Phase.CLIMB
 		Phase.TALK: return Phase.TALK_READY
 		Phase.JOIN: return Phase.SYNC
@@ -223,6 +243,7 @@ func restore_snapshot(data: Dictionary) -> void:
 	_power_tween = null
 	camera_focus = Vector2.INF
 	_supply_sound.stop()
+	_relay.stop()
 	_dialogue.close_dialogue()
 	_unlock_controls()
 	_interaction_held = false
@@ -262,6 +283,9 @@ func restore_snapshot(data: Dictionary) -> void:
 		_draw_supply_flow(1.0)
 	else:
 		_live_cable.clear_points()
+		_current_distance = -1
+		lit_connectors = 0
+		_live_cable.queue_redraw()
 	_meeting_point = _station.position + Vector2(45, 12)
 	var saved: Variant = data.get("meeting")
 	if saved is Array and saved.size() == 2 and typeof(saved[0]) in [TYPE_FLOAT, TYPE_INT] and typeof(saved[1]) in [TYPE_FLOAT, TYPE_INT]:
@@ -383,12 +407,32 @@ func _in_reach(target: Vector2) -> bool:
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
+func _on_mechanism_committed(expected: Phase) -> void:
+	# The relay is the save boundary. Do not move the camera, start a dialogue
+	# or consume the twin's energy while the panel still owns the screen.
+	if phase == expected:
+		snapshot_changed.emit()
+
+
+func close_puzzles_for_death() -> void:
+	var stable := _stable_phase()
+	if puzzle.visible or sync_puzzle.visible:
+		puzzle.reset()
+		sync_puzzle.reset()
+		_interaction_held = false
+		phase = stable
+
+
 func _on_calibrated() -> void:
+	if phase != Phase.CALIBRATE:
+		return
 	_interaction_held = false
 	_connect_backup_supply()
 
 
 func _on_synced() -> void:
+	if phase != Phase.SYNC:
+		return
 	_interaction_held = false
 	_set_phase(Phase.DECISION)
 	_begin_dialogue()
@@ -508,6 +552,8 @@ func _connect_backup_supply() -> void:
 
 
 func _finish_power_flow() -> void:
+	if DisplayServer.get_name() != "headless":
+		_relay.play()
 	camera_focus = Vector2.INF
 	_unlock_controls()
 	_set_phase(Phase.CLIMB)
@@ -527,6 +573,12 @@ func _meet_player() -> void:
 
 func _draw_supply_flow(progress: float) -> void:
 	var length_left := progress * _supply_length
+	_current_distance = length_left
+	lit_connectors = 0
+	for offset in _contacts:
+		if offset > length_left + 0.01:
+			break
+		lit_connectors += 1
 	var cable := _supply_cable.points
 	var active := PackedVector2Array([cable[0]])
 	for index in range(1, cable.size()):
@@ -536,9 +588,33 @@ func _draw_supply_flow(progress: float) -> void:
 			break
 		active.append(cable[index])
 		length_left -= segment_length
+	if progress >= 1.0:
+		active = cable
 	_live_cable.points = active
+	_live_cable.queue_redraw()
 	if phase == Phase.WAKING:
 		camera_focus = _player.global_position.lerp(_rest_point.global_position, smoothstep(0, 1, progress))
+
+
+func _draw_connectors() -> void:
+	if _current_distance < 0.0:
+		return
+	for index in lit_connectors:
+		var at := _supply_path.sample_baked(_contacts[index]).round()
+		var just_lit := _current_distance - _contacts[index] < 32 and _current_distance < _supply_length
+		_live_cable.draw_rect(Rect2(at - Vector2(4, 3), Vector2(8, 6)), Color("083543"))
+		_live_cable.draw_rect(Rect2(at - Vector2(3, 2), Vector2(6, 4)), Color("25c9ba"))
+		_live_cable.draw_rect(Rect2(at - Vector2(2, 1), Vector2(4, 2)), Color("d5fffc"))
+		if just_lit:
+			_live_cable.draw_line(at - Vector2(0, 7), at + Vector2(0, 7), Color("b1fff6"), 2)
+	if _current_distance < _supply_length:
+		for i in 12:
+			var distance := _current_distance - i * 2.0
+			if distance < 0:
+				break
+			var at := _supply_path.sample_baked(distance).round()
+			var tint := Color("d8fffb") if i < 3 else Color("40f9df")
+			_live_cable.draw_rect(Rect2(at - Vector2(1, 2), Vector2(3, 4)), tint)
 
 
 func _lock_controls() -> void:

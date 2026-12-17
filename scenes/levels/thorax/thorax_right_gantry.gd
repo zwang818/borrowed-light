@@ -49,6 +49,20 @@ var _clamped := false
 var _operating := false
 var _anim_tween: Tween
 var _rounded_conduit := PackedVector2Array()
+var puzzle
+
+
+# Only the journey and the crane playtest install an interactive winch.
+# The art inspection map and finale retain the inexpensive static version.
+func setup_puzzle() -> void:
+	if puzzle != null:
+		return
+	puzzle = load("res://scenes/levels/thorax/gantry/gantry_controller.gd").new()
+	puzzle.name = "GantryController"
+	add_child(puzzle)
+	_trolley_layer.hide()
+	_baffle_layer.hide()
+	_queue_all()
 
 var _travel := 0.0:
 	set(value):
@@ -249,12 +263,27 @@ func _draw_trolley() -> void:
 
 
 func _draw_boom() -> void:
+	if puzzle != null:
+		# Extend the straight portion, then move the original cast end stop.
+		for i in 3:
+			var piece := Rect2(100, 0, 64, BOOM_SPLIT_Y)
+			var start := GANTRY_POS + Vector2(100 - (i + 1) * 64, 0) * GANTRY_SCALE
+			_boom_layer.draw_texture_rect_region(TOWER_TEX, Rect2(start, piece.size * GANTRY_SCALE), piece)
+		var cap := Rect2(0, 0, 100, BOOM_SPLIT_Y)
+		var pos := GANTRY_POS - Vector2(192 * GANTRY_SCALE.x, 0)
+		_boom_layer.draw_texture_rect_region(TOWER_TEX, Rect2(pos, cap.size * GANTRY_SCALE), cap)
+		var src := Rect2(100, 0, TOWER_SPLIT_X - 100.0, BOOM_SPLIT_Y)
+		var dst := Rect2(GANTRY_POS + src.position * GANTRY_SCALE, src.size * GANTRY_SCALE)
+		_boom_layer.draw_texture_rect_region(TOWER_TEX, dst, src)
+		return
 	var boom_src := Rect2(0.0, 0.0, TOWER_SPLIT_X, BOOM_SPLIT_Y)
 	var boom_dst := Rect2(GANTRY_POS, boom_src.size * GANTRY_SCALE)
 	_boom_layer.draw_texture_rect_region(TOWER_TEX, boom_dst, boom_src)
 
 
 func _draw_boom_indicators() -> void:
+	if puzzle != null:
+		return
 	if not _operating and not _baffle_moved:
 		return
 	var cx := lerpf(WEST_X, EAST_X, _travel)
@@ -287,6 +316,8 @@ func _draw_console_cable_indicators() -> void:
 func _draw_console() -> void:
 	_console_layer.draw_texture_rect(CONSOLE_BODY_TEX, Rect2(CONSOLE_POS, CONSOLE_SIZE), false)
 	var hx_px := lerpf(13.0, 25.0, _travel)
+	if puzzle != null and puzzle.active:
+		hx_px = 19.0 + 6.0 * clampf(puzzle.motion.vx / 95.0, -1.0, 1.0)
 	var handle_pos := CONSOLE_POS + Vector2(hx_px * GANTRY_SCALE.x, 13.0 * GANTRY_SCALE.y)
 	_console_layer.draw_texture_rect(CONSOLE_HANDLE_TEX, Rect2(handle_pos, HANDLE_SIZE), false)
 

@@ -3,26 +3,28 @@ extends "res://scenes/gameplay/thorax_level.gd"
 
 const PREVIEW_SPAWN := Vector2(680, 1490)
 
+class ResetInput extends Node:
+	func _input(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_P:
+			get_parent().reset_playtest()
+			get_viewport().set_input_as_handled()
+
 
 func _ready() -> void:
 	transfer_payload = {"state": {"assembled": true, "ammo": 5}}
 	await super._ready()
+	var shortcut := ResetInput.new()
+	shortcut.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(shortcut)
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_title("借光 · 左胸双清扫者护送灰盒")
 	reset_playtest()
 
 
-func _input(event: InputEvent) -> void:
-	if (entry_ready and event is InputEventKey and event.pressed and not event.echo
-			and event.physical_keycode == KEY_P):
-		reset_playtest()
-		get_viewport().set_input_as_handled()
-		return
-	super._input(event)
-
-
 func reset_playtest() -> void:
 	_reset_breaker()
+	left_rescue.close_puzzles_for_death()
+	_calibrated.clear()
 	_locked_reels.clear()
 	menus.close_and_resume()
 	left_rescue.reset()

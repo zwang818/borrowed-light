@@ -2,8 +2,10 @@ extends SceneTree
 ## Tests the Spine wreck, one-way handoff and right-chest inventory.
 
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
+const PANEL_INPUTS := preload("res://tests/manual/b_combat/thorax_interactions/panel_inputs.gd")
 const SALVAGE := preload("res://scenes/gameplay/thorax_salvage.gd")
 const MAP_PLAYER := preload("res://scenes/player/xiaoyi_map_player.gd")
+const DRIVER := "res://tests/manual/b_combat/thorax_gantry/gantry_driver.gd"
 const TITLE := "res://scenes/main.tscn"
 const MOVE_ACTIONS := [&"move_left", &"move_right", &"move_up", &"move_down"]
 
@@ -15,21 +17,6 @@ func _initialize() -> void:
 	run.call_deferred()
 
 
-func calibrate_breaker() -> void:
-	var panel = current_scene.calibrator
-	for tick in 540:
-		if not panel.is_open():
-			return
-		var reel: int = panel.current_reel()
-		if reel >= 0 and panel.is_lockable(reel):
-			for pressed: bool in [true, false]:
-				var event := InputEventKey.new()
-				event.physical_keycode = KEY_SPACE
-				event.pressed = pressed
-				root.push_input(event, true)
-		await physics_frame
-
-
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty():
@@ -37,13 +24,21 @@ func run() -> void:
 	if args.size() > 1 and args[1].ends_with(".png"):
 		capture_path = args[1]
 	var passed := await check_round_trip()
+	await finish_check("THORAX_SALVAGE_", passed)
+
+
+func finish_check(label: String, passed: bool) -> void:
 	move(Vector2.ZERO)
 	paused = false
 	if is_instance_valid(current_scene):
 		current_scene.queue_free()
 		await process_frame
+		# The mixer retires old music on its own real-time thread.
+		if DisplayServer.get_name() == "headless":
+			OS.delay_msec(90)
+			await process_frame
 	SAVE.erase(save_path)
-	print("THORAX_SALVAGE_", "PASS" if passed else "FAIL")
+	print(label, "PASS" if passed else "FAIL")
 	quit(0 if passed else 1)
 
 
@@ -119,6 +114,11 @@ func check_round_trip() -> bool:
 		chest.save_path = save_path
 		if (blocked or action == "取消") and not has_chip_only(SAVE.read_save(save_path)):
 			return false
+	await press(&"interact")
+	if not expect(SALVAGE.phase(chest.save_data) == SALVAGE.UNLOCKED and not chest.item_submission.visible
+			and not chest.gantry_session.active and not chest._advance_right(SALVAGE.MOVED),
+			"Repeated interaction cannot spend another chip or lift before ignition"):
+		return false
 	if not expect(SALVAGE.inventory_items(chest.save_data).is_empty() and not chest.player.has_thermal_module(), "Chip consumed, heat still locked"):
 		return false
 	chest.player.global_position = chest.objective.global_position
@@ -187,6 +187,27 @@ func solve_cooling(chest) -> bool:
 			return true
 		await process_frame
 	return expect(false, "Cooling flow did not finish")
+
+
+func solve_gantry() -> bool:
+	var chest = current_scene
+	if not await walk(chest.player, chest.objective.global_position, 12):
+		return false
+	await press(&"interact")
+	if not expect(paused and chest.gantry_session.active and SALVAGE.phase(chest.save_data) == SALVAGE.RUNNING
+			and not chest.cabinet.is_unlocked() and not chest._advance_right(SALVAGE.MOVED),
+			"Operating the crane keeps the bridge locked"):
+		return false
+	var driver = load(DRIVER).new()
+	if not await driver.solve(chest):
+		return false
+	if not await PANEL_INPUTS.wait_until(self, func(): return not chest.gantry_session.active, 180):
+		return false
+	var saved := SAVE.read_save(save_path)
+	return expect(not paused and chest.player.controls_enabled and chest.cabinet.is_unlocked()
+		and SALVAGE.phase(saved) == SALVAGE.MOVED and saved.snapshot.room.right_gantry.done
+		and saved.snapshot.room.right_gantry.pads.C == "drop" and not chest.item_acquisition.visible,
+		"Landing unlocks the cabinet and saves once, without auto-awarding the bridge")
 
 
 func check_part_awards(spine) -> bool:
@@ -271,6 +292,8 @@ func until(predicate: Callable) -> bool:
 	while Time.get_ticks_msec() < deadline:
 		if predicate.call():
 			return true
+		if DisplayServer.get_name() == "headless" and root.has_node("EntryLoading"):
+			OS.delay_msec(2)
 		await process_frame
 	return false
 

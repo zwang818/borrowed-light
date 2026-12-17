@@ -189,9 +189,24 @@ func _draw_deck_trim(rim: PackedVector2Array) -> void:
 
 const STATION_RUN := [Vector2(208, 602), Vector2(249, 625), Vector2(250, 665),
 	Vector2(345, 665), Vector2(372, 698)]
+const STATION_CLAMP := Vector2(303, 665)
+const COLLAR_OFFSET := 30
+const COLLAR_PITCH := 37
 
 func station_path() -> PackedVector2Array:
 	return _rounded(PackedVector2Array(STATION_RUN), 17.0)
+
+
+# Return the same attachment positions that the deck drawing places along the
+# rounded cable, including the rectangular service clamp and the terminal.
+func station_connectors() -> PackedVector2Array:
+	var path := station_path()
+	var mounts := PackedVector2Array()
+	for pair in _collars(path, STATION_CLAMP):
+		mounts.append(pair[0])
+	mounts.append(STATION_CLAMP)
+	mounts.append(path[-1])
+	return mounts
 
 func _draw_deck_connections() -> void:
 	_cable(PackedVector2Array([
@@ -201,7 +216,23 @@ func _draw_deck_connections() -> void:
 		Vector2(845, 303), Vector2(870, 335), Vector2(1042, 335),
 		Vector2(1070, 294), Vector2(1088, 267), Vector2(1098, 267),
 	]), Vector2(970, 335), _core_right_powered)
-	_cable(PackedVector2Array(STATION_RUN), Vector2(303, 665))
+	_cable(PackedVector2Array(STATION_RUN), STATION_CLAMP)
+
+
+func _collars(path: PackedVector2Array, clamp_anchor: Vector2) -> Array:
+	var attaches := []
+	for station in range(COLLAR_OFFSET, int(_run_length(path)) - 8, COLLAR_PITCH):
+		var remaining := float(station)
+		for i in range(1, path.size()):
+			var section := path[i] - path[i - 1]
+			if remaining > section.length():
+				remaining -= section.length()
+				continue
+			var center := path[i - 1] + section.normalized() * remaining
+			if center.distance_to(clamp_anchor) > 9.0:
+				attaches.append([center, section.normalized().orthogonal() * 4.6])
+			break
+	return attaches
 
 func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2, powered := false) -> void:
 	var path := _rounded(nodes, 17.0)
@@ -214,21 +245,12 @@ func _cable(nodes: PackedVector2Array, clamp_anchor: Vector2, powered := false) 
 		draw_polyline(run, SHADOW, 5.2)
 		draw_polyline(run, Color("2d3d58"), 3.0)
 		draw_polyline(highlight, Color("647893"), 0.7)
-	for station in range(30, int(_run_length(path)) - 8, 37):
-		var remaining_distance := float(station)
-		for i in range(1, path.size()):
-			var section := path[i] - path[i-1]
-			if remaining_distance > section.length():
-				remaining_distance -= section.length()
-				continue
-			var axis := section.normalized()
-			var center := path[i-1] + axis * remaining_distance
-			if center.distance_to(clamp_anchor) > 9.0:
-				var normal := axis.orthogonal() * 4.6
-				draw_line(center-normal,center+normal,SHADOW,4.5)
-				draw_line(center-normal,center+normal,Color("8a7257"),2.6)
-				draw_line(center-normal*0.65,center,Color("dabb84"),1.6)
-			break
+	for pair in _collars(path, clamp_anchor):
+		var center: Vector2 = pair[0]
+		var normal: Vector2 = pair[1]
+		draw_line(center-normal,center+normal,SHADOW,4.5)
+		draw_line(center-normal,center+normal,Color("8a7257"),2.6)
+		draw_line(center-normal*0.65,center,Color("dabb84"),1.6)
 	if powered:
 		var lit_tip := PackedVector2Array([path[0] + Vector2(0, 2.2)])
 		var remaining := INF if _core_illuminate_run else 55.0
