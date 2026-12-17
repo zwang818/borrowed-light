@@ -75,6 +75,27 @@ static func _clip(pcm: PackedByteArray) -> AudioStreamWAV:
 	return result
 
 
+func use_practice_score() -> void:
+	# The rehearsal cuts are local. Keep them paired and on the same beat grid.
+	var folder: String = get_script().resource_path.get_base_dir().path_join("music")
+	var track_path := folder.path_join("overture.wav")
+	var ending_path := folder.path_join("ending.wav")
+	if not ResourceLoader.exists(track_path) or not ResourceLoader.exists(ending_path):
+		return
+	var track := load(track_path) as AudioStreamWAV
+	var ending := load(ending_path) as AudioStreamWAV
+	if track == null or ending == null:
+		return
+	if (track.mix_rate != SAMPLE_RATE or track.loop_mode != AudioStreamWAV.LOOP_FORWARD
+			or track.loop_begin != int(LOOP_AT * SAMPLE_RATE) or track.loop_end != int(LOOP_END * SAMPLE_RATE)
+			or not is_equal_approx(track.get_length(), LOOP_END)
+			or ending.loop_mode != AudioStreamWAV.LOOP_DISABLED
+			or not is_equal_approx(ending.get_length(), END_AT - LOOP_END)):
+		return
+	song = track
+	outro = ending
+
+
 func _build_score() -> void:
 	# Both masters are already in the journey. Slice local copies once per
 	# arena so changing loop points cannot affect exploration or another room.
@@ -98,7 +119,8 @@ func _build_score() -> void:
 func bind_boss(room: Node) -> void:
 	super.bind_boss(room)
 	_boss = room.boss
-	_build_score()
+	if song == null or outro == null:
+		_build_score()
 	battle.stream = song
 	_outgoing.name = "OutgoingPhrase"
 	_outgoing.bus = bus

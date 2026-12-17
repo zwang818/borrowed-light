@@ -736,7 +736,20 @@ func _strike_events(before: float) -> void:
 				break
 
 
+func palm_weight() -> float:
+	if attack_name == &"hammer":
+		return B.HAMMER_WEIGHT[clampi(variant, 0, 2)]
+	return 1.14 if attack_name == &"bait" else 1.0
+
+
 func _heavy_impact(at: Vector2) -> void:
+	if form == Form.PALMS and attack_name in B.PALM_DROPS:
+		# The palm pass draws the contact on the deck. Keep the score's impact cue.
+		var weight := palm_weight()
+		effects.sound(&"impact", 0.84 / weight, -9.0)
+		effects.sound(&"steel", 0.74 / weight, -21.0)
+		room.request_shake(9.4 * weight, 0.26, Vector2(0.38, 1.0))
+		return
 	effects.trigger(&"palm_contact", at, 2.35)
 	effects.impact(at, true, true)
 	room.request_shake(5.5)

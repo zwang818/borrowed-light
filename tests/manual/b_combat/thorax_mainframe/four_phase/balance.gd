@@ -33,6 +33,8 @@ const LOCK := {
 const CRUSH_RADIUS := 84.0
 const CAPTURE_CUE := 0.62
 const IMPACT_RADII := {&"slam": 83.0, &"hammer": 67.0, &"bait": 96.0, &"heavy": 90.0, &"cannon": 105.0}
+const PALM_DROPS := [&"slam", &"hammer", &"bait"]
+const HAMMER_WEIGHT := [0.77, 0.87, 1.08]
 const SEAT_SEEK := 6.6
 # Heavy pulse only. Continued progress toward the right pad buys time to
 # reach it. A stationary player outside it gets a shot after the short tell.

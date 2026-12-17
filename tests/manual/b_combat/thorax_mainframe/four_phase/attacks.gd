@@ -484,6 +484,10 @@ func _draw() -> void:
 			draw_circle(orb, 18.0, WHITE)
 	# A full-width beam already shows the live strip. Avoid drawing the clipped
 	# deck polygon over it. The hot floor remains visible once the beam expires.
+	# During contact the animated hand covers this area. Keep the actual swept
+	# polygons for damage and F2, without painting a yellow disk over the fist.
+	if firing and palm_rendered and not service_palette and (name_id in B.PALM_DROPS or name_id in [&"sweep", &"clamp", &"cage"]):
+		return
 	var beam_visible := name_id in [&"eyes", &"service_laser"] or (name_id == &"search" and time < B.SEARCH_BEAM_TIME)
 	if not beam_visible:
 		for region in _live:

@@ -361,8 +361,31 @@ func check_combat_camera() -> void:
 					"Whole deck with no zoom pumping in form %d corner %d" % [form, corner])
 				var foot: Vector2 = (player.global_position - frame.position) * frame.zoom + viewport * 0.5
 				check(foot.y < viewport.y - 90.0 * scale and foot.y > 190.0 * scale, "Player clear of HUD and rear edge")
-	for attack in [&"clamp", &"search", &"eyes"]:
-		var form: int = {&"clamp":1, &"search":2, &"eyes":4}[attack]
+	# The full palm sequence shares one wide shot. Check the actual raised
+	# wrist, face, floor clearance and the transition to live collision.
+	for viewport: Vector2 in CAMERA_SIZES:
+		var first_frame := {}
+		for attack in [&"slam", &"sweep", &"cage", &"clamp", &"hammer", &"bait"]:
+			_lock(attack, deck.get_center(), 1)
+			var shot: Dictionary = room.camera_frame_for_size(viewport)
+			if first_frame.is_empty():
+				first_frame = shot
+			var extent: Vector2 = viewport / shot.zoom
+			var view := Rect2(shot.position - extent * 0.5, extent)
+			check(view.encloses(deck) and view.has_point(boss.rig.anchor(&"left_wrist"))
+				and view.has_point(boss.rig.anchor(&"right_wrist")), "Show windup and whole deck " + attack)
+			var eye_y: float = (boss.rig.anchor(&"eye", 0).y - view.position.y) * shot.zoom
+			check(eye_y >= 70.0 * viewport.y / 648.0 and (view.end.y - deck.end.y) * shot.zoom >= 40.0 * viewport.y / 648.0
+				and shot.zoom >= 0.30 * viewport.y / 648.0, "Face and player clear of margins " + attack)
+			stand(deck.end - Vector2(32, 32))
+			boss._start_strike()
+			var strike: Dictionary = room.camera_frame_for_size(viewport)
+			check(first_frame.position == strike.position and first_frame.zoom == strike.zoom
+				and shot.position == strike.position and shot.zoom == strike.zoom, "Stable palm sequence " + attack)
+			if attack in B.PALM_DROPS:
+				check(boss.rig.anchor(&"left_contact").distance_to(boss.target) < 0.5, "Hand lands on lock " + attack)
+	for attack in [&"search", &"eyes"]:
+		var form: int = 2 if attack == &"search" else 4
 		_lock(attack, deck.get_center(), form)
 		var locked: Dictionary = room.camera_frame_for_size(CAMERA_SIZES[0])
 		stand(deck.end - Vector2(32, 32))
