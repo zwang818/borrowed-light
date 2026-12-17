@@ -1,0 +1,97 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/manual/a_map/cradle/cradle.gd" id="1"]
+[ext_resource type="Texture2D" path="res://tests/manual/a_map/cradle/sanctuary.png" id="2"]
+[ext_resource type="PackedScene" path="res://tests/manual/a_map/cradle/armillary.glb" id="3"]
+[ext_resource type="Shader" path="res://tests/manual/a_map/cradle/chasm.gdshader" id="4"]
+[ext_resource type="Shader" path="res://tests/manual/a_map/cradle/radiance.gdshader" id="5"]
+[ext_resource type="Texture2D" path="res://tests/manual/b_combat/art/xiaoyi/xiaoyi_walk_8dir.png" id="6"]
+
+[ext_resource type="PackedScene" path="res://tests/manual/a_map/cradle/vault_gears.glb" id="gears"]
+[ext_resource type="Shader" path="res://tests/manual/a_map/cradle/behind.gdshader" id="mask"]
+
+[ext_resource type="Shader" path="res://tests/manual/a_map/cradle/traveller.gdshader" id="actor"]
+[sub_resource type="ShaderMaterial" id="traveller"]
+shader = ExtResource("actor")
+[sub_resource type="ViewportTexture" id="gear_view"]
+viewport_path = NodePath("Vault")
+[sub_resource type="ShaderMaterial" id="cutout"]
+shader = ExtResource("mask")
+shader_parameter/ring = true
+[sub_resource type="ShaderMaterial" id="chasm"]
+shader = ExtResource("4")
+[sub_resource type="ShaderMaterial" id="halo"]
+shader = ExtResource("5")
+[sub_resource type="ViewportTexture" id="live"]
+viewport_path = NodePath("Orbit")
+
+[node name="Cradle" type="Node2D"]
+script = ExtResource("1")
+texture_filter = 1
+
+[node name="Orbit" type="SubViewport" parent="."]
+own_world_3d = true
+transparent_bg = true
+size = Vector2i(1280,880)
+render_target_update_mode = 4
+
+[node name="Camera" type="Camera3D" parent="Orbit"]
+position = Vector3(0,0,10)
+projection = 1
+size = 4.4
+current = true
+
+[node name="Armillary" parent="Orbit" instance=ExtResource("3")]
+
+[node name="Vault" type="SubViewport" parent="."]
+own_world_3d = true
+transparent_bg = true
+size = Vector2i(1672,942)
+render_target_update_mode = 4
+
+[node name="Camera" type="Camera3D" parent="Vault"]
+position = Vector3(0,1.11,10)
+projection = 1
+size = 9.42
+current = true
+
+[node name="Train" parent="Vault" instance=ExtResource("gears")]
+
+[node name="Stage" type="Node2D" parent="."]
+[node name="Platform" type="Sprite2D" parent="Stage"]
+texture = ExtResource("2")
+material = SubResource("chasm")
+centered = false
+
+[node name="Gears" type="Sprite2D" parent="Stage"]
+centered = false
+texture = SubResource("gear_view")
+material = SubResource("cutout")
+
+[node name="Gyroscope" type="Sprite2D" parent="Stage"]
+position = Vector2(836,187)
+texture = SubResource("live")
+scale = Vector2(0.5,0.5)
+texture_filter = 2
+
+[node name="Light" type="ColorRect" parent="Stage"]
+offset_left = 416.0
+offset_top = -33.0
+offset_right = 1256.0
+offset_bottom = 627.0
+material = SubResource("halo")
+mouse_filter = 2
+
+[node name="Feet" type="Node2D" parent="Stage"]
+position = Vector2(836,822)
+[node name="Shadow" type="Polygon2D" parent="Stage/Feet"]
+color = Color(0.09,0.025,0.16,0.28)
+position = Vector2(0,4)
+scale = Vector2(0.84,0.25)
+[node name="Xiaoyi" type="Sprite2D" parent="Stage/Feet"]
+texture = ExtResource("6")
+region_enabled = true
+region_rect = Rect2(0,867,222,215)
+scale = Vector2(0.53,0.53)
+position = Vector2(0,-54)
+material = SubResource("traveller")
