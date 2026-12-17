@@ -36,8 +36,26 @@
 
 1. 在门左检修台提交左桥片，上杆亮起并自动接通右胸。
 2. 从中央甲板下沿向东走，依次拉右近、右远电闸。沿右远闸向东到吊臂台，插入芯片。到右侧发电罐注入一格弹压，空弹时用应急滴注。再按 E 点火，保持在罐前直到运行灯亮。
-3. 回吊臂控制台确认移板。吊臂自行完成抓取、横移和落位。到控制台西北侧取出右桥片，带回门左检修台按 E，确认插入下杆。取消提交时桥片留在背包里。
+3. 回吊臂控制台按 E 进入作业视角。手动吊运配重和钢板，恢复重载动力，将封锁板放稳在后排卸货位。离开控制台后向西北走到桥片柜前，按 E 取出右桥片，带回门左检修台确认插入下杆。取消提交时桥片留在背包里。
 4. 到门左检修台确认开战。击败总机后沿暖光走到北侧出口，可进入第四关安全落点。战后读档若回到胸腔，走到门后按 E 进入核心。
+
+## 右胸吊臂试玩
+
+打开 [gantry_playtest.tscn](../tests/manual/b_combat/thorax_gantry/gantry_playtest.tscn) 按 F6。发电罐已点火，小一站在控制台旁。按 E 开始，等吊车自检完成。前排与后排沿同一 X 坐标换轨，提升不足会碰到其他构件或机械限位。手柄在进入控制台后可操作吊臂。
+
+| 操作 | 键盘 | 手柄 |
+| --- | --- | --- |
+| 横移、升降 | A/D、W/S | 左摇杆或方向键 |
+| 扣住吊耳、放回地台 | 空格 | A |
+| 逆时针、顺时针各转 90° | Q/E | LB/RB |
+| 切换前后排 | Tab | Y |
+| 复位吊装布局 | 按住 R 0.8 秒 | 按住 X 0.8 秒 |
+| 离开控制台 | Esc | B |
+| 停滞 40 秒后查看提示 | H | Back |
+
+吊爪对准后按 S 到吊耳，再按空格扣合。按 W 提升，过重时卷扬机会卸力。移动到地台上方，出现青蓝四角标记后按空格放下。工作灯只照亮作业区。清扫者、地弧和限时照明在操作时冻结，离开后按原进度继续。
+
+F6 专用调试键为 F1 选阶段、F2 显示挂点和占地、F3 切换预览、F4 重播变形、P 重开试玩。F5 正式旅程从原有剧情进入。下方地图预览的数字键只用于独立美术检查。
 
 ## 独立预览
 
@@ -82,7 +100,7 @@
 
 右胸检修吊臂（`Art/RightGantry`）拆分为固定塔座（`TowerLayer`）、前景水平悬臂与滑轨（`BoomLayer` `z=11`）、可动滑车双爪（`TrolleyLayer` `z=10`）、重型装甲挡板（`BaffleLayer`）及地面落位垫（`PadLayer`），并在底座南侧凹位配设吊臂操作台（`ConsoleLayer`＋`Facilities/RightGantryConsoleBase`＋站位 `Markers/RightGantryConsole`）与沿右主电缆北侧接入塔座的地面控制线（`ConsoleCableLayer`）；流程可通过 `Art/RightGantry.set_gantry_state(baffle_moved, immediate = false)` 与 `is_baffle_moved()` / `is_animating()` 同步驱动操作台横推拨杆、控制线与状态灯并触发抓取→微升→沿横梁东移→落位→松爪动画；挡板原位与东侧落位区（`Reservations/RightBaffleDropZone` / `Markers/RightBaffleDropZone`，位于 `RightGantryBase` 与底灯 `C02` 以西）分别对应动态阻塞与遮光体 `RightBaffleOriginBlocker` 和 `RightBaffleDropBlocker`，F6 按 `5` 可实时预览整套往返移板效果。
 
-右桥片柜（`Art/RightBridgeCabinet` + `Markers/RightBridgeCabinet` + `Facilities/RightBridgeCabinetBase`）置于吊臂西侧格栅凹位正中 `Rect2(2070, 442, 92, 78)`（`CabinetLayer` `z=1`，位于挡板 `BaffleLayer` `z=2` 下方），水平镜像使线耳朝左接驳西来线路，底座采用与核心门右槽一致的**两道黄铜刻纹**；对外接口为 `Art/RightBridgeCabinet.set_cabinet_state(unlocked, taken)`、`set_interlock_powered(powered)`、`is_unlocked()` 与 `is_taken()`，F6 按 `6` 循环预览三态；[thorax_structure.gd](file:///Users/mac/GodotProjects/borrowed-light/scenes/levels/thorax/thorax_structure.gd) 已将原右胸核心主电缆从 `RightBridgeSocket` 收口接入该柜左下黄铜线耳（取消原中南侧冗余断尾）。
+右桥片柜（`Art/RightBridgeCabinet` + `Markers/RightBridgeCabinet` + `Facilities/RightBridgeCabinetBase`）置于吊臂西侧格栅凹位正中 `Rect2(2070, 442, 92, 78)`（`CabinetLayer` `z=1`，位于挡板 `BaffleLayer` `z=2` 下方），水平镜像使线耳朝左接驳西来线路，底座采用与核心门右槽一致的**两道黄铜刻纹**；对外接口为 `Art/RightBridgeCabinet.set_cabinet_state(unlocked, taken)`、`set_interlock_powered(powered)`、`is_unlocked()` 与 `is_taken()`，F6 按 `6` 循环预览三态；[thorax_structure.gd](../scenes/levels/thorax/thorax_structure.gd) 已将原右胸核心主电缆从 `RightBridgeSocket` 收口接入该柜左下黄铜线耳（取消原中南侧冗余断尾）。
 
 本版按概念图摆放南侧接收套筒、左侧配电筒组与设备岛、右侧检修吊架与设备列，以及北侧的封闭核心门和休眠总机。碰撞与遮光多边形按美术底座调整。吊架悬臂单独分层，角色从下方经过时会被臂端遮挡。中央开阔甲板及左右两侧均保留试走路线。1 格 = 32 世界单位，扣除实体占位的净地板约 **2393 格²**。
 

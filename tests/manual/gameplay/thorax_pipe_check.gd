@@ -8,10 +8,14 @@ func talk() -> void:
 		await press(&"interact")
 
 
-func use_at(point: Vector2) -> void:
-	current_scene.player.global_position = point + Vector2.DOWN * 15
+func use_at(point: Vector2, offset := 15.0) -> void:
+	current_scene.player.global_position = point + Vector2.DOWN * offset
 	await physics_frame
+	if current_scene.player.is_paralyzed():
+		await PANEL_INPUTS.wait_until(self, func(): return not current_scene.player.is_paralyzed(), 30)
 	await press(&"interact")
+	if current_scene.calibrator.is_open():
+		await PANEL_INPUTS.close_breaker(self, current_scene.calibrator)
 
 
 func reached(step: int, ticks := 300) -> bool:
@@ -50,8 +54,10 @@ func check_round_trip() -> bool:
 	if "breakers_only" in OS.get_cmdline_user_args():
 		for id in ["LeftNearSwitch", "LeftFarSwitch"]:
 			var marker = chest.map.get_node("Markers/" + id)
-			await use_at(marker.global_position)
-			if not expect(chest.lighting.is_switch_on(marker.object_id) and rescue.phase == phase.UNCOVER, "Early " + id):
+			# Approach the handles from the deck as in the four-circuit test.
+			await use_at(marker.global_position, 44.0)
+			if not expect(chest.lighting.is_switch_on(marker.object_id) and not chest.player.is_dead
+					and rescue.phase == phase.UNCOVER, "Early " + id):
 				return false
 		return true
 	var breaker = chest.map.get_node("Markers/TwinReleaseLever")
@@ -78,8 +84,8 @@ func check_round_trip() -> bool:
 	if not expect(not paused, "Cancel"):
 		return false
 	await press(&"interact")
-	for index in [0, 1, 2, 2, 2, 3, 4, 5, 5, 5]:
-		rescue.puzzle.buttons[index].pressed.emit()
+	if not await PANEL_INPUTS.solve_station(self, rescue.puzzle):
+		return false
 	if not await reached(phase.CLIMB, 300) or not expect(rescue._live_cable.points[-1].is_equal_approx(rescue._supply_cable.points[-1])
 			and not rescue.is_dialogue_open() and chest.player.controls_enabled and not rescue.twin.visible
 			and chest.status.label.text.contains("井口"), "Wait at powered shaft"):
@@ -125,12 +131,8 @@ func check_round_trip() -> bool:
 	await press(&"pause")
 	await press(&"interact")
 	await capture_frame()
-	for goal in [2,5,3]:
-		for tick in 260:
-			if panel._slot() == goal:
-				break
-			await process_frame
-		await press(&"interact")
+	if not await PANEL_INPUTS.solve_cores(self, panel):
+		return false
 	if not await reached(phase.DECISION):
 		return false
 	await talk()

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://core_synchronizer/core_synchronizer.gd" id="1_sync"]
+
+[node name="CoreSynchronizer" type="CanvasLayer"]
+script = ExtResource("1_sync")

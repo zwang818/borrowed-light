@@ -1,6 +1,7 @@
 extends SceneTree
 ## Auto-input captures. Only the fixtures explicitly marked as such select an initial foot position.
 const LEVEL := preload("res://scenes/gameplay/thorax_level.tscn")
+const PANEL_INPUTS := preload("res://tests/manual/b_combat/thorax_interactions/panel_inputs.gd")
 const ROUTE := preload("res://scenes/enemies/cleaner/cleaner_pathfinder.gd")
 const MOVE := [&"move_left", &"move_right", &"move_up", &"move_down"]
 var room
@@ -446,11 +447,18 @@ func rescue_run()->bool:
 	await ticks(4)
 	await dialogue()
 	if not await objective():return false
-	await ticks(24)
-	for index in [0,1,2,2,2,3,4,5,5,5]:
-		click(rescue.puzzle.buttons[index])
-		await ticks(10)
+	print("PIPE_START ", timer)
+	var pipe = rescue.puzzle
+	pipe.committed.connect(func(): print("PIPE_COMMIT ", timer, " F", pipe.phase_frame()), CONNECT_ONE_SHOT)
+	await ticks(132)
+	# Turn the newly filled inlet branch back once to show real drainage.
+	for index in [4, -4, 4, 8, 9, 10, 7, 15]:
+		if not await wait_for(func(): return pipe.phase == &"idle", 140): return false
+		PANEL_INPUTS.click_cell(self, pipe, absi(index), index < 0)
+		await ticks(96)
+	if not await wait_for(func(): return not pipe.visible, 400): return false
 	if not await wait_for(func():return rescue.phase==phase.CLIMB):return false
+	print("PIPE_END ", timer)
 	if not await objective():return false
 	await dialogue()
 	if not await wait_for(func():return rescue.phase==phase.TALK_READY):return false
@@ -458,11 +466,20 @@ func rescue_run()->bool:
 	await dialogue()
 	if not await wait_for(func():return rescue.phase==phase.SYNC,330):return false
 	if not await objective():return false
-	for slot in [2,5,3]:
-		if not await wait_for(func():return rescue.sync_puzzle._slot()==slot,270):return false
+	print("SYNC_START ", timer)
+	var sync = rescue.sync_puzzle
+	sync.committed.connect(func(): print("SYNC_COMMIT ", timer, " F", sync.phase_frame()), CONNECT_ONE_SHOT)
+	for round_index in 3:
+		if round_index == 1:
+			await ticks(68)
+			key(KEY_SPACE)
+			print("SYNC_MISS ", timer, " stage=", sync.stage)
+		if not await wait_for(func():return sync.can_sync() and sync.stage == round_index,350):return false
+		await ticks(6)
 		interact()
 		await ticks(6)
-	if not await wait_for(func():return rescue.phase==phase.DECISION,150):return false
+	if not await wait_for(func():return rescue.phase==phase.DECISION,250):return false
+	print("SYNC_END ", timer)
 	await dialogue()
 	return rescue.phase==phase.ESCORT
 

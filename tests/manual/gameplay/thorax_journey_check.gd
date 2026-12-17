@@ -3,6 +3,7 @@ extends SceneTree
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const TRANSITION := preload("res://scenes/ui/intro_cutscene/level_transition.gd")
+const PANEL_INPUTS := preload("res://tests/manual/b_combat/thorax_interactions/panel_inputs.gd")
 const PATH := "user://test_thorax_journey.json"
 const THORAX_CARD := "res://assets/loading/thorax.png"
 var failures: Array[String] = []
@@ -126,22 +127,25 @@ func run() -> void:
 	var saved := SAVE.read_save(PATH)
 	check(SAVE.resume_scene(saved) == SAVE.THORAX and "spine_complete" in saved.achievements,
 		"The playable landing commits a third-level save with the second-level achievement")
-	var marker: Marker2D = thorax.lighting._switches[0]
-	thorax.player.global_position = marker.global_position
+	# The left side is story-gated. Calibrate the available near breaker from
+	# its walkable side at ordinary speed rather than pulling the first marker.
+	Engine.time_scale = 1.0
+	var marker: Marker2D = thorax.map.get_node("Markers/RightNearSwitch")
+	thorax.player.global_position = marker.global_position + Vector2.DOWN * 44
 	await physics_frame
-	var interaction := InputEventAction.new()
-	interaction.action = &"interact"
-	interaction.pressed = true
-	root.push_input(interaction, true)
-	await process_frame
-	check(thorax.lighting.is_switch_on(marker.object_id), "The production interaction lights A's first circuit")
+	PANEL_INPUTS.key(self, KEY_E)
+	check(thorax.calibrator.is_open() and not thorax.lighting.is_switch_on(marker.object_id),
+		"First use opens the calibrator before supplying power")
+	check(await PANEL_INPUTS.close_breaker(self, thorax.calibrator) and thorax.lighting.is_switch_on(marker.object_id),
+		"The three contacts energize the right-near circuit")
 	var switch_id: String = marker.object_id
 	var saved_position: Vector2 = thorax.player.global_position
 	thorax.queue_free()
 	await process_frame
 	thorax = await continue_journey(SAVE.THORAX)
 	if thorax != null:
-		check(thorax.lighting.is_switch_on(switch_id) and thorax.player.pressure == 3 and thorax.player.health == 2
+		check(switch_id in thorax._calibrated and thorax.lighting.is_switch_on(switch_id)
+			and thorax.player.pressure == 3 and thorax.player.health == 2
 			and thorax.player.global_position.is_equal_approx(saved_position),
 			"Continue restores the third-level location, lighting and player state")
 		thorax.player.pressure = 0

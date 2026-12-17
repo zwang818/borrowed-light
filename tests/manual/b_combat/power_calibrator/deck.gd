@@ -1,5 +1,5 @@
 extends Node2D
-## Standalone left-chest fixture. The level and the actor keep ticking during calibration.
+## Standalone left-chest fixture. The panel owns real time, the deck uses world time.
 const PANEL := "res://power_calibrator/calibrator.tscn"
 const MEMORY := preload("res://power_calibrator/breaker_memory.gd")
 const CLOCK := preload("res://scenes/levels/thorax/timed_lighting.gd")
@@ -39,9 +39,14 @@ var powered := false
 var light_age := 0.0
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice := 0
+var _locks := 0
 
 
 func _ready() -> void:
+	# Keep only the local P shortcut and UI sounds alive through the hold.
+	for child in get_children():
+		child.process_mode = Node.PROCESS_MODE_PAUSABLE
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_fit_view()
 	get_viewport().size_changed.connect(_fit_view)
 	for marker in map.get_node("Markers").get_children():
@@ -69,6 +74,10 @@ func _ready() -> void:
 	player.died.connect(_on_failure)
 	panel = _make_panel()
 	add_child(panel)
+	panel.allow_emergency_release = true
+	panel.enable_interaction_time()
+	panel.attempted.connect(func(i, ok):
+		if ok: _locks = i + 1)
 	panel.powered.connect(_commit_power)
 	panel.closed.connect(_on_closed)
 	panel.cue.connect(_on_cue)
@@ -96,6 +105,7 @@ func reset_playtest() -> void:
 	for voice in _voices:
 		voice.stop()
 	panel.reset_panel()
+	_locks = 0
 	powered = false
 	light_age = 0.0
 	lighting.reset_lighting()
@@ -108,13 +118,13 @@ func reset_playtest() -> void:
 	cleaner.set_zone_lit(false)
 	cleaner.stalk_speed = 59.7
 	cleaner.retreat_speed = 292.0
-	cleaner.activation_distance = 130.0
+	cleaner.activation_distance = 473.0
 	pipe.set_warning(false)
 	_refresh_hint()
 
 
 func _physics_process(delta: float) -> void:
-	if not entry_ready:
+	if not entry_ready or get_tree().paused:
 		return
 	if powered:
 		light_age += delta
@@ -134,7 +144,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				if unlocked:
 					if _commit_power():
 						_on_cue(&"power_on", -1)
-				elif panel.open_panel():
+				elif panel.open_panel(_locks):
 					cleaner.activation_distance = 473.0
 					_refresh_hint()
 		KEY_P:
@@ -161,6 +171,8 @@ func _on_contact(_point: Vector2) -> void:
 
 
 func _on_failure() -> void:
+	for voice in _voices:
+		voice.stop()
 	panel.reset_panel()
 	_refresh_hint()
 

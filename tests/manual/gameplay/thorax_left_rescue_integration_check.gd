@@ -2,6 +2,7 @@ extends SceneTree
 ## Drives the formal journey through the Spine exit and the left Thorax rescue.
 
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
+const PANEL_INPUTS := preload("res://tests/manual/b_combat/thorax_interactions/panel_inputs.gd")
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const ROUTE := preload("res://scenes/enemies/cleaner/cleaner_pathfinder.gd")
 const TITLE := "res://scenes/main.tscn"
@@ -510,8 +511,8 @@ func check_wake_and_dialogue() -> bool:
 	if not await walk_near(rescue.get_objective_position()):
 		return false
 	await press(&"interact")
-	for index in [0, 1, 2, 2, 2, 3, 4, 5, 5, 5]:
-		rescue.puzzle.rotate_pipe(index)
+	if not expect(await PANEL_INPUTS.solve_station(self, rescue.puzzle), "Route the six pipe turns by clicking the actual discs"):
+		return false
 	if not await until(func(): return rescue.phase == phase.CLIMB, 300) or rescue.is_dialogue_open():
 		return false
 	if not await walk_near(rescue.get_objective_position()):
@@ -526,10 +527,8 @@ func check_wake_and_dialogue() -> bool:
 	if not await walk_near(rescue.get_objective_position()):
 		return false
 	await press(&"interact")
-	for goal in [2, 5, 3]:
-		if not await until(func(): return rescue.sync_puzzle._slot() == goal, 270):
-			return false
-		await press(&"interact")
+	if not expect(await PANEL_INPUTS.solve_cores(self, rescue.sync_puzzle), "Pulse both contacts together three times"):
+		return false
 	if not await until(func(): return rescue.phase == phase.DECISION, 100):
 		return false
 	return await finish_conversation() and rescue.phase == phase.ESCORT

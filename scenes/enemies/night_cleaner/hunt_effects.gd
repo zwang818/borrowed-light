@@ -26,6 +26,23 @@ var glare:=0.0
 var charging:=false
 var _scrape:=0.0
 var optics := ShaderMaterial.new()
+var _duck := 0.0
+var _tone := 1.0
+var _last_keys: Array[StringName] = [&"", &"", &"", &""]
+
+func set_calibration_mix(blend: float) -> void:
+	var next_duck := -6.0 * blend
+	var next_tone := lerpf(1.0, 0.86, blend)
+	for index in voices.size():
+		var voice := voices[index]
+		voice.volume_db += next_duck - _duck
+		if _last_keys[index] in [&"drag", &"step_l", &"step_r"]:
+			voice.pitch_scale *= next_tone / _tone
+		voice.process_mode = Node.PROCESS_MODE_ALWAYS if blend > 0 else Node.PROCESS_MODE_INHERIT
+		if blend > 0 and voice.stream_paused:
+			voice.stream_paused = false
+	_duck = next_duck
+	_tone = next_tone
 
 func setup(host,index:int) -> void:
 	actor=host
@@ -73,8 +90,9 @@ func play(key:StringName) -> void:
 	var v:=voices[slot]
 	var sample:Array=BANK[key]
 	v.stream=load("res://assets/audio/mechanicals/"+sample[0]+".wav")
-	v.pitch_scale=pitch*float(sample[2])
-	v.volume_db=float(sample[1])
+	_last_keys[slot] = key
+	v.pitch_scale = pitch * float(sample[2]) * (_tone if key in [&"drag", &"step_l", &"step_r"] else 1.0)
+	v.volume_db = float(sample[1]) + _duck
 	v.play()
 
 func reset() -> void:
@@ -111,14 +129,14 @@ func advance(delta:float,step:float,art,mode:StringName,exposure:float,kind:Stri
 	var distance:float=actor.global_position.distance_to(actor._target.global_position)
 	var close_level:float=-9.0 if actor._target.get_meta(&"calibrating",false) else -12.0
 	var volume:float=(close_level if distance<300 else -24.0) if dragging else -60.0
-	voices[3].volume_db=move_toward(voices[3].volume_db,volume,delta*118.0)
+	voices[3].volume_db=move_toward(voices[3].volume_db,volume + _duck,delta*118.0)
 	if dragging:
 		drag-=step
 		if drag<=0.0:
 			drag=66.0 if mode==&"chase" else 52.0
 			if not voices[3].playing:
 				play(&"drag")
-		voices[3].pitch_scale=pitch*clampf(step/delta/166.0,0.66,1.38)
+		voices[3].pitch_scale=pitch*clampf(step/delta/166.0,0.66,1.38)*_tone
 	if step_left<=0.0:
 		foot=not foot
 		play(&"step_l" if foot else &"step_r")
