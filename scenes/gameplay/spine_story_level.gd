@@ -104,6 +104,7 @@ var signals
 var illustrated_dialogue: ILLUSTRATED_DIALOGUE
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
 var _footsteps: FOOTSTEPS
+var deity_radio := preload("res://scenes/gameplay/spine_deity_radio.gd").new()
 var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
@@ -178,6 +179,7 @@ func _ready() -> void:
 	await super._ready()
 	hero().equip_revised_weapons(self)
 	entry_ready = false
+	add_child(deity_radio)
 	add_child(scatter_approach) # Own the base prompt even though this flow hides it.
 	scatter_approach.hide()
 	# The formal story defense owns damage/timing; keep B preview hazards separate.
@@ -500,6 +502,7 @@ func _process(delta: float) -> void:
 	hero().modulate = Color(0.62,0.83,0.92,0.82) if hero().has_protocol else Color.WHITE
 	_update_interaction_prompts()
 	_update_status(delta)
+	_update_deity_radio()
 	var art := map.get_node("SpineArt")
 	art.gate_reader.set_active(state.receipt_learned)
 	art.transfer_receiver.set_active(state.receipt_learned)
@@ -844,6 +847,24 @@ func _show_status_message(message: String, seconds := 2.5) -> void:
 	status_message = message
 	status_message_left = seconds
 	_update_status(0.0)
+
+func _update_deity_radio() -> void:
+	if hero().is_dead or busy:
+		deity_radio.clear()
+	elif hauler_first.active and hauler_first.health_hud.visible:
+		deity_radio.update_prompts(hauler_first.health_hud.tactical_prompt)
+	elif hauler_second.story_active:
+		var hud = hauler_second.chase_health_hud
+		if is_instance_valid(hud) and hud.visible:
+			deity_radio.update_prompts(hud.tactical_prompt, hud.refill_status)
+		elif status_notice.visible:
+			# Landing, crawling and assembly precede the health bar.
+			deity_radio.update_prompts(status_label.text.get_slice("\n", 0), status_label.text.get_slice("\n", 1))
+		else:
+			deity_radio.clear()
+	else:
+		deity_radio.clear()
+
 
 func _update_status(delta: float) -> void:
 	status_message_left = maxf(0.0, status_message_left - delta)

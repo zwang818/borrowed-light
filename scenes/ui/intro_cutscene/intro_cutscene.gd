@@ -42,14 +42,14 @@ signal intro_finished
 # show_hud     是否显示进入按钮
 # system_lines 系统警告文字数组（空=不弹）
 @export var frames: Array[Dictionary] = [
-	{   # 3. 神明（edge-tts Yunxi 云希 + Madness 氛围）
+	{   # 3. 神明（听筒通讯）
 		"illustration": preload("res://assets/backgrounds/intro_story/call-abdomen.webp"),
 		"mode": "click", "duration": 4.5,
 		"text": "神明：小一……传回来的那片绿，是什么？", "dialog_style": "warm",
 		"show_deity": true, "robot_action": "idle",
 		"show_hud": false,
 		"landscape_alpha": 1.0, "beast_alpha": 1.0, "robot_alpha": 1.0,
-		"voice": "res://assets/audio/voices/frame03_deity.wav",
+		"voice": "res://assets/audio/voices/deity/a01.wav",
 	},
 	{   # 4. 小一（DROID 机器人素材 + 字幕）
 		"illustration": preload("res://assets/backgrounds/intro_story/seed-abdomen.webp"),
@@ -68,7 +68,7 @@ signal intro_finished
 		"show_deity": true, "robot_action": "pulse",
 		"show_hud": false,
 		"landscape_alpha": 1.0, "beast_alpha": 1.0, "robot_alpha": 1.0,
-		"voice": "res://assets/audio/voices/frame05_deity.wav",
+		"voice": "res://assets/audio/voices/deity/a02.wav",
 	},
 	{   # 6. 神明
 		"illustration": preload("res://assets/backgrounds/intro_story/memory-abdomen.webp"),
@@ -77,7 +77,7 @@ signal intro_finished
 		"show_deity": true, "robot_action": "pulse",
 		"show_hud": false,
 		"landscape_alpha": 1.0, "beast_alpha": 1.0, "robot_alpha": 1.0,
-		"voice": "res://assets/audio/voices/frame06_deity.wav",
+		"voice": "res://assets/audio/voices/deity/a03.wav",
 	},
 	{   # 7. 系统警告 auto
 		"illustration": preload("res://assets/backgrounds/intro_story/entry-abdomen.webp"),
@@ -96,7 +96,7 @@ signal intro_finished
 		"show_deity": true, "robot_action": "walk_to_beast",
 		"show_hud": true,
 		"landscape_alpha": 1.0, "beast_alpha": 1.0, "robot_alpha": 1.0,
-		"voice": "res://assets/audio/voices/frame08_deity.wav",
+		"voice": "res://assets/audio/voices/deity/a04.wav",
 	},
 ]
 

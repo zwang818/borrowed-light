@@ -73,6 +73,31 @@ const LINES: Array[String] = [
 	"谢谢你回来，小一。勇敢向前吧，迎着光亮。你脚下那一点光，我还能替你留住。",
 ]
 
+# The opening call has its own five pages. Illustrated scenes share EFFECT_POINTS indices.
+const FIRST_CALL := [
+	preload("res://assets/audio/voices/deity/a05.wav"),
+	preload("res://assets/audio/voices/deity/a06.wav"),
+	preload("res://assets/audio/voices/deity/a07.wav"),
+	preload("res://assets/audio/voices/deity/a08.wav"),
+	preload("res://assets/audio/voices/deity/a09.wav"),
+]
+const SHOT_VOICES := {
+	1: preload("res://assets/audio/voices/deity/a10.wav"),
+	2: preload("res://assets/audio/voices/deity/a11.wav"),
+	4: preload("res://assets/audio/voices/deity/a12.wav"),
+	6: preload("res://assets/audio/voices/deity/a13.wav"),
+	7: preload("res://assets/audio/voices/deity/a14.wav"),
+	9: preload("res://assets/audio/voices/deity/a15.wav"),
+	38: preload("res://assets/audio/voices/deity/a16.wav"),
+	20: preload("res://assets/audio/voices/deity/a17.wav"),
+	42: preload("res://assets/audio/voices/deity/a18.wav"),
+	22: preload("res://assets/audio/voices/deity/a19.wav"),
+	24: preload("res://assets/audio/voices/deity/a20.wav"),
+	25: preload("res://assets/audio/voices/deity/a21.wav"),
+	26: preload("res://assets/audio/voices/deity/a22.wav"),
+}
+
+var _speech := AudioStreamPlayer.new()
 var page := 0
 var _token := -1
 var _elapsed := 0.0
@@ -101,6 +126,8 @@ func _ready() -> void:
 
 	_cue_player.volume_db = -8.0
 	add_child(_cue_player)
+	_speech.volume_db = -2.0
+	add_child(_speech)
 	_effect.shader = DIALOGUE_EFFECT
 	_art = TextureRect.new()
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -182,6 +209,7 @@ func present(token: int, dialogue: Array[String] = [], illustrations: Array[Text
 	set_process(true)
 
 func dismiss() -> void:
+	_speech.stop()
 	_cue_player.stop()
 	_cues = []
 	_token = -1
@@ -209,6 +237,8 @@ func _page_count() -> int:
 	return LINES.size() if _dialogue.is_empty() else _dialogue.size()
 
 func _show_page() -> void:
+	_speech.stop()
+	_cue_player.stop()
 	_elapsed = 0.0
 	_art.offset_left = 0
 	_art.offset_right = 0
@@ -219,6 +249,8 @@ func _show_page() -> void:
 		_art.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
 		_art.texture = FRAMES[page]
 		_subtitle.text = LINES[page]
+		_speech.stream = FIRST_CALL[page]
+		_speech.play()
 		_light.visible = page != 1
 		return
 	_light.hide()
@@ -232,7 +264,11 @@ func _show_page() -> void:
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_art.material = _effect
 	_subtitle.text = _dialogue[page]
-	_cue_player.stop()
+	# The password page includes Xiaoyi's line before the deity's reply.
+	if SHOT_VOICES.has(shot) and _subtitle.text.contains("神明："):
+		_speech.stream = SHOT_VOICES[shot]
+		_speech.play()
+	_cue_player.volume_db = -14.0 if _speech.playing else -8.0
 	if page < _cues.size():
 		_cue_player.stream = _cues[page]
 		_cue_player.play()
