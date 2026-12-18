@@ -1,16 +1,20 @@
 extends RefCounted
-## Right-chest progression starts with the two parts carried from Spine.
+## Right-chest progression starts with the startup chip carried from Spine.
 
 const CATALOG := preload("res://scenes/gameplay/inventory_items.gd")
 const PARTS_COLLECTED := "parts_collected"
 const UNLOCKED := "unlocked"
+const SEEK_MODULE := "seek_module"
+const COOLING := "cooling"
+const COOLED := "cooled"
+const MODULE := "module"
 const FILLED := "filled"
 const RUNNING := "running"
 const MOVED := "moved"
 const CARRYING := "carrying"
 const READY := "ready"
 const OPEN := "open"
-const ORDER := [PARTS_COLLECTED, UNLOCKED,
+const ORDER := [PARTS_COLLECTED, UNLOCKED, SEEK_MODULE, COOLING, COOLED, MODULE,
 	FILLED, RUNNING, MOVED, CARRYING, READY, OPEN]
 
 
@@ -42,7 +46,8 @@ static func inventory_items(data: Dictionary) -> Array[StringName]:
 		items.append(CATALOG.LEFT_BRIDGE)
 	if phase(data) == PARTS_COLLECTED:
 		items.append(CATALOG.STARTUP_CHIP)
-	items.append(CATALOG.THERMAL_MODULE)
+	if reached(data, MODULE):
+		items.append(CATALOG.THERMAL_MODULE)
 	if phase(data) == CARRYING:
 		items.append(CATALOG.RIGHT_BRIDGE)
 	return items

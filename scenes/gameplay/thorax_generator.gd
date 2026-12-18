@@ -22,12 +22,17 @@ func _draw() -> void:
 	var steel := Color("35445c")
 	var edge := Color("65748b")
 	var lamp := [Color("415464"), Color("51c6df"), Color("ffb448")][state] as Color
-	# Return line under the tank. The bands locate the hot port even in darkness.
+	# Run behind the gantry console's right port at map position (2517, 624).
 	var line := PackedVector2Array([Vector2(-18,-30), Vector2(-30,-30),
-		Vector2(-35,-25), Vector2(-35,-4), Vector2(-40,1), Vector2(-51,1)])
+		Vector2(-35,-25), Vector2(-35,-4), Vector2(-40,1), Vector2(-62,1),
+		Vector2(-70,-7), Vector2(-70,-83), Vector2(-78,-91), Vector2(-108,-91)])
 	draw_polyline(line, rim, 7)
-	draw_polyline(line, Color("75412a"), 4)
-	draw_polyline(line, Color("c1864d"), 1)
+	var powered := state == PLAYER.GeneratorState.RUNNING
+	draw_polyline(line, Color("edaa57") if powered else Color("75412a"), 4)
+	draw_polyline(line, Color("ffe4af") if powered else Color("c1864d"), 1)
+	for y in [-72, -26]:
+		draw_rect(Rect2(-75,y,10,5), rim)
+		draw_rect(Rect2(-74,y,8,2), edge)
 	for y in [-23, -10]:
 		draw_rect(Rect2(-40,y,10,5), rim)
 		draw_rect(Rect2(-39,y,8,2), edge)

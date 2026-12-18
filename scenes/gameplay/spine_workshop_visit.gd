@@ -161,7 +161,6 @@ func _inventory_items() -> Array[StringName]:
 		items.append(ITEMS.SCATTER_BLUEPRINT)
 	if flow_state.hauler_parts_collected:
 		items.append(ITEMS.STARTUP_CHIP)
-		items.append(ITEMS.THERMAL_MODULE)
 	return items
 
 func _on_blueprint_submitted(item: StringName) -> void:

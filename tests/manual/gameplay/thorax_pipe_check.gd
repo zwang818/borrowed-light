@@ -88,7 +88,7 @@ func check_round_trip() -> bool:
 		return false
 	if not await reached(phase.CLIMB, 300) or not expect(rescue._live_cable.points[-1].is_equal_approx(rescue._supply_cable.points[-1])
 			and not rescue.is_dialogue_open() and chest.player.controls_enabled and not rescue.twin.visible
-			and chest.status.label.text.contains("井口"), "Wait at powered shaft"):
+			and chest.status.label.text.contains("井口") and chest.status.label.text.contains("启动检修平台"), "Wait at powered shaft"):
 		return false
 	await press(&"interact")
 	if rescue.is_dialogue_open() or not await save_and_continue(SAVE.THORAX):
@@ -98,7 +98,8 @@ func check_round_trip() -> bool:
 	if not expect(rescue.phase == phase.CLIMB and not rescue.is_dialogue_open() and not rescue.twin.visible, "Resume before assist"):
 		return false
 	await use_at(rescue._rest_point.global_position + Vector2.DOWN * 25)
-	if not expect(rescue._dialogue.illustration.visible and not rescue.twin.visible, "Assist at shaft"):
+	if not expect(rescue._dialogue.illustration.visible and rescue._dialogue.illustration.powered
+			and not rescue.twin.visible, "Start lift at shaft"):
 		return false
 	await talk()
 	if not expect(rescue.phase == phase.TALK_READY and rescue.twin.visible and rescue.is_interaction_available(), "Arrive beside player"):

@@ -16,6 +16,7 @@ func run() -> void:
 	var passed := await _route()
 	if not passed and is_instance_valid(player):
 		printerr("Stopped at ", player.global_position, " health=", player.health, " paused=", paused)
+	Input.action_release(&"b_sprint")
 	stop_moving()
 	paused = false
 	if recording:
@@ -53,13 +54,18 @@ func _route() -> bool:
 	if not await _submit() or not room.right_control_powered:
 		return false
 	_mark("LEFT_SUBMITTED")
-	# Use the open deck below the cabinet. A powered but unoperated crane must
-	# leave a walkable route between the service console and the right lever.
-	if not await walk_near(Vector2(1860, 722), 18) or not await walk_near(Vector2(2170,709), 18):
-		return false
+	Input.action_press(&"b_sprint")
+	for point in [Vector2(1412,865), Vector2(1425,1322), Vector2(1906,1292), Vector2(2085,1194)]:
+		if not await walk_local(point):
+			return false
 	if not await operate_breaker():
 		return false
-	if not await _use(SALVAGE.UNLOCKED) or not await _use(SALVAGE.FILLED):
+	for point in [Vector2(2265,1181), Vector2(2337,1010), Vector2(2337,835), Vector2(2170,709)]:
+		if not await walk_local(point):
+			return false
+	if not await operate_breaker():
+		return false
+	if not await _use(SALVAGE.UNLOCKED) or not await _recover_module() or not await _use(SALVAGE.FILLED):
 		return false
 	_mark("FILLED")
 	if not await _use(SALVAGE.RUNNING) or not expect(player.pressure == 2, "Fuel once"):
@@ -89,6 +95,7 @@ func _route() -> bool:
 		return false
 	if not await _use(SALVAGE.READY):
 		return false
+	Input.action_release(&"b_sprint")
 	_mark("READY")
 	if not expect(room.cabinet.is_taken() and SALVAGE.inventory_items(room.save_data) == [&"thermal_module"], "Both rods seated"):
 		return false
@@ -116,12 +123,11 @@ func _wreck() -> bool:
 		return false
 	await ticks(40)
 	await press(&"interact")
-	for item in [&"startup_chip", &"thermal_module"]:
-		if not expect(spine.item_acquisition.visible and item in spine._inventory_items(), "Salvage " + item):
-			return false
-		_mark(item)
-		await ticks(68)
-		await press(&"pause")
+	if not expect(spine.item_acquisition.visible and spine._inventory_items() == [&"startup_chip"], "Salvage only the startup chip"):
+		return false
+	_mark("startup_chip")
+	await ticks(68)
+	await press(&"pause")
 	var exit: Vector2 = spine.anchor("ThoraxEntry")
 	for tick in 600:
 		if spine.thorax_transfer_pending:
@@ -132,6 +138,32 @@ func _wreck() -> bool:
 	if not expect(spine.thorax_transfer_pending, "Walk to the chest exit " + str(exit)):
 		return false
 	return await wait_for_scene(SAVE.THORAX) and use_current_thorax()
+
+
+func _recover_module() -> bool:
+	if not await _use(SALVAGE.SEEK_MODULE) or not await walk_local(Vector2(2490,730)) or not await _use(SALVAGE.COOLING):
+		return false
+	for point in [Vector2(2320,835), Vector2(2320,1044)]:
+		if not await walk_local(point):
+			return false
+	if not await walk_near(room.objective.global_position, 16):
+		return false
+	await press(&"interact")
+	if not expect(room.cooling.visible and paused, "Operate the twin tanks"):
+		return false
+	for index in [0, 2, 5, 2, 0, 2]:
+		await click(room.cooling.controls[index])
+	await click(room.cooling.start)
+	if not await until(func(): return SALVAGE.phase(room.save_data) == SALVAGE.COOLED and room.objective.visible, 180):
+		return false
+	_mark("COOLED")
+	if not await walk_local(Vector2(2320,1044)) or not await walk_local(Vector2(2320,835)):
+		return false
+	if not await _use(SALVAGE.MODULE) or not room.item_acquisition.visible or not player.has_thermal_module():
+		return false
+	await press(&"pause")
+	_mark("MODULE")
+	return await walk_local(Vector2(2490,730))
 
 
 func _submit() -> bool:
@@ -146,6 +178,10 @@ func _submit() -> bool:
 func _use(next: String) -> bool:
 	if not await walk_near(room.objective.global_position, 16):
 		return false
+	if next == SALVAGE.UNLOCKED:
+		await press(&"interact")
+		if not expect(not paused and room.status.visible and not room.item_submission.visible, "First press only hints"):
+			return false
 	if next in [SALVAGE.UNLOCKED, SALVAGE.READY]:
 		if not await _submit():
 			return false

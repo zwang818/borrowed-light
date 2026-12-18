@@ -387,7 +387,7 @@ func _on_hauler_second_defeated(broken_valves: int) -> void:
 	_mark_hauler_second_roster_cleared()
 	$Camera2D.offset = Vector2.ZERO
 	if _save_progress(false):
-		_show_status_message("回流清运机已停机。检查残骸，取出启动芯片和热工模块。")
+		_show_status_message("回流清运机已停机。检查残骸，取出启动芯片。")
 
 func _make_door(marker: Node2D) -> void:
 	var door = preload("res://scenes/gameplay/spine_flow_gate.gd").new()
@@ -784,7 +784,7 @@ func _interaction_candidates() -> Dictionary:
 	if not exit_gate.is_open and not exit_gate.opening:
 		candidates["ExitTerminal"] = "接入胸腔终端"
 	if _hauler_second_done() and not state.hauler_parts_collected:
-		candidates["HaulerSalvage"] = "从清运机残骸拆取零件"
+		candidates["HaulerSalvage"] = "从清运机残骸拆取启动芯片"
 	return candidates
 
 func _can_interact() -> bool:
@@ -897,7 +897,7 @@ func _interact(key: String) -> void:
 				return
 			hero().pulse_gun.cancel()
 			hero().velocity = Vector2.ZERO
-			item_acquisition.dismissed.connect(_present_thermal_module, CONNECT_ONE_SHOT)
+			item_acquisition.dismissed.connect(_show_status_message.bind("启动芯片已取得。前往胸腔闸门。"), CONNECT_ONE_SHOT)
 			item_acquisition.present(ITEMS.STARTUP_CHIP)
 		"MaintenanceHatch":
 			if not state.first_fall:
@@ -952,11 +952,6 @@ func _open_maintenance_hatch() -> void:
 	map.set_service_passage_state(map.ServicePassage.OPEN, true)
 	menus.unlock_achievement("spine_hatch")
 	_save_progress(false)
-
-
-func _present_thermal_module() -> void:
-	item_acquisition.dismissed.connect(_show_status_message.bind("零件已取得。前往胸腔闸门。"), CONNECT_ONE_SHOT)
-	item_acquisition.present(ITEMS.THERMAL_MODULE)
 
 
 func _enter_return_duct() -> void:
@@ -1116,7 +1111,6 @@ func _inventory_items() -> Array[StringName]:
 		items.append(ITEMS.SCATTER_BLUEPRINT)
 	if state.hauler_parts_collected:
 		items.append(ITEMS.STARTUP_CHIP)
-		items.append(ITEMS.THERMAL_MODULE)
 	return items
 
 func _toggle_inventory() -> bool:

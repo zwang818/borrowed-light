@@ -14,8 +14,6 @@ const CATEGORIES := {
 	KEY_PART: "关键零件",
 }
 
-const BRIDGE_IMAGE := preload("res://assets/sprites/environment/thorax/parts/core_bridge_cartridge.png")
-
 const ITEMS := {
 	LASER_BLUEPRINT: {
 		"name": "激光图纸",
@@ -34,29 +32,29 @@ const ITEMS := {
 	STARTUP_CHIP: {
 		"name": "启动芯片",
 		"category": KEY_PART,
-		"image": preload("res://assets/sprites/ui/startup_chip.svg"),
+		"image": preload("res://assets/sprites/ui/startup_chip.png"),
 		"acquisition_info": "用于解除吊臂机械锁",
 		"description": "从停机的回流清运机上拆下。用于解除右胸检修吊臂的机械锁。",
 	},
 	LEFT_BRIDGE: {
 		"name": "左桥片",
 		"category": KEY_PART,
-		"image": BRIDGE_IMAGE,
+		"image": preload("res://assets/sprites/ui/left_bridge.png"),
 		"acquisition_info": "用于门左检修台的上杆",
 		"description": "隔离舱关闭后取得。插入门左检修台的上杆。",
 	},
 	RIGHT_BRIDGE: {
 		"name": "右桥片",
 		"category": KEY_PART,
-		"image": BRIDGE_IMAGE,
+		"image": preload("res://assets/sprites/ui/right_bridge.png"),
 		"acquisition_info": "用于门左检修台的下杆",
 		"description": "吊臂移开挡板后取得。插入门左检修台的下杆。",
 	},
 	THERMAL_MODULE: {
 		"name": "热工模块",
 		"category": KEY_PART,
-		"image": preload("res://assets/sprites/ui/thermal_module.svg"),
+		"image": preload("res://assets/sprites/ui/thermal_module.png"),
 		"acquisition_info": "用于发电罐点火",
-		"description": "从停机的回流清运机上拆下。用于点火启动右胸发电罐。",
+		"description": "从冷却后的右胸热能交换器中取出。用于点火启动发电罐。",
 	},
 }

@@ -96,6 +96,7 @@ func _ready() -> void:
 	rig.enhanced_gait = true
 	rig.relaxed_walk_arms = true
 	rig.dynamic_walk_preview = true
+	player.setup_movement_feedback(rig, true)
 	player.facing.add_child(rig)
 	while not rig.preparation_complete:
 		await get_tree().process_frame

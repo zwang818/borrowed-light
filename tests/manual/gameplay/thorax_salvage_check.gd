@@ -53,7 +53,7 @@ func check_round_trip() -> bool:
 		return false
 	var migrated := SAVE.read_save(save_path)
 	if not expect(migrated.scene == SAVE.THORAX and not migrated.has("thorax_flow") and not migrated.has("spine_departure")
-			and migrated.snapshot.room.thorax_twin.phase == "COMPLETE" and has_both_parts(migrated), "Migrate old visit"):
+			and migrated.snapshot.room.thorax_twin.phase == "COMPLETE" and has_chip_only(migrated), "Migrate old visit"):
 		return false
 	data.spine_flow.completed = false
 	data.spine_flow.hauler_second_cleared = false
@@ -80,14 +80,14 @@ func check_round_trip() -> bool:
 	if not await save_and_continue(SAVE.SPINE):
 		return false
 	spine = current_scene
-	if not expect(spine.salvage_wreck.visible and spine._inventory_items().size() == 2 and not spine._interaction_candidates().has("HaulerSalvage"), "No duplicate pickup"):
+	if not expect(spine.salvage_wreck.visible and spine._inventory_items() == [&"startup_chip"] and not spine._interaction_candidates().has("HaulerSalvage"), "No duplicate pickup"):
 		return false
 	spine.hero().global_position = spine.anchor("ThoraxEntry")
 	if not await wait_scene(SAVE.THORAX):
 		return false
 	var chest = current_scene
 	var saved := SAVE.read_save(save_path)
-	if not expect(saved.spine_flow.hauler_parts_collected and has_both_parts(saved) and not saved.has("spine_departure") and not saved.has("thorax_flow")
+	if not expect(saved.spine_flow.hauler_parts_collected and has_chip_only(saved) and not saved.has("spine_departure") and not saved.has("thorax_flow")
 			and not chest.map.has_node("Markers/SpineServicePassage") and not chest.gantry.control_powered, "Direct handoff"):
 		return false
 	chest.left_rescue.restore_snapshot({"phase": "SEAT_BRIDGE"})
@@ -101,6 +101,8 @@ func check_round_trip() -> bool:
 	for attempt in 3:
 		var action := "取消" if attempt == 0 else "确认提交"
 		await press(&"interact")
+		if attempt == 0 and not await read_chip_monologue(chest):
+			return false
 		if not expect(chest.item_submission.visible and chest.item_submission._required_item == SALVAGE.CATALOG.STARTUP_CHIP,
 				"Only request the chip at the console"):
 			return false
@@ -110,15 +112,81 @@ func check_round_trip() -> bool:
 		if not click_button(chest.item_submission, action):
 			return false
 		chest.save_path = save_path
-		if (blocked or action == "取消") and not has_both_parts(SAVE.read_save(save_path)):
+		if (blocked or action == "取消") and not has_chip_only(SAVE.read_save(save_path)):
 			return false
-	if not expect(SALVAGE.inventory_items(SAVE.read_save(save_path)) == [&"thermal_module"]
-			and chest.player.has_thermal_module(), "Submit only the startup chip"):
+	await press(&"interact")
+	if not expect(SALVAGE.phase(chest.save_data) == SALVAGE.UNLOCKED and not chest.item_submission.visible
+			and not chest.gantry_session.active and not chest._advance_right(SALVAGE.MOVED),
+			"Repeated interaction cannot spend another chip or lift before ignition"):
+		return false
+	if not expect(SALVAGE.inventory_items(chest.save_data).is_empty() and not chest.player.has_thermal_module(), "Chip consumed, heat still locked"):
+		return false
+	chest.player.global_position = chest.objective.global_position
+	await physics_frame
+	await press(&"interact")
+	if not expect(SALVAGE.phase(chest.save_data) == SALVAGE.SEEK_MODULE, "Inspect generator"):
+		return false
+	chest.player.global_position = chest.objective.global_position
+	await physics_frame
+	await press(&"interact")
+	if not expect(SALVAGE.phase(chest.save_data) == SALVAGE.COOLING, "Inspect hot rack"):
+		return false
+	chest.player.global_position = chest.objective.global_position
+	await physics_frame
+	await press(&"interact")
+	if not expect(chest.cooling.visible and paused, "Open cooling panel"):
+		return false
+	await capture_frame()
+	await press(&"pause")
+	if not expect(not paused and not chest.cooling.visible, "Cancel cooling"):
 		return false
 	await press(&"interact")
-	return expect(SALVAGE.phase(chest.save_data) == SALVAGE.UNLOCKED and not chest.item_submission.visible
-			and not chest.gantry_session.active and not chest._advance_right(SALVAGE.MOVED),
-			"Repeated interaction cannot spend another chip or lift before ignition")
+	if not await solve_cooling(chest):
+		return false
+	if not await save_and_continue(SAVE.THORAX):
+		return false
+	chest = current_scene
+	if not expect(chest.cooling_line.progress == 1.0 and not chest.player.has_thermal_module(), "Resume cooled rack"):
+		return false
+	chest.player.global_position = chest.objective.global_position
+	await physics_frame
+	chest.save_path = save_path.path_join("blocked.json")
+	await press(&"interact")
+	chest.save_path = save_path
+	if not expect(SALVAGE.phase(chest.save_data) == SALVAGE.COOLED and not chest.player.has_thermal_module(), "Failed pickup stays available"):
+		return false
+	await press(&"interact")
+	if not expect(chest.item_acquisition.visible and chest.player.has_thermal_module(), "Take module"):
+		return false
+	await press(&"pause")
+	if not await save_and_continue(SAVE.THORAX):
+		return false
+	return expect(SALVAGE.inventory_items(SAVE.read_save(save_path)) == [&"thermal_module"]
+			and current_scene.player.has_thermal_module(), "Restore module")
+
+
+func read_chip_monologue(chest) -> bool:
+	if not expect(not paused and chest.player.controls_enabled and chest.status.visible
+			and chest.status.label.text.contains("启动芯片") and not chest.item_submission.visible, "Nonblocking chip hint"):
+		return false
+	await press(&"interact")
+	return expect(paused and not chest.status.visible and chest.item_submission.visible, "Second press opens chip submission")
+
+
+func solve_cooling(chest) -> bool:
+	var panel = chest.cooling
+	if not expect(panel.visible and panel.start.disabled, "Need four units"):
+		return false
+	for index in [0, 2, 5, 2, 0, 2]:
+		panel.controls[index].pressed.emit()
+	if not expect(panel.liters == [4, 3] and not panel.start.disabled, "Measured four units"):
+		return false
+	await press(&"interact")
+	for tick in 150:
+		if SALVAGE.phase(chest.save_data) == SALVAGE.COOLED and chest.objective.visible:
+			return true
+		await process_frame
+	return expect(false, "Cooling flow did not finish")
 
 
 func solve_gantry() -> bool:
@@ -143,13 +211,13 @@ func solve_gantry() -> bool:
 
 
 func check_part_awards(spine) -> bool:
-	for item in [SALVAGE.CATALOG.STARTUP_CHIP, SALVAGE.CATALOG.THERMAL_MODULE]:
-		var panel = spine.item_acquisition
-		if not expect(paused and panel.visible and panel._picture.texture == SALVAGE.CATALOG.ITEMS[item].image
-				and item in spine._inventory_items(), "Award " + item):
-			return false
-		await press(&"pause")
-	return not paused and not spine.item_acquisition.visible
+	var item := SALVAGE.CATALOG.STARTUP_CHIP
+	var panel = spine.item_acquisition
+	if not expect(paused and panel.visible and panel._picture.texture == SALVAGE.CATALOG.ITEMS[item].image
+			and spine._inventory_items() == [item], "Award only the startup chip"):
+		return false
+	await press(&"pause")
+	return not paused and not panel.visible
 
 
 func restart_chapter_and_check() -> bool:
@@ -182,8 +250,8 @@ func seed_legacy_save() -> bool:
 	}, SAVE.THORAX) == OK
 
 
-func has_both_parts(data: Dictionary) -> bool:
-	return SALVAGE.inventory_items(data) == [&"startup_chip", &"thermal_module"]
+func has_chip_only(data: Dictionary) -> bool:
+	return SALVAGE.inventory_items(data) == [&"startup_chip"]
 
 
 func resume_from_title(scene: String) -> bool:

@@ -34,35 +34,36 @@ const INSIDE_ROUTE := [Vector2(764, 677), Vector2(764, 608)]
 const GATE_LINES := [
 	[&"xiaoyi", "神明，我到了。为什么门还关着？"],
 	[&"god", "小一，看门边的两道光。左、右桥片各接通一道，生命之门才会打开。"],
-	[&"god", "先去左胸找左桥片吧。沿着检修台旁的路往左下走。"],
+	[&"god", "先去左胸找左桥片吧。"],
 ]
-# TODO(成员D) 细化两段图文的台词与分镜，保留换向站方位和通电后回井口交互的时机。
+# TODO(成员D) 细化井底求救和平台救援分镜。孪生机靠自身核心运转，换向站只给平台供电。
 const HELP_LINES := [
-	[&"twin", "上面……有人吗？我在检修井底下。"],
-	[&"xiaoyi", "我听见了！你能抓住梯子吗？"],
-	[&"twin", "我的手没电了，连一根指头都动不了。看见左上方那台圆形的换向站了吗？"],
-	[&"twin", "帮我把管路接通，电就能顺着线送到井底。到时候，能回来拉我一把吗？"],
+	[&"twin", "上面……有人吗？我在井底！"],
+	[&"xiaoyi", "我看见你的灯了！你能爬上来吗？"],
+	[&"twin", "我摔坏了一条胳膊，抓不住梯子。脚下这台检修升降平台也断电了。"],
+	[&"twin", "左上方有座圆形的换向站。接通那里的管路，平台就有电了。"],
+	[&"xiaoyi", "你坐稳了。等井口的灯亮起来，我就回来接你。"],
 ]
 const CLIMB_LINES := [
-	[&"twin", "亮了……胸口的灯亮了！手指也能动了。"],
-	[&"xiaoyi", "我在井口。慢慢爬，最后一截抓住我的手。"],
-	[&"twin", "一格……再一格……抓住你了！"],
-	[&"twin", "上来了……谢谢你没有松手。"],
+	[&"xiaoyi", "我回来了！坐稳，我要启动平台了。"],
+	[&"twin", "动了……我能看见你了！"],
+	[&"xiaoyi", "还差一点。来，抓住我的手。"],
+	[&"twin", "抓住了！……谢谢你，真的回来接我了。"],
 ]
 const RESCUE_LINES := [
-	[&"xiaoyi", "慢点。手能动了吗？"],
-	[&"twin", "嗯，还能握住你的手。谢谢你。你在找什么？"],
+	[&"xiaoyi", "站得稳吗？胳膊还好吗？"],
+	[&"twin", "能走。还有这只手，刚才抓你抓得可紧了。你来这里找什么？"],
 	[&"xiaoyi", "左桥片。你知道它在哪儿吗？"],
 	[&"twin", "右上方那对储罐连着桥片柜。我一个人试了好多次，总够不到两边的开关。"],
-	[&"xiaoyi", "这次有两双手了。你稳住一边，另一边交给我。"],
+	[&"xiaoyi", "那就一起试试。你稳住一边，另一边交给我。"],
 ]
 const DECISION_LINES := [
 	[&"twin", "读到了。左上方的隔离舱一启动，左桥片就会弹出来。"],
 	[&"xiaoyi", "等等……启动要透支一台小型机器人的全部核心能量？"],
 	[&"twin", "嗯。进了舱，就再也醒不过来了。"],
 	[&"xiaoyi", "那我们再找找。一定还有别的路。"],
-	[&"twin", "我在下面的时候，天天都想，要是这只手还能动一次就好了。"],
-	[&"twin", "现在它能动了。我想用它，替你把门打开。"],
+	[&"twin", "在井底的时候，我一直盼着有人能拉我一把。"],
+	[&"twin", "你回来了，拉住了我。现在，换我替你把门打开。"],
 	[&"xiaoyi", "可我们才刚见面……"],
 	[&"twin", "所以，这一次让我自己选。陪我走到舱门口，好吗？"],
 ]
@@ -453,6 +454,11 @@ func _draw() -> void:
 	for i in 5:
 		var edge := pit.position + Vector2(8 + i * 17, size.y - 4)
 		draw_line(edge, edge + Vector2(6, -3), Color("987544"), 2)
+	if phase >= Phase.CLIMB:
+		for x in [7.0, size.x - 7.0]:
+			var lamp := pit.position + Vector2(x, 7)
+			draw_circle(lamp, 6, Color("83edda30"))
+			draw_circle(lamp, 2, Color("98f8e2"))
 
 
 func _slide_vent(progress: float) -> void:
@@ -551,6 +557,7 @@ func _finish_power_flow() -> void:
 	camera_focus = Vector2.INF
 	_unlock_controls()
 	_set_phase(Phase.CLIMB)
+	queue_redraw()
 
 
 func _meet_player() -> void:
@@ -869,12 +876,12 @@ func _update_objective_marker() -> void:
 
 func story_hint() -> String:
 	match phase:
-		Phase.GATE: return "循着灯光前进，到生命之门前与神明交谈。"
-		Phase.UNCOVER: return "去左胸找左桥片。看看下方的通风盖板。"
+		Phase.GATE: return "循着灯光前进，生命之门就在前方。"
+		Phase.UNCOVER: return "探索左胸区域，查找左桥片的线索。"
 		Phase.INSPECT: return "盖板已打开。检查下方的通道。"
 		Phase.CALIBRATE: return "到左上方的换向站接通管路。"
-		Phase.WAKING: return "管路已接通，电力正在流向盖板。"
-		Phase.CLIMB: return "电力已接通。沿着亮起的线路回到井口，拉孪生机上来。"
+		Phase.WAKING: return "管路已接通，正在为检修平台供电。"
+		Phase.CLIMB: return "沿着亮起的线路回到井口，启动检修平台。"
 		Phase.TALK_READY: return "孪生机上来了。和她说话。"
 		Phase.JOIN, Phase.SYNC: return "与孪生机一起启动右上方的双罐装置。"
 		Phase.ESCORT:

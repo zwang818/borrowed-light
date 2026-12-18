@@ -243,6 +243,16 @@ func _present() -> void:
 	rig.set_thermal_pose(clip, _elapsed, target)
 
 
+func setup_movement_feedback(rig: ACTOR, boss_battle := false) -> void:
+	rig.sparks_enabled = false
+	rig.dust_color = Color(0.48, 0.48, 0.48, 0.65)
+	var steps := preload("res://scenes/gameplay/abdomen_footsteps.gd").new()
+	steps.name = "XiaoyiFootsteps"
+	steps.player = self
+	add_child(steps)
+	steps.set_boss_battle(boss_battle)
+
+
 func _thermal_rig() -> ACTOR:
 	return get_node_or_null("Facing/XiaoyiCombatVisual") as ACTOR
 
