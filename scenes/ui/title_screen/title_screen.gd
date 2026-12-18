@@ -1,5 +1,5 @@
 extends Control
-## Title presentation and the archive empty state. Assign start_scene for gameplay.
+## Title navigation. Only entering a journey binds the target file and starts its clock.
 
 signal start_requested
 signal archive_opened
@@ -8,16 +8,23 @@ const PREFS := preload("res://scenes/ui/user_settings.gd")
 const SETTINGS_PANEL := preload("res://scenes/ui/title_screen/settings_panel.gd")
 const SPINE_FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const JOURNEY_SAVE := preload("res://scenes/gameplay/journey_save.gd")
-@export var game_save_path := JOURNEY_SAVE.DEFAULT_PATH
+const ARCHIVE := preload("res://scenes/gameplay/journey_archive.gd")
+const CLOCK := preload("res://scenes/gameplay/journey_clock.gd")
+const MENUS := preload("res://scenes/gameplay/game_menus.gd")
+const SUMMARY := preload("res://scenes/gameplay/journey_summary.gd")
+const UI_FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
+# Direct room tests supply their own single file. The game never writes the legacy path.
+@export var game_save_path := ""
+var archive := ARCHIVE.new()
+var archive_panel
+var _latest := 0
+var _rows: Array[Dictionary] = []
+var _storage_error := OK
+var _ready_archive := false
+var _request_busy := false
 @export var settings_path := PREFS.DEFAULT_PATH
 var _preferences: Dictionary = {}
 var _settings_panel: Control
-var _save_data: Dictionary = {}
-var _archive_action := ""
-var _load_button: Button
-var _new_button: Button
-var _delete_button: Button
-
 @export_group("Presentation")
 @export var design_size := Vector2(1280.0, 720.0)
 @export var lamp_pulse_enabled := true
@@ -39,15 +46,13 @@ var _delete_button: Button
 @onready var archive_button: Button = $Presentation/WorldLayers/RobotAnchor/SaveButton
 @onready var archive_caption: Label = $Presentation/WorldLayers/RobotAnchor/SaveCaption
 @onready var archive_overlay: Control = $Presentation/SaveOverlay
-@onready var archive_close: Button = $Presentation/SaveOverlay/ArchivePanel/CloseButton
+
 @onready var start_button: Button = $Presentation/Menu/Buttons/StartButton
 @onready var restart_button: Button = $Presentation/Menu/Buttons/RestartButton
 @onready var settings_button: Button = $Presentation/Menu/Buttons/SettingsButton
 @onready var quit_button: Button = $Presentation/Menu/Buttons/QuitButton
 @onready var status_label: Label = $Presentation/Menu/Status
-@onready var restart_overlay: Control = $Presentation/RestartOverlay
-@onready var restart_confirm: Button = $Presentation/RestartOverlay/Panel/ConfirmButton
-@onready var restart_cancel: Button = $Presentation/RestartOverlay/Panel/CancelButton
+
 
 var _bgm_player := AudioStreamPlayer.new()
 var _elapsed := 0.0
@@ -59,17 +64,15 @@ var _previous_focus: Control
 
 
 func _ready() -> void:
+	CLOCK.finish()
 	_robot_animation = preload("res://scenes/ui/title_screen/xiaoyi_title_animation.gd").new()
 	_robot_animation.update(robot, 0.0, robot_motion_enabled)
 	resized.connect(_fit_presentation)
 	start_button.pressed.connect(_on_start_pressed)
-	restart_button.pressed.connect(_open_restart_confirmation)
-	restart_confirm.pressed.connect(_confirm_restart)
-	restart_cancel.pressed.connect(_close_restart_confirmation)
+	restart_button.pressed.connect(_new_journey)
 	quit_button.pressed.connect(_on_quit_pressed)
 	settings_button.pressed.connect(_open_settings)
 	archive_button.pressed.connect(_open_archive)
-	archive_close.pressed.connect(_close_archive)
 	archive_button.mouse_entered.connect(func(): _robot_hovered = true)
 	archive_button.mouse_exited.connect(func(): _robot_hovered = false)
 	start_button.disabled = start_scene == null
@@ -78,7 +81,8 @@ func _ready() -> void:
 	_init_preferences()
 	_init_bgm()
 	_build_settings()
-	_build_archive_actions()
+	for button in [start_button,restart_button,quit_button]:
+		button.add_theme_font_override("font",preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
 	_refresh_archive()
 	_setup_button_feedback()
 
@@ -88,122 +92,93 @@ func _setup_button_feedback() -> void:
 		BUTTON_FEEDBACK.attach(control,control == archive_button,control.get_parent() == $Presentation/Menu/Buttons)
 	BUTTON_FEEDBACK.reveal($Presentation/Menu/Buttons)
 
-func _build_archive_actions() -> void:
-	var panel: Control = archive_close.get_parent()
-	panel.position.y = 140
-	panel.size.y = 440
-	var font: Font = preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font
-	for label in panel.find_children("*", "Label", true, false):
-		label.add_theme_font_override("font", font)
-	var description: Label = panel.get_node("Description")
-	description.size.y = 48
-	description.text = "自动保存图纸、能力、记录与管道解锁。\n从存档点继续，恢复耐久和关卡进度。"
-	archive_close.position.y = 350
-	archive_close.add_theme_font_override("font", font)
-	var actions := HBoxContainer.new()
-	actions.position = Vector2(38, 272)
-	actions.size = Vector2(544, 44)
-	actions.add_theme_constant_override("separation", 12)
-	actions.theme = preload("res://scenes/gameplay/gameplay_ui_theme.tres")
-	panel.add_child(actions)
-	_load_button = Button.new()
-	_new_button = Button.new()
-	_delete_button = Button.new()
-	for action in [_load_button, _new_button, _delete_button]:
-		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		actions.add_child(action)
-	_load_button.pressed.connect(_continue_journey)
-	_new_button.pressed.connect(_new_journey)
-	_delete_button.pressed.connect(_delete_journey)
-	start_button.add_theme_font_override("font", font)
-	restart_button.add_theme_font_override("font", font)
-	quit_button.add_theme_font_override("font", font)
+func _direct() -> bool:
+	return not game_save_path.is_empty() and game_save_path != JOURNEY_SAVE.DEFAULT_PATH and CLOCK.id_for(game_save_path) == 0
+
 
 func _refresh_archive() -> void:
-	_save_data = JOURNEY_SAVE.read_save(game_save_path)
-	var has_save := not _save_data.is_empty()
-	start_button.text = "继续旅程" if has_save else "开始旅程"
-	restart_button.visible = has_save
-	restart_button.disabled = start_scene == null
-	status_label.position.y = 669.0 if has_save else 612.0
-	var cleared: bool = has_save and _save_data.get("first_level_cleared", false)
-	var spine_flow := SPINE_FLOW.sanitize(_save_data.get("spine_flow",{}))
-	var in_spine := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.SPINE
-	var in_core := has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.CORE
-	var in_thorax := in_core or (has_save and JOURNEY_SAVE.resume_scene(_save_data) == JOURNEY_SAVE.THORAX)
-	var chapter := "第四关 · 核心" if in_core else "第三关 · 胸腔"
-	status_label.visible = cleared or start_scene == null
-	if cleared:
-		status_label.add_theme_font_override("font", preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
-		status_label.text = "腹腔 · 散射制造" if spine_flow.room=="workshop" else ("第二关 · 输能脊柱" if in_spine else "第一关已通关")
-		if in_thorax:
-			status_label.add_theme_font_override("font", preload("res://scenes/gameplay/spine_flow_theme.tres").default_font)
-			status_label.text = chapter
-		elif spine_flow.completed:
-			status_label.add_theme_font_override("font",preload("res://assets/fonts/noto_sans_sc_spine_flow.ttf"))
-			status_label.text = "第二关 · 输能脊柱完成"
-	_load_button.text = "继续旅程"
-	_load_button.disabled = not has_save
-	_new_button.text = "确认新旅程" if _archive_action == "new" else ("重新开始旅程" if has_save else "开始旅程")
-	_delete_button.text = "确认删除" if _archive_action == "delete" else "删除存档"
-	_delete_button.disabled = not FileAccess.file_exists(game_save_path) and not FileAccess.file_exists(game_save_path + ".bak")
-	var slot: Node = archive_close.get_parent().get_node("EmptySlot")
-	var slot_title: Label = slot.get_node("EmptyTitle")
-	if not in_thorax:
-		slot_title.remove_theme_font_override("font")
-	if has_save:
-		if in_thorax:
-			slot_title.add_theme_font_override("font", preload("res://scenes/gameplay/spine_flow_theme.tres").default_font)
-			slot_title.text = chapter
-		else:
-			slot_title.text = "第二关 · 输能脊柱" if in_spine else "腹腔 · " + ("脉冲机械臂已解锁" if _save_data.pulse_learned else ("已记录图纸" if _save_data.blueprint_known else "旅程起点"))
-		slot.get_node("EmptyHint").text = "%s · 管道 %d/3%s" % [_save_data.saved_at, _save_data.ducts.size(), " · 备份恢复" if _save_data.get("recovered", false) else ""]
+	var data := {}
+	archive_button.disabled = _direct()
+	if _direct():
+		data = JOURNEY_SAVE.read_save(game_save_path)
 	else:
-		slot_title.text = "尚无存档" if _delete_button.disabled else "存档无法读取"
-		slot.get_node("EmptyHint").text = "开启新旅程后自动建立记录。"
-	if not _archive_action.is_empty():
-		slot.get_node("EmptyHint").text = "再次点击确认将覆盖当前旅程，并重置成就。" if _archive_action == "new" else "再次点击确认删除存档。"
+		if not _ready_archive:
+			_storage_error = archive.setup()
+			_ready_archive = _storage_error == OK
+		_rows = archive.slots()
+		_latest = archive.latest()
+		if _latest > 0:
+			data = _rows[_latest-1].data
+	var has_save := not data.is_empty()
+	start_button.text = "继续旅程" if has_save else "开始旅程"
+	restart_button.visible = has_save and not _direct()
+	restart_button.disabled = start_scene == null
+	restart_button.text = "新建旅程"
+	restart_button.add_theme_font_override("font", UI_FONT)
+	status_label.add_theme_font_override("font", UI_FONT)
+	status_label.add_theme_font_size_override("font_size", 16)
+	status_label.position.y = 659 if has_save else 612
+	status_label.visible = has_save or start_scene == null
+	if has_save:
+		status_label.text = ("档案 %02d    " % _latest if not _direct() else "") + SUMMARY.describe(data).chapter
+	if _storage_error != OK:
+		status_label.visible = true
+		status_label.text = "档案初始化失败，请检查存储空间与权限"
+	elif archive.migration_state in ["full","invalid"]:
+		status_label.visible = true
+		status_label.text = "档位已满，旧档案已保留" if archive.migration_state == "full" else "旧档案无法读取，原文件已保留"
 
-func _continue_journey() -> void:
-	if _is_starting:
-		return
-	var data := JOURNEY_SAVE.read_save(game_save_path)
-	if data.is_empty():
+
+func _continue_journey(id := 0) -> void:
+	if _is_starting: return
+	var file := game_save_path
+	if not _direct():
+		if id == 0: id = archive.latest()
+		if id not in ARCHIVE.IDS:
+			_open_archive()
+			return
+		file = archive.path(id)
+	var data := JOURNEY_SAVE.read_save(file)
+	if data.is_empty() or (not _direct() and data.get("recovered",false)):
 		_refresh_archive()
-		_open_archive()
+		if not archive_overlay.visible: _open_archive()
 		return
 	_is_starting = true
-	get_tree().set_meta("journey_session", {"path": game_save_path, "data": data, "resume_at_checkpoint": true})
+	if not _direct():
+		MENUS.forget_journey(file)
+		CLOCK.begin(get_tree(),archive,id,data,false)
+	var session := {"slot_id":id,"path":file,"data":data,"resume_at_checkpoint":true}
+	get_tree().set_meta("journey_session",session)
 	var loading := preload("res://scenes/ui/intro_cutscene/entry_loading.gd").new()
 	loading.name = "EntryLoading"
-	loading.cancelled.connect(func():
-		_is_starting = false
-		get_tree().remove_meta("journey_session"))
+	loading.cancelled.connect(_cancel_start)
 	get_tree().root.add_child(loading)
 	var destination := JOURNEY_SAVE.resume_scene(data)
-	if destination not in [JOURNEY_SAVE.THORAX, JOURNEY_SAVE.CORE] and SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop":
+	if destination not in [JOURNEY_SAVE.THORAX,JOURNEY_SAVE.CORE] and SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop":
 		destination = "res://scenes/gameplay/spine_workshop_visit.tscn"
 	loading.begin(destination)
 
-func _new_journey() -> void:
-	if _is_starting:
-		return
-	if (FileAccess.file_exists(game_save_path) or FileAccess.file_exists(game_save_path + ".bak")) and _archive_action != "new":
-		_archive_action = "new"
-		_refresh_archive()
-		return
-	_start_new_journey()
 
-func _delete_journey() -> void:
-	if _archive_action != "delete":
-		_archive_action = "delete"
+func _cancel_start() -> void:
+	CLOCK.finish()
+	_is_starting = false
+	get_tree().remove_meta("journey_session")
+	if archive_overlay.visible:
 		_refresh_archive()
-		return
-	var error := JOURNEY_SAVE.erase(game_save_path)
-	_archive_action = ""
-	_refresh_archive()
-	if error != OK:
-		archive_close.get_parent().get_node("EmptySlot/EmptyHint").text = "删除失败，请检查文件权限。"
+		archive_panel.refresh(_rows,_latest,archive_panel.selected_id,"读取失败，已返回档案。")
+
+
+func _first_empty() -> int:
+	for row in _rows:
+		if row.status == "empty": return row.id
+	return 0
+
+
+func _new_journey() -> void:
+	if _modal_open() or _is_starting or start_scene == null: return
+	# Open with the first free slot selected. Occupied rows need a separate
+	# confirmation. This never falls through to overwriting the current file.
+	_open_archive(true)
 
 
 func _init_preferences() -> void:
@@ -263,15 +238,13 @@ func _input(event: InputEvent) -> void:
 		if _settings_panel.visible:
 			if _settings_panel.popup_visible(): return
 			_settings_panel.save_and_close()
-		elif restart_overlay.visible:
-			_close_restart_confirmation()
-		else:
-			_close_archive()
+		elif archive_overlay.visible:
+			archive_panel.back()
 		get_viewport().set_input_as_handled()
 
 
 func _modal_open() -> bool:
-	return archive_overlay.visible or restart_overlay.visible or (is_instance_valid(_settings_panel) and _settings_panel.visible)
+	return archive_overlay.visible or (is_instance_valid(_settings_panel) and _settings_panel.visible)
 
 
 func _set_menu_focus_enabled(enabled: bool) -> void:
@@ -288,44 +261,61 @@ func _restore_menu_focus() -> void:
 		start_button.grab_focus()
 
 
-func _open_restart_confirmation() -> void:
-	if _is_starting or _modal_open() or start_scene == null:
-		return
-	_previous_focus = get_viewport().gui_get_focus_owner()
-	restart_overlay.show()
-	BUTTON_FEEDBACK.reveal($Presentation/RestartOverlay/Panel,true)
-	_set_menu_focus_enabled(false)
-	restart_cancel.grab_focus()
-
-
-func _close_restart_confirmation() -> void:
-	restart_overlay.hide()
-	_restore_menu_focus()
-
-
-func _confirm_restart() -> void:
-	if _is_starting or not restart_overlay.visible:
-		return
-	_close_restart_confirmation()
-	_start_new_journey()
-
-
-func _open_archive() -> void:
-	if _is_starting or _modal_open():
-		return
-	_archive_action = ""
+func _open_archive(choose_new := false) -> void:
+	if _direct() or _is_starting or _modal_open(): return
 	_refresh_archive()
+	if not is_instance_valid(archive_panel):
+		archive_panel = preload("res://scenes/ui/title_screen/archive_panel.gd").new()
+		archive_overlay.add_child(archive_panel)
+		archive_panel.closed.connect(_close_archive)
+		archive_panel.requested.connect(_handle_request)
 	_previous_focus = get_viewport().gui_get_focus_owner()
-	archive_overlay.show()
-	BUTTON_FEEDBACK.reveal(archive_close.get_parent(),true)
-	# Prevent keyboard focus from leaving the modal and triggering background actions.
 	_set_menu_focus_enabled(false)
-	archive_close.grab_focus()
+	archive_overlay.show()
+	archive_panel.open(_rows,_latest,_first_empty() if choose_new else _latest,choose_new)
 	archive_opened.emit()
 
 
+func _handle_request(action: String, id: int, target: int) -> void:
+	if _is_starting or _request_busy or not archive_overlay.visible or id not in ARCHIVE.IDS:
+		return
+	if action == "copy" and (target not in ARCHIVE.IDS or target == id): return
+	_request_busy = true
+	var selected := target if action == "copy" else id
+	var old := _rows
+	_refresh_archive()
+	var error := _storage_error
+	var message := ""
+	if old.size() != 3 or old[id-1] != _rows[id-1] or old[selected-1] != _rows[selected-1]:
+		message = "档案已更新，请重新选择。"
+	elif action == "continue" and _rows[id-1].status == "valid":
+		_continue_journey(id)
+	elif error == OK:
+		match action:
+			"new","restart":
+				if (action == "new") == (_rows[id-1].status == "empty"):
+					_start_new_journey(id)
+			"copy":
+				error = archive.copy_slot(id,target,_rows[target-1].status != "empty")
+				message = "已复制到档案 %02d。" % target
+			"delete":
+				error = archive.delete_slot(id)
+				message = "档案 %02d 已删除。" % id
+			"recover":
+				error = archive.recover(id)
+				message = "已恢复档案 %02d。" % id
+			_: error = ERR_INVALID_PARAMETER
+		if action in ["copy","delete","recover"] and error == OK:
+			MENUS.forget_journey(archive.path(selected))
+	if not _is_starting:
+		_refresh_archive()
+		if error != OK: message = "操作失败，请检查磁盘空间与文件权限。"
+		archive_panel.refresh(_rows,_latest,selected,message)
+	_request_busy = false
+
+
 func _close_archive() -> void:
-	_archive_action = ""
+	if _is_starting: return
 	archive_overlay.hide()
 	_restore_menu_focus()
 
@@ -342,23 +332,32 @@ func _fit_presentation() -> void:
 
 
 func _on_start_pressed() -> void:
-	if start_scene == null or _is_starting or _modal_open():
-		return
-	if not JOURNEY_SAVE.read_save(game_save_path).is_empty():
-		_continue_journey()
-	elif FileAccess.file_exists(game_save_path) or FileAccess.file_exists(game_save_path + ".bak"):
+	if start_scene == null or _is_starting or _modal_open(): return
+	_refresh_archive()
+	if _direct():
+		if JOURNEY_SAVE.read_save(game_save_path).is_empty(): _start_new_journey()
+		else: _continue_journey()
+	elif _latest:
+		_continue_journey(_latest)
+	elif _storage_error != OK or _rows.any(func(row): return row.status != "empty"):
 		_open_archive()
 	else:
-		_start_new_journey()
+		_start_new_journey(_first_empty())
 
-func _start_new_journey() -> void:
+
+func _start_new_journey(id := 0) -> void:
+	if _is_starting: return
+	var file := game_save_path
+	if not _direct():
+		if id not in ARCHIVE.IDS: return
+		file = archive.path(id)
+		CLOCK.begin(get_tree(),archive,id,{},true)
 	_is_starting = true
 	start_requested.emit()
-	get_tree().set_meta("journey_session", {"path": game_save_path, "new_journey": true})
+	get_tree().set_meta("journey_session",{"slot_id":id,"path":file,"new_journey":true})
 	var error := get_tree().change_scene_to_file(_intro_scene_path)
 	if error != OK:
-		get_tree().remove_meta("journey_session")
-		_is_starting = false
+		_cancel_start()
 		push_error("Title could not open intro cutscene: %s" % error)
 
 

@@ -182,8 +182,9 @@ func run() -> void:
 	panel.save_path = PATH
 	key_action("ui_cancel")
 	check(not panel.visible and PREFS.read_preferences(PATH)==PREFS.defaults(),"Esc saves defaults and returns")
-	var font := preload("res://assets/fonts/noto_sans_sc_settings.ttf")
-	for label in panel.find_children("*","Label",true,false):
+	# Labels inherit the panel’s FontVariation, including gameplay and inventory glyphs.
+	for label: Label in panel.find_children("*","Label",true,false):
+		var font := label.get_theme_font("font")
 		for character in label.text: check(font.has_char(character.unicode_at(0)),"Settings label glyph: "+character)
 	check(original_preferences==bytes_at(PREFS.DEFAULT_PATH) and original_journey==bytes_at(JOURNEY.DEFAULT_PATH) and original_achievements==bytes_at("user://achievements.cfg"),"Personal settings, journey and achievements stay byte-for-byte unchanged")
 	title.queue_free()

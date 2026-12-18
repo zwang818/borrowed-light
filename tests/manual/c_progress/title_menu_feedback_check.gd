@@ -30,7 +30,7 @@ func capture(label: String) -> void:
 func run() -> void:
 	view = root
 	var title = load("res://scenes/main.tscn").instantiate()
-	title.game_save_path = "user://test_ui_feedback_empty.json"
+	title.archive = preload("res://scenes/gameplay/journey_archive.gd").new("user://test_feedback_archive","user://test_feedback_absent.json")
 	view.add_child(title)
 	current_scene = title
 	await create_timer(0.3,true).timeout
@@ -46,16 +46,18 @@ func run() -> void:
 	await capture("archive")
 	click(title.start_button)
 	check(not title._is_starting,"Animated overlay still blocks background clicks")
-	var empty_before: bool = title._load_button.disabled
-	click(title._load_button)
-	check(empty_before and not title._is_starting,"Disabled load remains inactive")
-	var close_bounds: Rect2 = title.archive_close.get_global_rect()
-	mouse(title.archive_close,true)
+	var empty_before: bool = title.archive_panel.copy_button.disabled
+	click(title.archive_panel.copy_button)
+	check(empty_before and not title._is_starting,"Disabled copy remains inactive")
+	var close: Button = title.archive_panel.back_button
+	var close_bounds := close.get_global_rect()
+	move_to(close)
+	mouse(close,true)
 	await create_timer(0.09,true).timeout
-	check(title.archive_close.get_global_rect()==close_bounds,"Press feedback preserves actual hit rectangle")
-	check(title.archive_close.get_node("ButtonFeedback").press_mix > 0.8,"Mouse down produces visible press feedback")
+	check(close.get_global_rect()==close_bounds,"Press feedback preserves actual hit rectangle")
+	check(close.get_node("ButtonFeedback").press_mix > 0.8,"Mouse down produces visible press feedback")
 	await capture("title_down")
-	mouse(title.archive_close,false)
+	mouse(close,false)
 	await process_frame
 	check(not title.archive_overlay.visible,"Archive close works with animated buttons")
 	title.queue_free()
