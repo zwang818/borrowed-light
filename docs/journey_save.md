@@ -74,7 +74,7 @@
 
 版本 2 增加可选的 `thorax_flow.phase`。左桥片归位时自动接通右胸。阶段依次为 `parts_collected → unlocked → seek_module → cooling → cooled → module → filled → running → moved → carrying → ready → open`。检查交换器后进入 cooling，双罐液位不写入存档。启动循环后进入 cooled，续玩可直接取件。取件成功进入 module，热工模块入包并装备。已注液及以后的旧档保留模块。注液成功后才扣除一格弹压，空弹时只给发电罐补液。点火中断保留注液。
 
-吊臂作业处于 `running` 阶段。每次完成落位后写入 `snapshot.room.right_gantry`，内含 `pads`、`turns`（每格 90°）、`pressure`、`power`、`heavy`、`done`。读档按合法位置与朝向重新计算电路和承载状态。悬空时退出恢复上一次放稳的布局。长按 R 只重置吊装区。重板在卸货位落地并完成锁定后才写入 `moved`，取片、插片分别写入 `carrying` 和 `ready`。旧档缺少布局时，`running` 使用初始布局，`moved` 及之后阶段保留已解锁的柜体。
+吊臂作业处于 `running` 阶段。每次完成落位后写入 `snapshot.room.right_gantry`，内含 `pads`、`turns`（每格 90°）、`pressure`、`power`、`heavy`、`done`。首次展开维护手册时单独记录 `manual_read`，保留最近落稳的物体位置和朝向。旧档默认未读，已经完成吊装的存档直接恢复柜体。长按 R 保留阅读记录。读档按合法位置与朝向重新计算电路和承载状态。悬空时退出恢复上一次放稳的布局。长按 R 只重置吊装区。重板在卸货位落地并完成锁定后才写入 `moved`，取片、插片分别写入 `carrying` 和 `ready`。旧档缺少布局时，`running` 使用初始布局，`moved` 及之后阶段保留已解锁的柜体。
 
 第二关用 `spine_flow.hauler_parts_collected` 记录遗骸取件状态。仅启动芯片入包，续玩不可重复领取。漏捡时第二关出口自动补收。第三关只保留本关进度。旧档若正处于返程访问，读取时将原胸腔房间进度恢复到第三关入口，清除返程字段。右胸探索死亡重试回中央甲板，保留工位阶段。
 

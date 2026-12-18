@@ -28,7 +28,19 @@ func _start() -> void:
 	if "probe" in options:
 		await driver.wait(130)
 	elif ok:
-		ok = await driver.solve(room,true)
+		if "manual" in options:
+			await driver.wait(264)
+			await driver.press(KEY_DOWN)
+			await driver.press(KEY_SPACE)
+			await driver.wait(93)
+			await driver.press(KEY_RIGHT)
+			await driver.wait(92)
+			await driver.press(KEY_SPACE)
+			await driver.press(KEY_UP)
+			await driver.wait(125)
+			await driver.press(KEY_E)
+			await driver.wait(42)
+		ok = await driver.solve(room,"direct" not in options)
 		if ok: ok = await _pickup()
 	print("GANTRY_MOVIE ", "PASS" if ok else "FAIL", " health=",room.player.health,
 		" position=",room.player.global_position," frame=",Engine.get_process_frames())

@@ -44,6 +44,7 @@ const HONEY_WHITE := Color("ffe4af")
 
 var control_powered := false
 var generator_running := false
+var _supply_in_transit := false
 var _baffle_moved := false
 var _clamped := false
 var _operating := false
@@ -110,7 +111,15 @@ func _ready() -> void:
 
 func set_generator_running(running: bool) -> void:
 	generator_running = running
+	set_supply_in_transit(false)
+
+
+# The gameplay interlock uses generator_running immediately. Only the existing
+# indicator pair and cable follow the arrival of power at the connector.
+func set_supply_in_transit(pending: bool) -> void:
+	_supply_in_transit = pending
 	_console_indicators.queue_redraw()
+	_console_cable_indicators.queue_redraw()
 
 
 func set_control_powered(powered: bool) -> void:
@@ -307,7 +316,7 @@ func _draw_console_cable() -> void:
 func _draw_console_cable_indicators() -> void:
 	if not control_powered and not _operating and not _baffle_moved:
 		return
-	var active := generator_running or _operating or _baffle_moved
+	var active := (generator_running and not _supply_in_transit) or _operating or _baffle_moved
 	_console_cable_indicators.draw_polyline(_rounded_conduit, AMBER if active else Color("8a5c28"), 2.2, true)
 	if active:
 		_console_cable_indicators.draw_polyline(_rounded_conduit, HONEY_WHITE, 0.9, true)
@@ -323,7 +332,7 @@ func _draw_console() -> void:
 
 
 func _draw_console_indicators() -> void:
-	if not _operating and not _baffle_moved and not generator_running:
+	if not _operating and not _baffle_moved and (not generator_running or _supply_in_transit):
 		if control_powered:
 			var standby := CONSOLE_POS + Vector2(15.0, 7.0) * GANTRY_SCALE
 			_console_indicators.draw_rect(Rect2(standby, Vector2(8.0, 5.0) * GANTRY_SCALE), AMBER)

@@ -120,6 +120,7 @@ func _resize() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _controller.manual.visible: return
 	var target: Vector2 = _room.map.to_global(LEVER)
 	target.x += Input.get_axis(&"move_left", &"move_right") * 9.0
 	_arm.global_rotation = lerp_angle(_arm.global_rotation, _arm.global_position.angle_to_point(target), minf(1, delta * 14.0))

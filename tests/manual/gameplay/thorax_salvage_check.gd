@@ -182,7 +182,10 @@ func solve_cooling(chest) -> bool:
 	if not expect(panel.liters == [4, 3] and not panel.start.disabled, "Measured four units"):
 		return false
 	await press(&"interact")
-	for tick in 150:
+	# The panel runs during the tree pause, then the map receives the fluid.
+	# Budget 1.25 s + 1.35 s and handoff slack independent of display FPS.
+	var deadline := create_timer(3.2, true)
+	while deadline.time_left > 0.0:
 		if SALVAGE.phase(chest.save_data) == SALVAGE.COOLED and chest.objective.visible:
 			return true
 		await process_frame

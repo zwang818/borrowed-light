@@ -17,6 +17,16 @@ func check(ok: bool, label: String) -> void:
 		printerr("GANTRY_CHECK ",label)
 
 
+func press_pad(button: JoyButton) -> void:
+	for pressed in [true, false]:
+		var pad := InputEventJoypadButton.new()
+		pad.button_index = button
+		pad.pressed = pressed
+		Input.parse_input_event(pad)
+		await driver.wait(3)
+	await driver.settled()
+
+
 func _run() -> void:
 	var room = DEMO.instantiate()
 	root.add_child(room)
@@ -58,6 +68,7 @@ func _run() -> void:
 	await driver.press(KEY_E)
 	await driver.settled()
 	check(is_zero_approx(m.turn),"entry E consumed")
+	check(crane.snapshot().manual_read and not crane.manual.visible,"first reading complete")
 	await driver.press(KEY_F2)
 	check(crane.debug_draw,"debug layer")
 	await driver.press(KEY_F3)
@@ -72,16 +83,18 @@ func _run() -> void:
 	check(not m.heavy and not paused and room.player.controls_enabled,"preview exit")
 	await driver.press(KEY_E)
 	await driver.settled()
-	for pressed in [true,false]:
-		var pad := InputEventJoypadButton.new()
-		pad.button_index = JOY_BUTTON_Y
-		pad.pressed = pressed
-		Input.parse_input_event(pad)
-		await driver.wait(3)
-	await driver.settled()
+	await press_pad(JOY_BUTTON_Y)
 	check(m.y==m.PADS.store.y,"pad Y")
-	await driver.take("A")
-	await driver.lift()
+	await driver.row(m.PADS.origin.y)
+	await driver.row(m.PADS.store.y)
+	check(m.z == m.TOP, "W/S switch rails without paying out cable")
+	await driver.above("store")
+	await press_pad(JOY_BUTTON_A)
+	check(m.held == "A" and m.airborne and m.z == m.TOP, "pad A grabs and lifts")
+	await press_pad(JOY_BUTTON_LEFT_SHOULDER)
+	check(m.turn == 3, "pad turns left")
+	await press_pad(JOY_BUTTON_RIGHT_SHOULDER)
+	check(m.turn == 0, "pad turns right")
 	await driver.above("pressure")
 	var worker := CharacterBody2D.new()
 	room.add_child(worker)

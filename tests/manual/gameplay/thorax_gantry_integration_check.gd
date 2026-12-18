@@ -76,6 +76,22 @@ func _route() -> bool:
 	await press(&"interact")
 	if not expect(room.gantry_session.active and paused and not room.cabinet.is_unlocked(), "Enter the crane"):
 		return false
+	var manual = room.gantry.puzzle.manual
+	if not await until(func(): return manual.visible and manual.stage == "manual_idle", 220):
+		return expect(false, "First powered visit unfolds the maintenance manual")
+	var stored := SAVE.read_save(save_path)
+	if not expect(stored.snapshot.room.right_gantry.get("manual_read",false)
+			and SALVAGE.phase(stored) == SALVAGE.RUNNING, "Manual checkpoint belongs to this journey"):
+		return false
+	_mark("MANUAL")
+	for option in OS.get_cmdline_user_args():
+		if option.begins_with("capture="):
+			RenderingServer.viewport_set_update_mode(root.get_viewport_rid(),RenderingServer.VIEWPORT_UPDATE_ALWAYS)
+			await process_frame
+			RenderingServer.force_draw(false)
+			var path := option.trim_prefix("capture=")
+			if not expect(root.get_texture().get_image().save_png(path) == OK, "Formal manual screenshot"):
+				return false
 	var driver = load(DRIVER).new()
 	if not await driver.solve(room):
 		return false

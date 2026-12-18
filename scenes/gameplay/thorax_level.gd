@@ -219,6 +219,9 @@ func _setup_salvage_points() -> void:
 	map.add_child(tank)
 	tank.global_position = Vector2(2625, 715)
 	tank.commit_ignition = _advance_right.bind(SALVAGE.RUNNING)
+	tank.output_in_transit.connect(gantry.set_supply_in_transit)
+	player.generator_ignition_burst.connect(tank.on_ignition_burst)
+	player.generator_ignition_finished.connect(tank.on_ignition_finished)
 	player.generator_ignition_finished.connect(_ignition_finished)
 	objective = INTERACTION_POINT.new()
 	add_child(objective)
@@ -289,12 +292,12 @@ func _refresh_salvage_points() -> void:
 	cooling_line.refresh(SALVAGE.reached(save_data, SALVAGE.SEEK_MODULE), SALVAGE.reached(save_data, SALVAGE.COOLED), has_module)
 	if has_module:
 		player.equip_thermal_module(false)
-	tank.state = player.GeneratorState.EMPTY
+	var tank_state: int = player.GeneratorState.EMPTY
 	if SALVAGE.reached(save_data, SALVAGE.RUNNING):
-		tank.state = player.GeneratorState.RUNNING
+		tank_state = player.GeneratorState.RUNNING
 	elif phase == SALVAGE.FILLED:
-		tank.state = player.GeneratorState.FILLED
-	tank.queue_redraw()
+		tank_state = player.GeneratorState.FILLED
+	tank.restore_state(tank_state)
 	var moved := SALVAGE.reached(save_data, SALVAGE.MOVED)
 	if moved and not gantry.is_baffle_moved():
 		gantry.set_gantry_state(true, true)
@@ -363,6 +366,8 @@ func _advance_right(next: String) -> bool:
 	if next == SALVAGE.READY:
 		_restore_safe_deck()
 	_refresh_salvage_points()
+	if next == SALVAGE.FILLED:
+		tank.play_fill()
 	_show_salvage_notice()
 	return true
 
@@ -483,6 +488,9 @@ func _update_camera() -> void:
 	var distance: float = player.global_position.distance_to(core_door.global_position)
 	var rise := minf(112.0, get_viewport_rect().size.y * 0.16 / camera.zoom.y)
 	camera.global_position = player.global_position + Vector2.UP * rise * (1.0 - smoothstep(176.0, 480.0, distance))
+	if cooling_line.camera_weight > 0.0 and not gantry_session.active:
+		var midpoint := map.to_global((cooling_line.TANKS + cooling_line.RACK) * 0.5)
+		camera.global_position += (midpoint - camera.global_position).limit_length(200.0) * cooling_line.camera_weight
 
 
 func _physics_process(delta: float) -> void:
@@ -720,6 +728,8 @@ func flow_transfer_cancelled() -> void:
 
 
 func _on_player_died() -> void:
+	tank.stop_audio()
+	cooling_line.stop_feedback()
 	gantry_session.abort()
 	left_rescue.close_puzzles_for_death()
 	_reset_breaker()
@@ -792,6 +802,7 @@ func _retry() -> void:
 	left_rescue.restore_snapshot(progress)
 	_restore_gantry()
 	_refresh_salvage_points()
+	tank.restore_state(tank.state, true)
 	$HUD.show()
 	night_encounter.reset_encounter()
 	var checkpoint: Vector2 = left_rescue.retry_position()

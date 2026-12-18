@@ -24,7 +24,12 @@ var _heard := {}
 var _idle := 0.0
 var _text := ""
 var _remaining := 0.0
-var _flash := 0.0
+var manual := preload("gantry_manual.tscn").instantiate()
+var _manual_read := false
+var _discoveries := {}
+var _last_row := 0
+var _boot_manual := false
+var _last_reason := ""
 var _last_input := -1
 var _reset_armed := true
 var _pending_exit := false
@@ -53,6 +58,9 @@ func _ready() -> void:
 	add_child(visual)
 	add_child(feedback)
 	add_child(hud)
+	add_child(manual)
+	manual.reading.connect(_mark_read)
+	manual.closed.connect(_resume_operation)
 	hud.hide()
 	restore_snapshot({},false)
 
@@ -90,11 +98,16 @@ func _sync_solids() -> void:
 
 
 func snapshot() -> Dictionary:
-	return _stable.duplicate(true)
+	var saved := _stable.duplicate(true)
+	saved.manual_read = _manual_read
+	return saved
 
 
 func restore_snapshot(data: Dictionary, moved: bool) -> void:
 	motion.reset()
+	_manual_read = is_same(data.get("manual_read"), true)
+	_discoveries.clear()
+	_heard.clear()
 	if moved:
 		var final := _solved()
 		final.pads.C = "drop"
@@ -121,7 +134,10 @@ func begin_operation() -> void:
 	_reset_time = 0.0
 	_preview = false
 	_remaining = 0.0
-	_flash = 0.0
+	_boot_manual = not _manual_read and _stage == 0
+	_last_row = 0
+	_last_reason = ""
+	_limit_feedback = 0.0
 	_first_move = true
 	_last_input = Engine.get_physics_frames()
 	hud.show()
@@ -133,6 +149,7 @@ func begin_operation() -> void:
 
 func end_operation() -> void:
 	active = false
+	manual.dismiss()
 	_stage = 0
 	hud.hide()
 	feedback.clear()
@@ -161,11 +178,16 @@ func _reset_layout() -> void:
 	_stable = motion.snapshot().duplicate(true)
 	_sync_solids()
 	_idle = 0.0
+	_discoveries.clear()
 	_note("吊装区已复位")
 	layout_changed.emit()
 
 
 func _input(event: InputEvent) -> void:
+	if active and manual.visible:
+		manual.handle(event)
+		get_viewport().set_input_as_handled()
+		return
 	if not active or event.is_echo() or not event.is_pressed():
 		return
 	var command := 0
@@ -189,14 +211,38 @@ func _input(event: InputEvent) -> void:
 		return
 	if Engine.get_physics_frames() == _last_input:
 		return
-	if command == KEY_H and _idle >= 40:
-		_note(_hint(),4.0)
+	if command == KEY_H:
+		_open_manual()
+		return
 	if not motion.action.is_empty() or motion.done:
 		return
 	match command:
 		KEY_TAB: motion.switch_row()
-		KEY_SPACE: motion.grab()
+		KEY_SPACE: motion.auto_grab()
 		KEY_Q,KEY_E: motion.rotate_step(1 if command == KEY_E else -1)
+
+
+func _open_manual() -> void:
+	_reset_time = 0.0
+	_reset_armed = false
+	hud.hide()
+	feedback.set_suspended(true)
+	manual.open(not _manual_read, _hint() if _idle >= 60.0 else "")
+
+
+func _mark_read() -> void:
+	if not _manual_read and not _preview:
+		_manual_read = true
+		_boot_manual = false
+		# Never serialize the in-flight pose, even when reading under load.
+		layout_changed.emit()
+
+
+func _resume_operation() -> void:
+	feedback.set_suspended(false)
+	_first_move = true
+	_last_input = Engine.get_physics_frames()
+	hud.show()
 
 
 func _pad_axis(negative: int, positive: int, axis: int) -> float:
@@ -216,15 +262,18 @@ func _physics_process(delta: float) -> void:
 			motion.z = move_toward(motion.z,motion.TOP,delta*90)
 			visual.advance(delta,false)
 		return
+	if manual.visible:
+		manual.advance()
+		return
 	var reset := Input.is_physical_key_pressed(KEY_R)
 	for pad in Input.get_connected_joypads():
 		reset = reset or Input.is_joy_button_pressed(pad,JOY_BUTTON_X)
-	if not reset or _pending_exit:
+	if not reset or _pending_exit or _boot_manual:
 		_reset_armed = true
 		_reset_time = 0
 	elif _reset_armed:
 		_reset_time += delta
-		if _reset_time >= 0.8:
+		if _reset_time >= 0.8 - 0.00001:
 			_reset_layout()
 			_reset_armed = false
 			_reset_time = 0
@@ -237,12 +286,23 @@ func _physics_process(delta: float) -> void:
 	_remaining -= delta
 	_limit_feedback -= delta
 	_idle += delta
-	_flash -= delta
-	if _idle >= 20 and _idle - delta < 20: _flash = 2.5
-	motion.step(delta,clampf(x,-1,1),clampf(up,-1,1))
+	if _idle >= 30 and _idle - delta < 30 and _remaining <= 0.0:
+		_note("也许可以再看看维修手册。", 3.0)
+	var row := int(signf(up)) if absf(up) > 0.5 else 0
+	if row and row != _last_row and motion.action.is_empty():
+		var target_y: float = motion.PADS.origin.y if row > 0 else motion.PADS.store.y
+		if not is_equal_approx(target_y, motion.y):
+			motion.switch_row()
+	# A held row request during a lift becomes available at the next legal tick.
+	if row == 0 or motion.action.is_empty() or motion.action == "switch_row":
+		_last_row = row
+	motion.step(delta,clampf(x,-1,1),0.0)
 	if not active: return
+	if _boot_manual and motion.action.is_empty():
+		_open_manual()
+		return
 	feedback.drive(motion)
-	visual.advance(delta,_flash > 0)
+	visual.advance(delta,false)
 	hud.refresh(motion,_text if _remaining > 0 else "",_idle,_reset_time,_preview)
 	get_parent()._console_layer.queue_redraw()
 
@@ -252,41 +312,63 @@ func _note(line: String, duration := 2.2) -> void:
 	_remaining = duration
 
 
-func _say_once(line: String) -> void:
-	if not _heard.has(line):
+func _say_once(line: String, brief: String) -> void:
+	if _heard.has(line):
+		_note(brief, 1.5)
+	else:
 		_heard[line] = true
-		_note("小一    " + line,2.8)
+		_note("小一    " + line, 2.6)
 
 
 func _hint() -> String:
-	if not motion.pressure: return "把储物台上层的黄铜配重放到前排右侧压力台。"
-	if motion.pads.D == "socket": return "供电台上还有废板。试试把它移到后排暂存台。"
-	if not motion.power: return "把导电板吊高，移到开阔处旋转半圈，对准供电台的触点。"
-	return "用重载爪吊起后排封锁板，向右搬到卸货位。"
+	if not motion.pressure: return "限位机构需要持续的外部压力。"
+	if not motion.power: return "辅助电机需要完整的导电回路。"
+	return "起吊前确认上方无遮挡。"
+
+
+func _progress(key: String) -> void:
+	if not _discoveries.has(key):
+		_discoveries[key] = true
+		_idle = 0.0
 
 
 func _on_cue(event: String) -> void:
-	if event in ["blocked","miss"]:
-		if _limit_feedback > 0.0: return
-		_limit_feedback = 0.45
-		if _remaining <= 0 or not _text.begins_with("小一"):
-			_note({"height":"净空不足，试试升降","edge":"到达轨道边缘","stopper":"机械限位尚未解除",
-				"occupied":"地台已占用","actor":"落点有人","rotation":"旋转空间不足","heavy":"请先恢复重载供电",
-				"direction":"接口方向不符","align":"请对准吊耳或地台"}.get(motion.reason,"吊爪未对准"),1.3)
+	if event in ["blocked", "miss"]:
+		var reason := motion.reason if event != "miss" else "align"
+		if _last_reason == reason and _limit_feedback > 0.0: return
+		_last_reason = reason
+		_limit_feedback = 0.5
+		match reason:
+			"stopper": _say_once("轨道好像被什么东西锁住了。","机械限位尚未解除。")
+			"covered": _say_once("上面还有东西压着。","吊装点被遮挡。")
+			_:
+				_note({"height":"起吊净空不足。","edge":"到达轨道边缘。",
+					"occupied":"这里已经放着东西了。","actor":"落点有人。","rotation":"周围的空间不够。",
+					"heavy":"重载吊装仅限本轨。" if motion.heavy else "辅助电路没有接通。",
+					"direction":"接口没有对上。","size":"落位空间不足。",
+					"align":"吊耳未对准。" if motion.held.is_empty() else "未对准地台。"}.get(reason,"吊耳未对准。"),1.5)
 	match event:
-		"overload_fail": _say_once("太重了……吊臂的动力不够。")
-		"wrong_way": _say_once("两边的接口……方向反了。")
-		"heavy_on": _say_once("还有一组机械爪！")
+		"overload_fail": _say_once("五吨……现在的动力还不够。","超出当前负载上限。")
+		"wrong_way": _note("接口没有对上。")
+		"heavy_on":
+			_progress(event)
+			_say_once("原来还有一组机械爪！","重载模式在线。")
 		"lift":
-			if motion.held == "C": _say_once("下面有东西……是另一块桥片。")
-			if motion.held == "A": _say_once("这个底座，好像能被压下去。")
+			_progress("lift_" + motion.held)
+			if motion.held == "C": _say_once("下面有东西……是另一块桥片。","封锁板已离地。")
 			_sync_solids()
-		"landed","pressure_on","power_on": _sync_solids()
+		"pressure_on","power_on":
+			_progress(event)
+			if event == "pressure_on": _say_once("刚才的机械锁松开了。","机械限位已解除。")
+			else: _say_once("备用电机启动了。","辅助供电已接通。")
+			_sync_solids()
+		"landed":
+			if motion.pads.D != "socket": _progress("uncovered")
+			_sync_solids()
 		"settled":
 			_sync_solids()
 			if not _preview and not motion.done:
 				_stable = motion.snapshot().duplicate(true)
-				_idle = 0.0
 				layout_changed.emit()
 				if _pending_exit:
 					exit_requested.emit()
@@ -306,7 +388,11 @@ func _on_cue(event: String) -> void:
 # Called only from the isolated F6 driver. Preview layouts never enter a save.
 func debug_stage(index: int) -> void:
 	_stage = index
+	_boot_manual = false
 	if not active: return
+	if manual.visible:
+		manual.dismiss()
+		_resume_operation()
 	_preview = index not in [1,8]
 	motion.reset()
 	if index in [5,6,7]:
@@ -328,7 +414,7 @@ func debug_stage(index: int) -> void:
 	if index == 3: motion.z = motion.HEIGHT.C
 	if index == 4:
 		motion.z = motion.HEIGHT.B + motion.HEIGHT.A
-		motion.grab()
+		motion.auto_grab()
 	if index == 6: motion.transform_preview()
 	if index in [1,8]:
 		_stable = motion.snapshot().duplicate(true)
