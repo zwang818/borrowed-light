@@ -38,7 +38,20 @@ func _ready() -> void:
 	motor.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 
 
+func set_suspended(suspended: bool) -> void:
+	# The work site normally inherits ALWAYS because exploration is paused.
+	# Freeze the shader clocks and sound cursors together with the hoist.
+	process_mode = Node.PROCESS_MODE_DISABLED if suspended else Node.PROCESS_MODE_INHERIT
+	for effect in get_children():
+		if effect is AudioStreamPlayer:
+			effect.stream_paused = suspended
+		elif effect is PfxEffect:
+			effect.speed = 0.0 if suspended else 1.0
+
+
 func clear() -> void:
+	set_suspended(false)
+	_choke = 0
 	motor.stop()
 	_plumes.clear()
 	_kick = 0.0
@@ -60,7 +73,7 @@ func _exit_tree() -> void:
 
 func drive(m) -> void:
 	var speed := clampf(maxf(absf(m.vx)/145.0,absf(m.vz)/110.0),0.0,1.0)
-	if m.action in ["heavy_lift","load_lift","overload_fail","heavy_mode_transform","switch_row"]:
+	if m.action in ["auto_lower","auto_raise","heavy_lift","load_lift","overload_fail","heavy_mode_transform","switch_row"]:
 		speed = maxf(speed,0.35)
 	if speed < 0.02:
 		motor.stop()

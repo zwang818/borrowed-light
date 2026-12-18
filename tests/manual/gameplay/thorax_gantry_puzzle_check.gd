@@ -136,12 +136,8 @@ func check_motion(initial: Dictionary, final: Dictionary) -> void:
 	if source.y == 612:
 		change_row()
 	travel(source.x)
-	run(60, 0, -1)
-	expect(motion.target() == id and motion.grab(), trace + " align " + str(motion.hook()))
+	expect(motion.pickup_candidate() == id and motion.auto_grab(), trace + " align " + str(motion.hook()))
 	idle()
-	run(1, 0, 1)
-	idle()
-	run(72, 0, 1)
 	expect(motion.airborne and motion.z > 91.9, trace + " raise " + str(motion.hook()))
 	if failed: return
 	if source.y == 481 and id != "C":
@@ -156,8 +152,9 @@ func check_motion(initial: Dictionary, final: Dictionary) -> void:
 		travel(MODEL.PADS.origin.x)
 		change_row()
 	travel(MODEL.PADS[dest].x)
-	expect(motion.can_release() and motion.grab(), trace + " seat " + str(motion.hook()))
+	expect(motion.can_release() and motion.auto_grab(), trace + " seat " + str(motion.hook()))
 	idle()
+	expect(motion.done or is_equal_approx(motion.z, MODEL.TOP), trace + " retract")
 	expect(encode(motion.snapshot()) == encode(final), trace + " commit")
 	if not failed: physical_count += 1
 
@@ -173,7 +170,7 @@ func run(n: int, axis := 0.0, vertical := 0.0) -> void:
 
 
 func idle() -> void:
-	for i in 220:
+	for i in 350:
 		if motion.action == "": return
 		motion.step(DT, 0, 0)
 	expect(false, trace + " timeout")

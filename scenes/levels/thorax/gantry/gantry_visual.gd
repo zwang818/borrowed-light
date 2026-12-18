@@ -3,17 +3,14 @@ extends Node2D
 ## original map layers. Only the bearing below the cable guide turns.
 const ATLAS := preload("res://assets/sprites/environment/thorax/gantry/frames.json")
 const JOINTS := preload("res://assets/sprites/environment/thorax/gantry/anchors.json")
-const FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
-const TAG := {"pressure":"压力台","store":"储物","temp":"暂存","socket":"供电台","drop":"卸货","origin":"封锁板"}
+const FITTINGS := preload("gantry_fittings.gd")
 const PLATE := preload("res://assets/sprites/environment/thorax/parts/right_baffle_plate.png")
 const CYAN := Color("77f1ed")
 const BRASS := Color("ffbf5a")
 const RED := Color("ff6d38")
 const INK := Color("0d1422")
 const STEEL := Color("455572")
-var WIRE := PackedVector2Array([Vector2(2052,612),Vector2(2064,612),Vector2(2064,666),Vector2(2322,666),Vector2(2351,637),Vector2(2351,552),Vector2(2390,552)])
 var cabinet_glow := 0.0
-var _bar := 0.0
 var controller
 var m
 var _parts := {}
@@ -23,7 +20,6 @@ var _guides := Node2D.new()
 var _spin := 0.0
 var _was := Vector2(2116,92)
 var _time := 0.0
-var _hint := false
 var _release := 0.0
 var _pressure_return := 0.0
 var _socket_return := 0.0
@@ -56,14 +52,12 @@ func redraw() -> void:
 	_guides.queue_redraw()
 
 
-func advance(dt: float, hint: bool) -> void:
-	_hint = hint
+func advance(dt: float, _hint := false) -> void:
 	_time += dt
 	cabinet_glow = maxf(0,cabinet_glow-dt)
 	_release = maxf(0,_release-dt)
 	_pressure_return = maxf(0,_pressure_return-38*dt)
 	_socket_return = maxf(0,_socket_return-42*dt)
-	_bar = move_toward(_bar,1.0 if m.pressure else 0.0,dt*3)
 	_bad_rotation -= dt
 	var pos := Vector2(m.x,m.z)
 	_spin += (pos.x-_was.x + pos.y-_was.y) * 0.37
@@ -84,6 +78,11 @@ func advance(dt: float, hint: bool) -> void:
 
 
 func on_event(event: String) -> void:
+	if event == "gantry_boot":
+		_release = 0.0
+		_pressure_return = 0.0
+		_socket_return = 0.0
+		_bad_rotation = 0.0
 	if event == "landed": _release = 0.28
 	if event == "pressure_off": _pressure_return = 23.0
 	if event == "power_off": _socket_return = 29.0
@@ -98,40 +97,109 @@ func _blit(layer: Node2D, key: String, pos: Vector2, index: int) -> void:
 	layer.draw_texture_rect_region(_parts[key],Rect2((pos-pivot).round(),size),Rect2(Vector2(rect[0],rect[1]),size))
 
 
-func _work_pad(key: String, frame: int) -> void:
-	var p: Vector2 = m.PADS[key]
-	_blit(_ground,{"pressure":"P","socket":"E"}.get(key,"T"),p,frame)
+func _current() -> float:
+	if not m.power: return 0
+	if m.action != "circuit_connect": return 1
+	return clampf((m.frame-12)/17.0,0,1)
 
+
+func _conduit(layer: Node2D, points: PackedVector2Array, progress: float) -> void:
+	# Keep the wire clipped to the actual carrier, even on the front rail.
+	layer.draw_polyline(points,INK,7)
+	layer.draw_polyline(points,STEEL,4)
+	layer.draw_polyline(points,Color("798ba5"),1)
+	if progress <= 0: return
+	var length := 0.0
+	for i in range(1,points.size()):
+		length += points[i-1].distance_to(points[i])
+	var remaining := length * progress
+	var powered := PackedVector2Array([points[0]])
+	for i in range(1,points.size()):
+		var dist := points[i-1].distance_to(points[i])
+		powered.append(points[i-1].move_toward(points[i],remaining))
+		remaining -= dist
+		if remaining <= 0: break
+	layer.draw_polyline(powered,CYAN,2)
+	if progress < 1.0: layer.draw_circle(powered[-1],3,Color.WHITE)
+
+
+func _power_rail(carrier: Vector2) -> void:
+	var motor := carrier+Vector2(35,14)
+	var line := PackedVector2Array([Vector2(2390,552),Vector2(2390,300),Vector2(2374,284),
+		Vector2(2374,253),Vector2(motor.x,253),motor])
+	var current := _current()
+	_conduit(self,line,remap(clampf(current,0.48,1),0.48,1,0,1))
+	for y in [333,427,510]:
+		draw_rect(Rect2(2384,y,12,6),INK)
+		draw_rect(Rect2(2385,y+1,10,3),Color("96805c"))
+	draw_circle(motor,8,INK)
+	draw_circle(motor,6,STEEL)
+	var spinning := current >= 1.0
+	for i in 3:
+		var spoke := Vector2.from_angle(TAU*i/3+(_time*6 if spinning else 0))
+		draw_line(motor+spoke*2,motor+spoke*6,CYAN if spinning else FITTINGS.LIGHT,2)
+	draw_circle(motor,2,BRASS)
+
+
+func _linkage(compression: float) -> void:
+	var shaft := Vector2(2248,564)
+	var crank := shaft+Vector2.from_angle(lerpf(0.48,-0.48,compression))*16
+	var y := roundf(crank.y)
+	var pin := Vector2(2248,584+compression*7)
+	var rod := PackedVector2Array([pin,crank.round(),Vector2(2049,y),Vector2(1959,y)])
+	_ground.draw_circle(shaft,10,INK)
+	_ground.draw_circle(shaft,8,STEEL)
+	_ground.draw_arc(shaft,7,-PI*0.9,0.0,14,FITTINGS.LIGHT,1)
+	_ground.draw_line(shaft,crank,INK,10)
+	_ground.draw_line(shaft,crank,FITTINGS.COPPER,6)
+	_ground.draw_polyline(rod,INK,5)
+	_ground.draw_polyline(rod,FITTINGS.LIGHT,2)
+	for x in [2010,2115,2210]:
+		_ground.draw_rect(Rect2(x-5,y-4,10,8),INK)
+		_ground.draw_rect(Rect2(x-4,y-3,8,5),STEEL)
+		_ground.draw_rect(Rect2(x-4,y-3,8,1),FITTINGS.LIGHT)
+	FITTINGS.stud(_ground,shaft)
+	_ground.draw_circle(crank.round(),5,INK)
+	FITTINGS.stud(_ground,crank.round())
+	for shape: Rect2 in m.COLLISION.STOPPERS:
+		var axis := Vector2(shape.get_center().x,y)
+		_ground.draw_line(axis,shape.get_center(),INK,8)
+		_ground.draw_line(axis,shape.get_center(),FITTINGS.COPPER,4)
+		FITTINGS.stud(_ground,axis)
+		_ground.draw_rect(shape.grow(2),INK)
+		var height := roundf(shape.size.y*(1-compression))
+		if height>0:
+			var stop := Rect2(shape.position,Vector2(shape.size.x,height))
+			_ground.draw_rect(stop,STEEL)
+			for stripe in 3:
+				var a := shape.position+Vector2(3+stripe*10,height)
+				_ground.draw_line(a,a+Vector2(height*0.5,-height),BRASS,3)
+		_ground.draw_line(shape.position,shape.position+Vector2(shape.size.x,0),CYAN if compression>=1 else BRASS,1.5)
 
 
 func _draw_worksite() -> void:
-	_ground.draw_polyline(WIRE,INK,7)
-	_ground.draw_polyline(WIRE,STEEL,3)
-	if m.power:
-		var path := Curve2D.new()
-		for p in WIRE: path.add_point(p)
-		var amount := 1.0
-		if m.action == "circuit_connect": amount = clampf((m.frame-13)/17.0,0,1)
-		var line := PackedVector2Array()
-		for i in 61: line.append(path.sample_baked(path.get_baked_length()*amount*i/60.0))
-		_ground.draw_polyline(line,CYAN,2)
-		_ground.draw_circle(line[-1],3,Color.WHITE)
-	_work_pad("temp",0)
-	_work_pad("store",0)
-	_work_pad("pressure",m.frame-1 if m.action == "pressure_activate" else (23 if m.pressure else (int(_pressure_return) if controller.active else 0)))
-	_work_pad("socket",m.frame-1 if m.action == "circuit_connect" else (29 if m.power else (int(_socket_return) if controller.active else 0)))
-	var d := _bar if controller.active else (1.0 if m.pressure else 0.0)
-	var rod := PackedVector2Array([Vector2(2248,577), Vector2(2248,564), Vector2(2060,564), Vector2(2052,550)])
-	_ground.draw_polyline(rod,INK,5)
-	_ground.draw_polyline(rod,STEEL,2)
-	_ground.draw_line(Vector2(2248,564),Vector2(lerpf(2248,2060,d),564),CYAN if d > 0 else STEEL,2)
-	for shape: Rect2 in m.COLLISION.STOPPERS:
-		_ground.draw_rect(shape.grow(2),INK)
-		_ground.draw_rect(shape,STEEL)
-		for stripe in 3:
-			var p := shape.position+Vector2(3+stripe*10,7)
-			_ground.draw_line(p,p+Vector2(4,-6),BRASS.lerp(INK,d),3)
-		_ground.draw_line(shape.position,shape.position+Vector2(shape.size.x,0),CYAN if m.pressure else BRASS,1.5)
+	var cables := PackedVector2Array([Vector2(2045,599),Vector2(2064,599),Vector2(2064,666),
+		Vector2(2322,666),Vector2(2351,637),Vector2(2351,552),Vector2(2390,552)])
+	var current := _current()
+	_conduit(_ground,cables,remap(clampf(current,0.12,0.48),0.12,0.48,0,1))
+	for name in ["temp","store"]:
+		var size: Vector2 = m.PAD_SIZE[name]
+		var pos: Vector2 = m.PADS[name]
+		_ground.draw_texture_rect(_parts.T,Rect2(pos-size*0.5-Vector2(4,7),size+Vector2(8,14)),false)
+		FITTINGS.cradle(_ground,pos,size)
+	FITTINGS.cradle(_ground,m.PADS.drop,m.PAD_SIZE.drop)
+
+	# The plate compresses as the load comes down. The rod and lock pin
+	# start retracting only after the actual F16 seating event.
+	var f := 23 if m.pressure else (int(_pressure_return) if controller.active else 0)
+	if m.action == "pressure_activate": f = roundi(clampi(m.frame-9,0,15)*23.0/15.0)
+	_blit(_ground,"P",m.PADS.pressure,f)
+	FITTINGS.pressure(_ground,m.PADS.pressure,smoothstep(4,11,f))
+	_linkage(smoothstep(10,23,f))
+	var e := 29 if m.power else (int(_socket_return) if controller.active else 0)
+	if m.action == "circuit_connect": e = m.frame-1
+	_blit(_ground,"E",m.PADS.socket,e)
+	FITTINGS.socket(_ground,m.PADS.socket,current,_time,m.pads.D != "socket")
 
 
 func _corners(layer: Node2D, rect: Rect2, color: Color) -> void:
@@ -153,13 +221,26 @@ func _draw_loads() -> void:
 		var pos := Vector2(pose.x,pose.y)
 		var center := pos - Vector2(0,pose.z)
 		var size: Vector2 = m.SIZE[id]
-		_cargo.draw_ellipse(pos+Vector2(0,6),size.x*0.54,size.y*0.45,Color(0.01,0.02,0.07,0.44))
+		var index := posmod(roundi(m.rotation_of(id)*24/PI),48)
+		if m.held != id or not m.airborne:
+			_cargo.draw_ellipse(pos+Vector2(0,6),size.x*0.54,size.y*0.45,Color(0.01,0.02,0.07,0.44))
+		else:
+			_cargo.draw_colored_polygon(_footprint(pos),Color(0.01,0.02,0.07,0.54))
 		if id == "C":
 			var dims: Vector2 = controller.get_parent().BAFFLE_SIZE
 			_cargo.draw_texture_rect(PLATE,Rect2(center-dims*0.5,dims),false)
 		else:
-			var index := posmod(roundi(m.rotation_of(id)*24/PI),48)
 			_blit(_cargo,id,center-Vector2(0,m.HEIGHT[id]*0.5),index)
+		FITTINGS.payload(_cargo,id,center,m,index)
+
+
+func _footprint(xy: Vector2) -> PackedVector2Array:
+	var size: Vector2 = m.COLLISION.shape(m.held)
+	var yaw: float = m.rotation_of(m.held)
+	var corners := PackedVector2Array()
+	for q in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+		corners.append(xy+(q*size*0.5).rotated(yaw))
+	return corners
 
 
 func _frame(hook_part: bool) -> int:
@@ -227,6 +308,7 @@ func _draw() -> void:
 		var end := p + Vector2(lower[i][0],lower[i][1])
 		_cable(start,start.lerp(end,d) if i >= 2 else end,i>=2)
 	_blit(self,"drive",t,drive)
+	_power_rail(t)
 	_blit(self,"hook",p,grip)
 	var on := CYAN if m.heavy else BRASS
 	if m.action == "overload_fail" and m.frame >= 17: on = RED
@@ -242,6 +324,19 @@ func _draw() -> void:
 		draw_rect(Rect2(1790+i*35,278,9,3),on)
 	if active:
 		if m.action == "gantry_boot":
+			if controller._boot_manual:
+				# Brass latch on the operator's side. The sheet takes over
+				# in close-up immediately after the self-test.
+				var slot: Vector2 = controller.get_parent().CONSOLE_POS + Vector2(75,18)
+				var release := smoothstep(25,30,m.frame)
+				var slide := smoothstep(30,36,m.frame)
+				draw_rect(Rect2(slot-Vector2(2,3),Vector2(23,23)),INK)
+				draw_rect(Rect2(slot,Vector2(19,18)),STEEL)
+				draw_rect(Rect2(slot+Vector2(2,3),Vector2(15,6)),INK)
+				draw_rect(Rect2(slot+Vector2(3,5-13*slide),Vector2(13,13*slide)),Color("efce91"))
+				var latch := slot+Vector2(4,2-9*release)
+				draw_rect(Rect2(latch,Vector2(11,6)),BRASS)
+				draw_line(latch,latch+Vector2(10,0),Color("ffe7ad"),1.0)
 			for i in 2:
 				var pin := Vector2(2391+36*i,249)+Vector2(0,-14)*smoothstep(6+i*2,12+i*2,m.frame)
 				draw_rect(Rect2(pin,Vector2(9,15)),INK)
@@ -259,41 +354,25 @@ func _draw_guides() -> void:
 	var h: Vector3 = m.hook()
 	var xy := Vector2(h.x,h.y)
 	var mark := xy-Vector2(0,h.z)
-	var pad: String = m.destination()
-	var available: bool = m.can_release() if m.held else false
-	for name in m.PADS:
-		var p: Vector2 = m.PADS[name]
-		var size: Vector2 = m.PAD_SIZE[name]
-		var at := Rect2(p-size*0.5,size)
-		var spotlight: bool = _hint and name == ("pressure" if not m.pressure else ("socket" if not m.power else "drop"))
-		if controller.debug_draw: _guides.draw_rect(at,CYAN,false,1)
-		if name == pad or (spotlight and name != pad):
-			var label: String = TAG[name]
-			if name == "origin" and m.pads.C != name: label = "桥片柜"
-			var place := p+Vector2(0,57 if p.y < 520 else 48)
-			var w := FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
-			_guides.draw_rect(Rect2(place-Vector2(w/2+6,16),Vector2(w+12,23)),INK)
-			_guides.draw_string(FONT,place-Vector2(w/2,0),label,HORIZONTAL_ALIGNMENT_LEFT,-1,17,CYAN if available else BRASS)
-		if spotlight: _corners(_guides,at.grow(4+sin(_time*8)*3),BRASS)
-		if m.held and m.airborne:
-			var busy: bool = not m.top_item(m.pads,name).is_empty()
-			if busy: _guides.draw_rect(at,Color(1,0.4,0.1,0.55),false,1.2)
-			if pad == name: _corners(_guides,at,CYAN if available else RED)
-		elif not m.held and absf(xy.x-p.x)<12 and absf(xy.y-p.y)<2:
-			var id: String = m.top_item(m.pads,name)
-			if id:
-				var center := p-Vector2(0,m.pose(id).z+m.HEIGHT[id])
-				_corners(_guides,Rect2(center-Vector2(17,8),Vector2(34,16)),CYAN if m.target() else BRASS)
-	if controller.debug_draw or m.airborne or m.z>42:
+	var candidate: String = m.pickup_candidate()
+	if not candidate.is_empty():
+		var v: Vector3 = m.pose(candidate)
+		var eye := Vector2(v.x,v.y-v.z-m.HEIGHT[candidate])
+		_corners(_guides,Rect2(eye-Vector2(18,10),Vector2(36,20)),BRASS)
+		if mark.y < eye.y-18:
+			_guides.draw_dashed_line(mark,Vector2(mark.x,eye.y-10),Color(1,0.82,0.46,0.64),1.5,4)
+	elif controller.debug_draw or (not m.airborne and m.z>42):
 		_guides.draw_dashed_line(mark,xy,Color(1,0.82,0.46,0.64),1.5,4)
-		_guides.draw_arc(xy,6,0,TAU,12,BRASS,2)
-	if m.airborne and (m.action=="swivel_rotate" or _bad_rotation>0 or controller.debug_draw):
-		var yaw: float = m.rotation_of(m.held)
-		var points := PackedVector2Array()
-		for q in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
-			points.append(xy+(q*m.SIZE[m.held]*0.5).rotated(yaw))
-		_guides.draw_polyline(points,RED if _bad_rotation>0 else CYAN,2)
+		if not m.airborne: _guides.draw_arc(xy,6,0,TAU,12,BRASS,2)
+	if m.airborne:
+		# Only the current physical footprint. No pad is picked or lit.
+		var points := _footprint(xy)
+		points.append(points[0])
+		_guides.draw_polyline(points,RED if _bad_rotation>0 else Color(BRASS,0.77),1.5)
 	if controller.debug_draw:
+		for name in m.PADS:
+			var at := Rect2(m.PADS[name]-m.PAD_SIZE[name]*0.5,m.PAD_SIZE[name])
+			_guides.draw_rect(at,CYAN,false,1)
 		_guides.draw_circle(mark,4,RED)
 		for id in m.pads:
 			var v: Vector3 = m.pose(id)

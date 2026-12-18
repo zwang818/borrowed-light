@@ -7,6 +7,7 @@ const COLLISION := preload("res://scenes/levels/thorax/gantry/gantry_collision.g
 const FPS := 24.0
 const TOP := 92.0
 const TOLERANCE := 12.0
+const ASSIST_RADIUS := 22.0
 const DROP_TOLERANCE := 18.0
 const LIMIT := {
 	"gantry_boot": 36, "claw_grab": 16, "claw_miss": 12, "load_lift": 20,
@@ -42,6 +43,7 @@ var _aim := Vector3.ZERO
 var _blocked_left := 0.0
 var _preview := false
 var _overloaded := false
+var _automatic := false
 
 
 func reset() -> void:
@@ -70,6 +72,7 @@ func restore(data: Dictionary) -> void:
 	_blocked_left = 0.0
 	_preview = false
 	_overloaded = false
+	_automatic = false
 
 
 func boot() -> void:
@@ -126,6 +129,94 @@ func target() -> String:
 	return ""
 
 
+func _eye(id: String) -> Vector3:
+	return pose(id) + Vector3(0, 0, HEIGHT[id])
+
+
+# Resolve the uppermost eye on the current rail, then test the two actual
+# strokes separately. Never fall back to a different load or switch rails.
+func pickup_candidate() -> String:
+	if action != "" or held != "" or done:
+		return ""
+	var id := top_item(pads, _near(ASSIST_RADIUS))
+	if id == "":
+		return ""
+	var start := hook()
+	var eye := _eye(id)
+	if start.z < eye.z - 0.001:
+		return ""
+	var guide := Vector3(eye.x, eye.y, minf(TOP, start.z))
+	var yaw := turn * PI * 0.5
+	if _sweep(start, guide, yaw, yaw, false) and _sweep(guide, eye, yaw, yaw, false):
+		return id
+	return ""
+
+
+func _buried_under_hook() -> bool:
+	for id: String in pads:
+		var pad: String = pads[id]
+		if pad == "" or top_item(pads, pad) == id:
+			continue
+		if COLLISION.resting_rect(id, PADS[pad], turns[id]).has_point(Vector2(hook().x, y)):
+			return true
+	return false
+
+
+func auto_grab() -> bool:
+	if done or action != "":
+		return false
+	if held != "":
+		_automatic = grab()
+		return _automatic
+	candidate = pickup_candidate()
+	if candidate == "":
+		contact = hook()
+		if _buried_under_hook() or top_item(pads, _near(ASSIST_RADIUS)) != "":
+			_notify_block("covered", contact)
+		else:
+			_begin("claw_miss")
+		return false
+	_aim = _eye(candidate)
+	_automatic = true
+	_begin("auto_lower")
+	return true
+
+
+# Sway is damped over the small alignment stroke. Use the winch's own
+# swept motion for both vertical strokes, including rejected attachments.
+func _auto_travel(delta: float) -> void:
+	_elapsed += delta
+	if action == "auto_lower":
+		var guide := Vector3(_aim.x, _aim.y, minf(TOP, _from.z))
+		var t := smoothstep(0.0, 0.14, _elapsed)
+		if _elapsed < 0.14:
+			_move_anchor(_from.lerp(guide, t), t)
+			return
+		if _elapsed - delta < 0.14:
+			_move_anchor(guide, 1.0)
+		var remaining := maxf(0, z - _aim.z)
+		if remaining > 0.001:
+			_winch(minf(delta, remaining / 110.0), -1.0)
+		if z <= _aim.z + 0.001:
+			action = ""
+			if target() != candidate or not grab():
+				_automatic = false
+				_notify_block("covered", hook())
+			return
+	else:
+		_winch(delta, 1.0)
+		if is_equal_approx(z, TOP):
+			z = TOP
+			vz = 0.0
+			action = ""
+			_automatic = false
+			return
+	if is_zero_approx(vz):
+		action = ""
+		_automatic = false
+		_notify_block("height", hook())
+
+
 func destination() -> String:
 	return _near(DROP_TOLERANCE)
 
@@ -137,15 +228,25 @@ func _occupied(id: String, pad: String, quarter: int) -> bool:
 func can_release() -> bool:
 	if held == "" or action != "":
 		return false
-	if not airborne:
-		return true
-	var dest := destination()
-	var q := posmod(roundi(turn), 4)
+	return not airborne or _landing_problem(destination(), posmod(roundi(turn), 4)) == ""
+
+
+# HUD and hoist inspect the very same local footprint. A reversed connector
+# can touch the terminals and rebound, but cannot latch or count as a landing.
+func _landing_problem(dest: String, q: int) -> String:
+	if dest == "":
+		return "align"
 	if held == "C" and dest != "origin" and not (pressure and power and heavy):
-		return false
-	return (dest != "" and fits(pads, held, dest, q)
-			and not _occupied(held, dest, q)
-			and _safe_approach(dest, q))
+		return "heavy"
+	var empty := top_item(pads, dest) == ""
+	var backwards := held == "B" and dest == "socket" and q == 0 and empty
+	if not backwards and not fits(pads, held, dest, q):
+		return "size" if empty else "occupied"
+	if _occupied(held, dest, q):
+		return "actor"
+	if not _safe_approach(dest, q):
+		return "height"
+	return "direction" if backwards else ""
 
 
 func _safe_approach(dest: String, quarter: int) -> bool:
@@ -238,30 +339,20 @@ func grab() -> bool:
 		if candidate == "":
 			_begin("claw_miss")
 			return false
-		_aim = pose(candidate) + Vector3(0, 0, HEIGHT[candidate])
+		_aim = _eye(candidate)
 		_turn_from = turn
 		_turn_by = posmod(int(turns[candidate]) - roundi(turn) + 2, 4) - 2
 		_begin("claw_grab")
 		return true
 	candidate = held
 	landing = destination() if airborne else pads[held]
-	if landing == "":
-		_notify_block("align", hook())
-		return false
-	var q := posmod(roundi(turn), 4)
-	var backwards := held == "B" and landing == "socket" and q != 2 and top_item(pads, "socket") == ""
-	if airborne and _occupied(held, landing, q):
-		_notify_block("actor", hook())
-		return false
-	if not backwards and not can_release():
-		_notify_block("occupied", hook())
-		return false
-	if backwards and not _safe_approach(landing, q):
-		_notify_block("height", hook())
+	var issue := _landing_problem(landing, posmod(roundi(turn), 4)) if airborne else ""
+	if issue != "" and issue != "direction":
+		_notify_block(issue, hook())
 		return false
 	var spot: Vector2 = PADS[landing]
 	_aim = Vector3(spot.x, spot.y, support(held, landing) + float(HEIGHT[held]))
-	if backwards:
+	if issue == "direction":
 		_begin("reject")
 	elif held == "A" and landing == "pressure":
 		_begin("pressure_activate")
@@ -311,7 +402,8 @@ func switch_row() -> bool:
 
 func _start_lift() -> void:
 	candidate = held
-	if held == "C" and not (heavy and pressure and power):
+	var capacity := 5.0 if heavy and pressure and power else 2.0
+	if MASS[held] > capacity:
 		_begin("overload_fail")
 	elif held == "C":
 		_begin("heavy_lift")
@@ -360,11 +452,14 @@ func _detach() -> void:
 
 func _seat() -> void:
 	var q := posmod(roundi(turn), 4)
-	if airborne and _occupied(held, landing, q):
+	var stalled := held == "C" and landing != "origin" and not (pressure and power and heavy)
+	if airborne and (stalled or _occupied(held, landing, q)):
 		# The caller normally freezes all actors. Abort safely if the
 		# footprint changes during the approach (e.g. a scripted mover).
 		action = ""
-		_notify_block("actor", hook())
+		_notify_block("heavy" if stalled else "actor", hook())
+		if _automatic:
+			_begin("auto_raise")
 		return
 	_move_anchor(_aim, 1.0)
 	pads[held] = landing
@@ -472,6 +567,9 @@ func _finish() -> void:
 	action = ""
 	frame = 1
 	match previous:
+		"claw_grab":
+			if _automatic:
+				_start_lift()
 		"swivel_rotate":
 			turn = float(posmod(roundi(_turn_from) + _turn_by, 4))
 		"switch_row":
@@ -495,6 +593,10 @@ func _finish() -> void:
 			cue.emit("settled")
 			if done:
 				cue.emit("completed")
+	if done:
+		_automatic = false
+	elif _automatic and action == "":
+		_begin("auto_raise")
 
 
 func _play(delta: float) -> void:
@@ -584,6 +686,9 @@ func step(delta: float, x_axis: float, lift_axis: float) -> void:
 	if delta <= 0.0 or done:
 		return
 	_blocked_left = maxf(0.0, _blocked_left - delta)
+	if action in ["auto_lower", "auto_raise"]:
+		_auto_travel(delta)
+		return
 	if action != "":
 		_play(delta)
 		return
