@@ -40,8 +40,11 @@ func set_ammo(remaining: int, capacity: int, available: bool) -> void:
 func _draw() -> void:
 	super._draw()
 	draw_rect(Rect2(16, 33, size.x - 32, 1), Color("30494c"))
+	# The practice arena supplies eight charges. Keep the original spacing
+	# for regular inventory sizes and only tighten it for the larger rack.
+	var pitch := mini(34, floori((size.x - 36 - 9 * PIXEL) / maxi(1, _capacity - 1)))
 	for slot in _capacity:
-		var origin := Vector2(18 + slot * 34, 44)
+		var origin := Vector2(18 + slot * pitch, 44)
 		var palette := LOADED_COLORS if slot < _remaining else EMPTY_COLORS
 		for y in SHELL.size():
 			var row: String = SHELL[y]

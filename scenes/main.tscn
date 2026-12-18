@@ -23,6 +23,3 @@ offset_bottom = 814.0
 
 [node name="SaveOverlay" parent="Presentation" index="2"]
 anchors_preset = 0
-
-[node name="RestartOverlay" parent="Presentation" index="3"]
-anchors_preset = 0

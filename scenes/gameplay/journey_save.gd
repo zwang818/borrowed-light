@@ -1,6 +1,8 @@
 extends RefCounted
 ## Journey persistence. JSON contains data only, never executable resources.
 const DEFAULT_PATH := "user://journey_save.json"
+const CLOCK := preload("res://scenes/gameplay/journey_clock.gd")
+const DISK := preload("res://scenes/gameplay/journey_disk.gd")
 const SCENE := "res://scenes/gameplay/abdomen_level.tscn"
 const SPINE := "res://scenes/gameplay/spine_level.tscn"
 const CORE := "res://scenes/gameplay/core_entry.tscn"
@@ -22,8 +24,10 @@ static func _read(path: String) -> Dictionary:
 	if parser.parse(file.get_as_text()) != OK:
 		return {}
 	var data = parser.data
-	if not data is Dictionary:
+	if not data is Dictionary or not data.get("scene") is String:
 		return {}
+	data.erase("_new_archive")
+	data.erase("recovered")
 	if not SNAPSHOT.number(data.get("version")) or int(data.version) != data.version:
 		return {}
 	match int(data.version):
@@ -35,7 +39,9 @@ static func _read(path: String) -> Dictionary:
 				return {}
 		_:
 			return {}
-	if data.get("scene") in [SPINE, THORAX, CORE] and data.get("first_level_cleared") != true:
+	if not data.get("first_level_cleared", false) is bool:
+		return {}
+	if data.scene in [SPINE, THORAX, CORE] and not data.get("first_level_cleared", false):
 		return {}
 	if not data.get("saved_at") is String or not data.get("ducts") is Array or not data.get("explored") is Array:
 		return {}
@@ -46,13 +52,13 @@ static func _read(path: String) -> Dictionary:
 			return {}
 	if data.pulse_learned and not data.blueprint_known:
 		return {}
-	if data.has("first_level_cleared") and not data.first_level_cleared is bool:
+	if not _valid_progress(data):
 		return {}
 	data["first_level_cleared"] = data.get("first_level_cleared", false)
 	if data.has("scatter_unlocked") and not data.scatter_unlocked is bool:
 		return {}
 	var abdomen_checkpoint = data.get("abdomen_checkpoint", "")
-	if abdomen_checkpoint != "" and abdomen_checkpoint not in ABDOMEN_CHECKPOINT_IDS:
+	if not abdomen_checkpoint is String or (abdomen_checkpoint != "" and abdomen_checkpoint not in ABDOMEN_CHECKPOINT_IDS):
 		return {}
 	var abdomen_beacons = data.get("abdomen_saved_beacons", [])
 	if not abdomen_beacons is Array or abdomen_beacons.size() > ABDOMEN_CHECKPOINT_IDS.size():
@@ -73,7 +79,47 @@ static func _read(path: String) -> Dictionary:
 		for coordinate in point:
 			if not (coordinate is float or coordinate is int) or not is_finite(float(coordinate)) or absf(float(coordinate)) > 10000:
 				return {}
+	# These are presentation caches. A damaged caption or thumbnail must never
+	# prevent an otherwise valid checkpoint from being selected.
+	for key in ["created_at", "checkpoint_id", "preview_id", "progress_summary"]:
+		if data.has(key) and not data[key] is String:
+			data.erase(key)
+	if data.has("play_seconds") and (not SNAPSHOT.number(data.play_seconds) or data.play_seconds < 0):
+		data.erase("play_seconds")
 	return data
+
+
+static func _valid_progress(data: Dictionary) -> bool:
+	for section in ["spine_flow","thorax_flow","thorax_entry"]:
+		if not data.get(section, {}) is Dictionary:
+			return false
+	if not data.get("achievements", []) is Array:
+		return false
+	for id in data.get("achievements", []):
+		if not id is String:
+			return false
+	var spine: Dictionary = data.get("spine_flow", {})
+	if not spine.get("room", "") is String or not spine.get("checkpoint", "") is String:
+		return false
+	for flag in ["hatch_open","hauler_first_cleared","record_read","receipt_learned","scatter_blueprint",
+			"assembled","calibrated","hauler_second_cleared","hauler_parts_collected","completed"]:
+		if not spine.get(flag,false) is bool:
+			return false
+	var flow: Dictionary = data.get("thorax_flow", {})
+	if not flow.get("phase", "") is String or not flow.get("spine_visit",false) is bool:
+		return false
+	var room: Dictionary = data.get("snapshot", {}).get("room", {})
+	for flag in ["terminal_activated","terminal_powered","mainframe_engaged"]:
+		if not room.get(flag,false) is bool:
+			return false
+	for field in ["story_runtime","parallel_cleaner","thorax_twin","right_gantry"]:
+		if not room.get(field,{}) is Dictionary:
+			return false
+	var runtime: Dictionary = room.get("story_runtime",{})
+	return runtime.get("hauler_second_combat",false) is bool and runtime.get("hauler_first_active",false) is bool \
+		and room.get("parallel_cleaner",{}).get("defeated",false) is bool \
+		and room.get("thorax_twin",{}).get("phase","") is String \
+		and room.get("right_gantry",{}).get("heavy",false) is bool
 
 static func resume_scene(data: Dictionary) -> String:
 	if data.get("version") == 2:
@@ -160,6 +206,8 @@ static func _upgrade_thorax_trip(data: Dictionary) -> void:
 
 
 static func read_save(path: String = DEFAULT_PATH) -> Dictionary:
+	if CLOCK.id_for(path) != 0 and DISK.recover_pending(path) != OK:
+		return {}
 	var data := _read(path)
 	if data.is_empty():
 		data = _read(path + ".bak")
@@ -171,9 +219,19 @@ static func read_save(path: String = DEFAULT_PATH) -> Dictionary:
 static func write_save(path: String, knowledge: Dictionary, scene: String = SCENE) -> Error:
 	var data := knowledge.duplicate(true)
 	data.erase("recovered")
+	data.erase("_new_archive")
 	data["version"] = 2 if data.has("snapshot") else 1
 	data["scene"] = scene
 	data["saved_at"] = Time.get_datetime_string_from_system(false, true)
+	if CLOCK.id_for(path) != 0:
+		var error := CLOCK.prepare(path, data)
+		if error != OK:
+			return error
+		var fresh := data.erase("_new_archive")
+		error = install(path, data, fresh)
+		if error == OK:
+			CLOCK.saved(path, data)
+		return error
 	var temporary := path + ".tmp"
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
@@ -197,7 +255,28 @@ static func write_save(path: String, knowledge: Dictionary, scene: String = SCEN
 		return result
 	return DirAccess.rename_absolute(temporary, path)
 
+
+static func _validated(file: String) -> bool:
+	return not _read(file).is_empty()
+
+
+# Copying or replacing an entire journey must not resurrect the previous
+# occupant's progress on a later recovery. Autosaves retain the last good main.
+static func install(path: String, data: Dictionary, replace_journey: bool) -> Error:
+	if DISK.recover_pending(path) != OK:
+		return ERR_FILE_CANT_WRITE
+	var main := JSON.stringify(data, "", true, true).to_utf8_buffer()
+	var backup := main
+	if not replace_journey:
+		for file in [path, path + ".bak"]:
+			if _validated(file):
+				backup = FileAccess.get_file_as_bytes(file)
+				break
+	return DISK.commit(path, main, backup, _validated)
+
 static func erase(path: String) -> Error:
+	if CLOCK.id_for(path) != 0:
+		return DISK.commit(path, PackedByteArray(), PackedByteArray())
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(path + suffix):
 			var error := DirAccess.remove_absolute(path + suffix)

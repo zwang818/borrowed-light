@@ -49,6 +49,10 @@ func _run() -> void:
 	await retries_and_passage()
 	room.queue_free()
 	await process_frame
+	# An uncapped headless frame can finish before the mixer retires the room's voices.
+	if DisplayServer.get_name() == "headless":
+		OS.delay_msec(90)
+		await process_frame
 	print("FOUR_PHASE_F6_", "PASS" if failures.is_empty() else "FAIL", " failures=", failures)
 	quit(0 if failures.is_empty() else 1)
 
@@ -349,13 +353,15 @@ func check_combat_camera() -> void:
 		if form == 3:
 			boss._physics_process(boss.duration)
 		for viewport: Vector2 in CAMERA_SIZES:
-			var baseline: Dictionary = room.camera_frame_for_size(viewport)
+			# The close deck composition is still tested at every corner.
+			# The opening beat now already holds the full giant shot below.
+			var baseline: Dictionary = room._deck_frame(viewport, player.global_position) if form == 1 else room.camera_frame_for_size(viewport)
 			var scale := minf(viewport.x / 1152.0, viewport.y / 648.0)
 			check(baseline.zoom >= 0.60 * scale, "Readable player size in form %d at %s" % [form, viewport])
 			for corner in 4:
 				stand(Vector2(deck.position.x if corner < 2 else deck.end.x,
 					deck.position.y if corner % 2 == 0 else deck.end.y))
-				var frame: Dictionary = room.camera_frame_for_size(viewport)
+				var frame: Dictionary = room._deck_frame(viewport, player.global_position) if form == 1 else room.camera_frame_for_size(viewport)
 				var visible := Rect2(frame.position - viewport * 0.5 / frame.zoom, viewport / frame.zoom)
 				check(visible.encloses(deck) and is_equal_approx(frame.zoom, baseline.zoom),
 					"Whole deck with no zoom pumping in form %d corner %d" % [form, corner])
@@ -364,12 +370,11 @@ func check_combat_camera() -> void:
 	# The full palm sequence shares one wide shot. Check the actual raised
 	# wrist, face, floor clearance and the transition to live collision.
 	for viewport: Vector2 in CAMERA_SIZES:
-		var first_frame := {}
+		_make_form(1)
+		var first_frame: Dictionary = room.camera_frame_for_size(viewport)
 		for attack in [&"slam", &"sweep", &"cage", &"clamp", &"hammer", &"bait"]:
 			_lock(attack, deck.get_center(), 1)
 			var shot: Dictionary = room.camera_frame_for_size(viewport)
-			if first_frame.is_empty():
-				first_frame = shot
 			var extent: Vector2 = viewport / shot.zoom
 			var view := Rect2(shot.position - extent * 0.5, extent)
 			check(view.encloses(deck) and view.has_point(boss.rig.anchor(&"left_wrist"))

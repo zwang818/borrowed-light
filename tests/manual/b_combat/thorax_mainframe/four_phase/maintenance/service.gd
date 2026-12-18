@@ -141,7 +141,7 @@ func transition(before: float, now: float) -> void:
 	if before < 1.82 and now >= 1.82:
 		boss.effects.sound(&"vent", 0.72, -17)
 	if before < 2.27 and now >= 2.27:
-		boss.room.show_intro_line("授权通过。启动紧急维护协议。", 2.1)
+		boss.room.show_intro_line("授权通过。开始抢修。", 2.1)
 		boss.effects.sound(&"unlock", 0.86, -15)
 	if before < 3.2 and now >= 3.2:
 		pair.release_pair()

@@ -115,7 +115,12 @@ func reset_journey_achievements() -> void:
 	_toasts.reset_notifications()
 
 
+static func forget_journey(path: String) -> void:
+	_journey_achievements.erase(path)
+
+
 func _ready() -> void:
+	add_to_group(&"journey_pause_menus")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 20
 	if not is_instance_valid(_toasts):

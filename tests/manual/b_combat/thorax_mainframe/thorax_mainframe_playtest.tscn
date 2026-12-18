@@ -187,6 +187,7 @@ mouse_filter = 2
 script = ExtResource("9_meter")
 
 [node name="Panel" type="PanelContainer" parent="HUD"]
+visible = false
 offset_left = 16.0
 offset_top = 8.0
 offset_right = 350.0
@@ -226,9 +227,10 @@ theme_override_colors/font_color = Color(1.0, 0.49, 0.36, 1.0)
 theme_override_font_sizes/font_size = 16
 
 [node name="Help" type="PanelContainer" parent="HUD"]
+visible = false
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
+offset_left = 290.0
 offset_top = -56.0
 offset_bottom = -16.0
 grow_vertical = 0

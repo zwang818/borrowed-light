@@ -38,8 +38,8 @@ func press(code: Key) -> void:
 	await process_frame
 	send_key(code,false)
 	await process_frame
-func mouse(button: MouseButton) -> void:
-	for down in [true,false]:
+func mouse(button: MouseButton, states := [true,false]) -> void:
+	for down in states:
 		var event := InputEventMouseButton.new()
 		event.window_id = root.get_window_id()
 		event.position = root.get_final_transform()*(root.get_visible_rect().size/2)
@@ -214,8 +214,10 @@ func run() -> void:
 	check(player.selected_mode==player.AttackMode.LASER,"Pressing V again selects the pulse arm")
 	await mouse(MOUSE_BUTTON_LEFT)
 	check(player.pulse_gun.state==player.pulse_gun.State.IDLE,"Old left mouse no longer fires")
-	await mouse(MOUSE_BUTTON_RIGHT)
+	await mouse(MOUSE_BUTTON_RIGHT,[true])
 	check(player.pulse_gun.state==player.pulse_gun.State.CHARGING,"Rebound right mouse charges the real pulse gun")
+	await mouse(MOUSE_BUTTON_RIGHT,[false])
+	check(player.pulse_gun.state==player.pulse_gun.State.FIRING,"Releasing the rebound mouse fires the charged shot")
 	player.pulse_gun.cancel()
 	await press(KEY_P)
 	check(paused and level.game_menus.page==level.game_menus.Page.PAUSE,"Rebound P opens the real pause menu")
@@ -231,8 +233,8 @@ func run() -> void:
 	check(level._point_prompt(&"workshop_origin").begins_with("[F]"),"World interaction prompt follows the rebound key")
 	await capture("world_prompt")
 	await press(KEY_F)
-	check(paused and level.pending_interaction==&"workshop_origin" and level.interaction_sheet._confirm.text.begins_with("[F]"),"Rebound F opens real story interaction and its confirm prompt updates")
-	level.interaction_sheet._finish(false)
+	check(paused and level.pending_interaction==&"workshop_origin" and level.abdomen_voice.visible and level.abdomen_voice._next.text.begins_with("[F]"),"Rebound F opens real story interaction and its confirm prompt updates")
+	await press(KEY_ESCAPE)
 	await process_frame
 	BINDINGS.apply(defaults)
 	player.scatter_unlocked = false

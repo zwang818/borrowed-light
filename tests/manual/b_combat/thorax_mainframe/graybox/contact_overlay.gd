@@ -28,6 +28,7 @@ func setup(host: Node2D) -> void:
 
 func toggle() -> void:
 	_enable(not visible)
+	room._refresh_hud()
 
 
 func _enable(enabled: bool) -> void:
