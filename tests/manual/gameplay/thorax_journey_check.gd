@@ -83,15 +83,19 @@ func run() -> void:
 	spine.hero().health = 2
 	spine.hero().set_attack_mode(spine.hero().AttackMode.SCATTER)
 	var transition := await reach_exit(spine)
-	check(transition != null and paused and transition.cinematic != null, "Walking to the official exit starts the cinematic")
+	check(transition != null and paused and transition.video.is_playing(), "Walking to the official exit starts the cinematic")
 	if transition == null:
 		quit(1)
 		return
 	transition.destination_loader.payload.path = PATH + "/invalid.json"
+	check(transition.video.stream.resource_path == "res://assets/video/spine_to_thorax.ogv",
+		"The spine exit plays the thorax film")
+	check(is_equal_approx(transition.video.size.aspect(), 3.0), "Keep the 3:1 film aspect ratio")
 	var shots := {}
 	var played := await wait_for(func():
-		if is_instance_valid(transition.cinematic) and transition.cinematic._blackout.color.a < 0.12:
-			shots[transition.cinematic._art.texture.region.position.y] = true
+		if is_instance_valid(transition.video) and transition.video.is_playing():
+			var seconds: float = transition.video.stream_position
+			shots[0 if seconds < 3.2 else 1 if seconds < 6.8 else 2] = true
 		var loading = root.get_node_or_null("EntryLoading")
 		return loading != null and loading.failed)
 	check(played and shots.size() == 3, "All three cinematic shots play before loading")

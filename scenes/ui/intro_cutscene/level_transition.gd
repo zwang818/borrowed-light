@@ -4,8 +4,7 @@ signal cancelled
 const ENTRY_LOADING := preload("res://scenes/ui/intro_cutscene/entry_loading.gd")
 var destination_path := "res://scenes/gameplay/spine_level.tscn"
 var destination_loader: CanvasLayer
-var cinematic_scene: PackedScene
-var cinematic: Control
+var video_path := "res://assets/video/abdomen_to_spine.ogv"
 var video: VideoStreamPlayer
 var handing_off := false
 var previous_pause := false
@@ -24,14 +23,13 @@ func _ready() -> void:
 	cover.color = Color.BLACK
 	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(cover)
-	if cinematic_scene != null:
-		cinematic = cinematic_scene.instantiate()
-		cinematic.finished.connect(_finish, CONNECT_ONE_SHOT)
-		cover.add_child(cinematic)
-		return
 	video = VideoStreamPlayer.new()
 	video.expand = true
-	video.stream = load("res://assets/video/abdomen_to_spine.ogv")
+	video.stream = load(video_path) as VideoStream
+	if video.stream == null:
+		video.free()
+		_finish.call_deferred()
+		return
 	cover.add_child(video)
 	get_viewport().size_changed.connect(_fit_video)
 	_fit_video()
@@ -40,8 +38,8 @@ func _ready() -> void:
 
 func _fit_video() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
-	var scale_factor := minf(viewport_size.x/1152.0,viewport_size.y/648.0)
-	video.size = Vector2(1152,648)*scale_factor
+	var film := Vector2(2172, 724)
+	video.size = film * minf(viewport_size.x / film.x, viewport_size.y / film.y)
 	video.position = (viewport_size-video.size)/2.0
 
 func _input(_event: InputEvent) -> void:
@@ -52,8 +50,8 @@ func _finish() -> void:
 	if handing_off: return
 	handing_off = true
 	get_tree().paused = previous_pause
-	if is_instance_valid(cinematic):
-		cinematic.queue_free()
+	if is_instance_valid(video):
+		video.stop()
 	var loading := destination_loader if destination_loader != null else ENTRY_LOADING.new()
 	loading.name = "EntryLoading"
 	loading.cancelled.connect(func(): cancelled.emit())

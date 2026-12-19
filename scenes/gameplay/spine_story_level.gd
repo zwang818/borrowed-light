@@ -1477,5 +1477,5 @@ func _begin_thorax_transfer() -> void:
 	var transition := preload("res://scenes/ui/intro_cutscene/level_transition.gd").new()
 	transition.destination_path = JOURNEY.THORAX
 	transition.destination_loader = loader
-	transition.cinematic_scene = preload("res://scenes/ui/intro_cutscene/spine_to_thorax.tscn")
+	transition.video_path = "res://assets/video/spine_to_thorax.ogv"
 	get_tree().root.add_child(transition)
