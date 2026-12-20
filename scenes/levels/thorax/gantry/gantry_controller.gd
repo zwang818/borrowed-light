@@ -20,6 +20,17 @@ var _stable: Dictionary
 var _bodies := {}
 var _reset_time := 0.0
 var _preview := false
+const XIAOYI_LINES := {
+	"轨道好像被什么东西锁住了。": preload("res://assets/audio/voices/xiaoyi/x34.wav"),
+	"上面还有东西压着。": preload("res://assets/audio/voices/xiaoyi/x35.wav"),
+	"五吨……现在的动力还不够。": preload("res://assets/audio/voices/xiaoyi/x36.wav"),
+	"刚才的机械锁松开了。": preload("res://assets/audio/voices/xiaoyi/x37.wav"),
+	"备用电机启动了。": preload("res://assets/audio/voices/xiaoyi/x38.wav"),
+	"原来还有一组机械爪！": preload("res://assets/audio/voices/xiaoyi/x39.wav"),
+	"下面有东西……是另一块桥片。": preload("res://assets/audio/voices/xiaoyi/x40.wav"),
+}
+
+var _speech := AudioStreamPlayer.new()
 var _heard := {}
 var _idle := 0.0
 var _text := ""
@@ -39,6 +50,8 @@ var _limit_feedback := 0.0
 
 
 func _ready() -> void:
+	_speech.volume_db = -2.0
+	add_child(_speech)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	motion.actor_blocked = _actor_blocked
 	motion.cue.connect(_on_cue)
@@ -104,6 +117,7 @@ func snapshot() -> Dictionary:
 
 
 func restore_snapshot(data: Dictionary, moved: bool) -> void:
+	_speech.stop()
 	motion.reset()
 	_manual_read = is_same(data.get("manual_read"), true)
 	_discoveries.clear()
@@ -148,6 +162,7 @@ func begin_operation() -> void:
 
 
 func end_operation() -> void:
+	_speech.stop()
 	active = false
 	manual.dismiss()
 	_stage = 0
@@ -164,6 +179,7 @@ func end_operation() -> void:
 
 
 func _reset_layout() -> void:
+	_speech.stop()
 	var initial = MOTION.new()
 	initial.reset()
 	for id in initial.pads:
@@ -223,6 +239,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _open_manual() -> void:
+	_speech.stop()
 	_reset_time = 0.0
 	_reset_armed = false
 	hud.hide()
@@ -318,6 +335,9 @@ func _say_once(line: String, brief: String) -> void:
 	else:
 		_heard[line] = true
 		_note("小一    " + line, 2.6)
+		if XIAOYI_LINES.has(line):
+			_speech.stream = XIAOYI_LINES[line]
+			_speech.play()
 
 
 func _hint() -> String:

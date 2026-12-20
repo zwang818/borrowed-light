@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## This root-level UI survives room and title scene changes.
 
+const PREFS := preload("res://scenes/ui/user_settings.gd")
+const UNLOCK_SOUND := preload("res://assets/audio/achievement_unlocked.wav")
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
 
 var display_seconds := 3.0
@@ -13,11 +15,16 @@ var _description: Label
 var _progress: Label
 var _slide := 0.0
 var _animation: Tween
+var _chime := AudioStreamPlayer.new()
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 120
+	PREFS.ensure_audio_buses()
+	_chime.bus = PREFS.UI_BUS
+	_chime.stream = UNLOCK_SOUND
+	add_child(_chime)
 	_host = Control.new()
 	_host.theme = UI_THEME
 	_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -95,6 +102,7 @@ func show_achievement(id: String, definition: Dictionary, completed: int, total:
 func reset_notifications() -> void:
 	if _animation != null:
 		_animation.kill()
+	_chime.stop()
 	_queue.clear()
 	_active_id = ""
 	set_process(false)
@@ -121,6 +129,7 @@ func _show_next() -> void:
 	_description.text = entry.description
 	_progress.text = "%d / %d 项成就完成" % [entry.completed, entry.total]
 	_card.show()
+	_chime.play()
 	_card.modulate.a = 0.0
 	_slide = 16.0
 	_place_card()

@@ -3,6 +3,16 @@ extends "res://tests/manual/b_combat/thorax_mainframe/combat_art/art_room.gd"
 const JOURNEY := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
 const LOADING := preload("res://scenes/gameplay/spine_flow_loading.gd")
+const LIGHT_LINE := "小一，最后这点光，借给你。"
+const ALERT := preload("res://assets/audio/voices/deity/alert.wav")
+const DEITY_CUES := {
+	LIGHT_LINE: preload("res://assets/audio/voices/deity/c01.wav"),
+	"它们现形了！小一，趁现在！": ALERT,
+	"它们在联手！击倒任意一台，切断电场。": ALERT,
+	"抢修开始！打掉金色锁扣，阻止手臂重启。": preload("res://assets/audio/voices/deity/guide.wav"),
+	"双臂重启！躲过合击，趁过热反击。": ALERT,
+}
+var _deity_radio := AudioStreamPlayer.new()
 var transfer_payload: Dictionary
 var menus := preload("res://scenes/gameplay/game_menus.gd").new()
 var checkpoint_ammo := 0
@@ -15,7 +25,22 @@ func _setup_practice_tools() -> void:
 	pass
 
 
+func show_intro_line(message: String, seconds := 2.4) -> void:
+	var changed := message != _caption.text
+	super.show_intro_line(message, seconds)
+	if not changed:
+		return
+	_deity_radio.stop()
+	var cue: AudioStream = DEITY_CUES.get(message)
+	if cue == null:
+		return
+	_deity_radio.stream = cue
+	_deity_radio.volume_db = -2.0 if message == LIGHT_LINE else (-4.0 if cue == ALERT else -6.0)
+	_deity_radio.play()
+
+
 func _ready() -> void:
+	add_child(_deity_radio)
 	var data: Dictionary = transfer_payload.get("data", {})
 	checkpoint_ammo = data.get("spine_flow", {}).get("ammo", 0)
 	left_bridge_ready = data.get("snapshot", {}).get("room", {}).get("thorax_twin", {}).get("phase") == "COMPLETE"

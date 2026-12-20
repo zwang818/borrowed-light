@@ -28,6 +28,13 @@ var _pulse_preview: TextureRect
 var _pulse_spin_tween: Tween
 var _pulse_preview_frames: Array[Texture2D] = []
 
+const XIAOYI_LINES := {
+	"咦，我怎么被抓起来啦": preload("res://assets/audio/voices/xiaoyi/x02.wav"),
+	"胸腔就在前面了。": preload("res://assets/audio/voices/xiaoyi/t01.wav"),
+}
+
+var _speech := AudioStreamPlayer.new()
+
 func _label(text: String, size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
@@ -51,6 +58,8 @@ func _button_style(fill: Color, border: Color) -> StyleBoxFlat:
 	return style
 
 func _ready() -> void:
+	_speech.volume_db = -2.0
+	add_child(_speech)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 25
 
@@ -329,8 +338,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_advance_or_finish()
 
 func _show_line() -> void:
+	_speech.stop()
 	_speaker.text = dialogue[line_index].speaker
 	_body.text = dialogue[line_index].text
+	if _speaker.text == "小一" and XIAOYI_LINES.has(_body.text):
+		_speech.stream = XIAOYI_LINES[_body.text]
+		_speech.play()
 	_confirm.text = ("[" + INPUT_BINDINGS.action_label(&"interact") + "]  ") + ("继续" if line_index < dialogue.size() - 1 else _last_action)
 
 func _advance_or_finish() -> void:
@@ -366,6 +379,7 @@ func _select_destination(request_token: int, destination: StringName) -> void:
 	destination_selected.emit(request_token, destination)
 
 func dismiss() -> void:
+	_speech.stop()
 	if _duct_icon_tween and _duct_icon_tween.is_running():
 		_duct_icon_tween.kill()
 	_duct_icon_tween = null

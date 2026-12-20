@@ -81,6 +81,27 @@ const FIRST_CALL := [
 	preload("res://assets/audio/voices/deity/a08.wav"),
 	preload("res://assets/audio/voices/deity/a09.wav"),
 ]
+const XIAOYI_LINES := {
+	"这上面画的……是我的手臂？": preload("res://assets/audio/voices/xiaoyi/x03.wav"),
+	"我记得那台机器。我去试试。": preload("res://assets/audio/voices/xiaoyi/x04.wav"),
+	"图纸页脚还有一行字：维护口令前段，04。": preload("res://assets/audio/voices/xiaoyi/x05.wav"),
+	"图纸和接口对上了。": preload("res://assets/audio/voices/xiaoyi/x06.wav"),
+	"这里的接口，和我身上的一样。": preload("res://assets/audio/voices/xiaoyi/x07.wav"),
+	"记录末尾写着：维护口令后段，17。原来，这些记录也是留给我的。": preload("res://assets/audio/voices/xiaoyi/x08.wav"),
+	"门开了。": preload("res://assets/audio/voices/xiaoyi/x09.wav"),
+	"装甲下面，好像有气流。": preload("res://assets/audio/voices/xiaoyi/x10.wav"),
+	"我看见接缝里的灯了。我会从下面过去。": preload("res://assets/audio/voices/xiaoyi/x11.wav"),
+	"这条返程记录……比那次通话还早。": preload("res://assets/audio/voices/xiaoyi/x12.wav"),
+	"传送需要维护回执。先在检修台还原巡检路线，接入维护协议。": preload("res://assets/audio/voices/xiaoyi/x13.wav"),
+	"需要重新接入维护协议，才能传送到门后。": preload("res://assets/audio/voices/xiaoyi/x14.wav"),
+	"目的地被挡住了，等它空出来再试。": preload("res://assets/audio/voices/xiaoyi/x15.wav"),
+	"井边的图纸台还留着一份记录。": preload("res://assets/audio/voices/xiaoyi/x16.wav"),
+	"右臂的接口……原来还空着。": preload("res://assets/audio/voices/xiaoyi/x17.wav"),
+	"压力接口和右臂的图纸一致，装配后再来接入吧。": preload("res://assets/audio/voices/xiaoyi/x18.wav"),
+	"图纸和右臂接口对上了。": preload("res://assets/audio/voices/xiaoyi/x19.wav"),
+	"空了就回来补充。左臂的脉冲枪还能继续用。": preload("res://assets/audio/voices/xiaoyi/x20.wav"),
+}
+
 const SHOT_VOICES := {
 	1: preload("res://assets/audio/voices/deity/a10.wav"),
 	2: preload("res://assets/audio/voices/deity/a11.wav"),
@@ -98,6 +119,7 @@ const SHOT_VOICES := {
 }
 
 var _speech := AudioStreamPlayer.new()
+var _reply: AudioStream
 var page := 0
 var _token := -1
 var _elapsed := 0.0
@@ -128,6 +150,7 @@ func _ready() -> void:
 	add_child(_cue_player)
 	_speech.volume_db = -2.0
 	add_child(_speech)
+	_speech.finished.connect(_play_reply)
 	_effect.shader = DIALOGUE_EFFECT
 	_art = TextureRect.new()
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -209,6 +232,7 @@ func present(token: int, dialogue: Array[String] = [], illustrations: Array[Text
 	set_process(true)
 
 func dismiss() -> void:
+	_reply = null
 	_speech.stop()
 	_cue_player.stop()
 	_cues = []
@@ -236,7 +260,14 @@ func _advance() -> void:
 func _page_count() -> int:
 	return LINES.size() if _dialogue.is_empty() else _dialogue.size()
 
+func _play_reply() -> void:
+	if _reply != null:
+		_speech.stream = _reply
+		_reply = null
+		_speech.play()
+
 func _show_page() -> void:
+	_reply = null
 	_speech.stop()
 	_cue_player.stop()
 	_elapsed = 0.0
@@ -265,9 +296,14 @@ func _show_page() -> void:
 	_art.material = _effect
 	_subtitle.text = _dialogue[page]
 	# The password page includes Xiaoyi's line before the deity's reply.
-	if SHOT_VOICES.has(shot) and _subtitle.text.contains("神明："):
-		_speech.stream = SHOT_VOICES[shot]
+	if _subtitle.text.contains("神明："):
+		_reply = SHOT_VOICES.get(shot)
+	var first_line := _subtitle.text.get_slice("\n", 0)
+	if first_line.begins_with("小一：") and XIAOYI_LINES.has(first_line.trim_prefix("小一：")):
+		_speech.stream = XIAOYI_LINES[first_line.trim_prefix("小一：")]
 		_speech.play()
+	else:
+		_play_reply()
 	_cue_player.volume_db = -14.0 if _speech.playing else -8.0
 	if page < _cues.size():
 		_cue_player.stream = _cues[page]

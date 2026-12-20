@@ -5,7 +5,42 @@ signal advance_requested
 signal choice_selected(index: int)
 
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
+const XIAOYI_LINES := {
+	"神明，我到了。为什么门还关着？": preload("res://assets/audio/voices/xiaoyi/x21.wav"),
+	"我看见你的灯了！你能爬上来吗？": preload("res://assets/audio/voices/xiaoyi/x22.wav"),
+	"你坐稳了。等井口的灯亮起来，我就回来接你。": preload("res://assets/audio/voices/xiaoyi/x23.wav"),
+	"我回来了！坐稳，我要启动平台了。": preload("res://assets/audio/voices/xiaoyi/x24.wav"),
+	"还差一点。来，抓住我的手。": preload("res://assets/audio/voices/xiaoyi/x25.wav"),
+	"站得稳吗？胳膊还好吗？": preload("res://assets/audio/voices/xiaoyi/x26.wav"),
+	"左桥片。你知道它在哪儿吗？": preload("res://assets/audio/voices/xiaoyi/x27.wav"),
+	"那就一起试试。你稳住一边，另一边交给我。": preload("res://assets/audio/voices/xiaoyi/x28.wav"),
+	"等等……启动要透支一台小型机器人的全部核心能量？": preload("res://assets/audio/voices/xiaoyi/x29.wav"),
+	"那我们再找找。一定还有别的路。": preload("res://assets/audio/voices/xiaoyi/x30.wav"),
+	"可我们才刚见面……": preload("res://assets/audio/voices/xiaoyi/x31.wav"),
+	"我还握着你的手呢。": preload("res://assets/audio/voices/xiaoyi/x32.wav"),
+	"……我会带着你的那一份，去外面。": preload("res://assets/audio/voices/xiaoyi/x33.wav"),
+}
+
+const TWIN_LINES := {
+	"上面……有人吗？我在井底！": preload("res://assets/audio/voices/twin/s01.wav"),
+	"我摔坏了一条胳膊，抓不住梯子。脚下这台检修升降平台也断电了。": preload("res://assets/audio/voices/twin/s02.wav"),
+	"左上方有座圆形的换向站。接通那里的管路，平台就有电了。": preload("res://assets/audio/voices/twin/s03.wav"),
+	"动了……我能看见你了！": preload("res://assets/audio/voices/twin/s04.wav"),
+	"抓住了！……谢谢你，真的回来接我了。": preload("res://assets/audio/voices/twin/s05.wav"),
+	"能走。还有这只手，刚才抓你抓得可紧了。你来这里找什么？": preload("res://assets/audio/voices/twin/s06.wav"),
+	"右上方那对储罐连着桥片柜。我一个人试了好多次，总够不到两边的开关。": preload("res://assets/audio/voices/twin/s07.wav"),
+	"读到了。左上方的隔离舱一启动，左桥片就会弹出来。": preload("res://assets/audio/voices/twin/s08.wav"),
+	"嗯。进了舱，就再也醒不过来了。": preload("res://assets/audio/voices/twin/s09.wav"),
+	"在井底的时候，我一直盼着有人能拉我一把。": preload("res://assets/audio/voices/twin/s10.wav"),
+	"你回来了，拉住了我。现在，换我替你把门打开。": preload("res://assets/audio/voices/twin/s11.wav"),
+	"所以，这一次让我自己选。陪我走到舱门口，好吗？": preload("res://assets/audio/voices/twin/s12.wav"),
+	"嗯。现在，可以松开了。等我进去，你就合上舱门吧。": preload("res://assets/audio/voices/twin/s13.wav"),
+	"小一，门外的光……替我也看一眼。": preload("res://assets/audio/voices/twin/s14.wav"),
+}
+
 const XIAOYI_TINT := Color("#edbc7e")
+const SPEECH_DB := -2.0
+const TWIN_GAIN_DB := 2.0
 const TWIN_TINT := Color("#a4d8d9")
 const LISTENING := Color("#8e99ae")
 
@@ -17,10 +52,12 @@ const LISTENING := Color("#8e99ae")
 @onready var _advance: Button = %Advance
 
 var illustration := preload("res://scenes/npcs/thorax_twin/rescue_illustration.gd").new()
+var _speech := AudioStreamPlayer.new()
 var _choice_texts := PackedStringArray()
 
 
 func _ready() -> void:
+	add_child(_speech)
 	add_child(illustration)
 	move_child(illustration, 0)
 	illustration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -33,8 +70,18 @@ func _ready() -> void:
 
 
 func show_line(speaker: StringName, line: String, choices := PackedStringArray()) -> void:
-	_twin_portrait.show()
+	_speech.stop()
 	var twin_is_speaking := speaker == &"twin"
+	_speech.volume_db = SPEECH_DB + (TWIN_GAIN_DB if twin_is_speaking else 0.0)
+	var voice: AudioStream
+	if twin_is_speaking:
+		voice = TWIN_LINES.get(line)
+	elif speaker == &"xiaoyi":
+		voice = XIAOYI_LINES.get(line)
+	if voice != null:
+		_speech.stream = voice
+		_speech.play()
+	_twin_portrait.show()
 	_speaker.text = "孪生机" if twin_is_speaking else "小一"
 	_speaker.add_theme_color_override("font_color", TWIN_TINT if twin_is_speaking else XIAOYI_TINT)
 	_xiaoyi_portrait.modulate = LISTENING if twin_is_speaking else Color.WHITE
@@ -49,6 +96,7 @@ func show_line(speaker: StringName, line: String, choices := PackedStringArray()
 
 
 func close_dialogue() -> void:
+	_speech.stop()
 	illustration.hide()
 	hide()
 
@@ -95,8 +143,11 @@ func _fit_window() -> void:
 		button.custom_minimum_size = Vector2(minf(290.0, size.x * 0.54), 34.0 if compact else 37.0)
 		button.add_theme_font_size_override("font_size", 16 if compact else 19)
 
-func show_gate_speaker(speaker: StringName) -> void:
+func show_gate_speaker(speaker: StringName, voice: AudioStream = null) -> void:
 	_twin_portrait.hide()
 	if speaker == &"god":
 		_speaker.text = "神明"
+		if voice != null:
+			_speech.stream = voice
+			_speech.play()
 		_xiaoyi_portrait.modulate = LISTENING
