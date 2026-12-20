@@ -56,9 +56,31 @@ func run_checks() -> void:
 	await process_frame
 	check(paused and menus._manual_list.get_child_count() == script.DEFINITIONS.size(), "Handbook lists locked and unlocked entries")
 	check(menus._manual_summary.text == "已完成 2 / %d 项 · 本次旅程" % script.DEFINITIONS.size(), "Summary counts unlocks for the current journey")
-	var filter = menus._content.find_children("*", "OptionButton", true, false)[0]
-	filter.select(1)
-	filter.item_selected.emit(1)
+	var tabs = menus._content.find_children("*", "Button", true, false)
+	var locked_tab = tabs[2]
+	var unlocked_tab = tabs[1]
+	var first = menus._manual_list.get_child(0)
+	var second = menus._manual_list.get_child(1)
+	check(menus._selected_id.is_empty(), "Opening the handbook waits for a selection")
+	first.pressed.emit()
+	second.mouse_entered.emit()
+	second.grab_focus()
+	check(menus._selected_id == first.name and first.button_pressed, "Hover and focus preserve the selected achievement")
+	var scroll = menus._manual_list.get_parent()
+	var wheel := InputEventMouseButton.new()
+	wheel.position = scroll.get_global_rect().get_center()
+	wheel.pressed = true
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	root.push_input(wheel, true)
+	check(scroll.scroll_vertical == 24 and menus._selected_id == first.name, "Wheel moves half a row without selecting")
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	root.push_input(wheel, true)
+	check(scroll.scroll_vertical == 0, "Wheel scrolls back up")
+	second.pressed.emit()
+	check(menus._selected_id == "first_terminal" and not first.button_pressed, "Press selects the new achievement")
+	for id in script.DEFINITIONS:
+		check(script.PROJECTION.MEDAL.MARKS.has(id), "Medal exists for " + id)
+	locked_tab.pressed.emit()
 	check(menus._manual_list.get_child_count() == script.DEFINITIONS.size() - 2, "Locked filter lists remaining achievements")
 	var search = menus._content.find_children("*", "LineEdit", true, false)[0]
 	search.text = "出口"
@@ -73,13 +95,11 @@ func run_checks() -> void:
 	check(menus._manual_list.get_child(0).text == "没有符合条件的成就", "Search shows empty state")
 	search.text = ""
 	search.text_changed.emit("")
-	filter.select(2)
-	filter.item_selected.emit(2)
+	unlocked_tab.pressed.emit()
 	check(menus._manual_list.get_child_count() == 2, "Unlocked filter lists completed achievements")
 	check(menus.unlock_achievement("first_clear"), "Unlock while handbook open")
 	check(menus._manual_list.get_child_count() == 3 and menus._manual_summary.text.contains("3 / %d" % script.DEFINITIONS.size()), "Handbook refreshes without resetting filters")
-	filter.select(1)
-	filter.item_selected.emit(1)
+	locked_tab.pressed.emit()
 	search.text = "清高"
 	search.text_changed.emit(search.text)
 	check(menus._manual_list.get_child_count() == 1, "Funny flavor text is searchable")

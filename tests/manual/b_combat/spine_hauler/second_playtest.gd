@@ -535,6 +535,14 @@ func abort_story_for_checkpoint() -> void:
 	_release_story_control()
 
 
+func retain_story_wreck(offset_x: float) -> void:
+	# The cannon line advances only along the deck's local X axis.
+	barrage_art.position.x = clampf(offset_x, barrage_stops[-1].x - _barrage_origin.x, 0.0)
+	barrage_art.present_finisher(BARRAGE_ART.FINISH_TAIL + 1.0)
+	barrage_art.z_index = 0
+	barrage_art.show()
+
+
 func show_story_victory(broken_valves: int) -> void:
 	stage = Stage.COMPLETE
 	combat.preview_near_line = false
@@ -1095,9 +1103,10 @@ func _on_barrage_defeated() -> void:
 	_barrage_barrier.set_deferred("disabled", true)
 	combat.set_seals(false)
 	impact_shake = 0.23
-	_barrage_shutdown = create_tween()
-	_barrage_shutdown.tween_property(barrage_art, "modulate:a", 0.0, 0.55)
-	_barrage_shutdown.tween_callback(barrage_art.hide)
+	if not _story_bound:
+		_barrage_shutdown = create_tween()
+		_barrage_shutdown.tween_property(barrage_art, "modulate:a", 0.0, 0.55)
+		_barrage_shutdown.tween_callback(barrage_art.hide)
 	if _story_bound:
 		_release_story_control()
 		exit_door.unlock()

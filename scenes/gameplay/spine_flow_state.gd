@@ -38,6 +38,9 @@ static func sanitize(raw: Variant) -> Dictionary:
 	var broken_valves: Variant = raw.get("hauler_second_valves")
 	if result.hauler_second_cleared and (broken_valves is int or broken_valves is float) and is_finite(float(broken_valves)):
 		result.hauler_second_valves = int(clampf(float(broken_valves), 0.0, 4.0))
+	var wreck_x: Variant = raw.get("hauler_wreck_x")
+	if result.hauler_second_cleared and (wreck_x is int or wreck_x is float) and is_finite(float(wreck_x)):
+		result.hauler_wreck_x = float(wreck_x)
 	# Earlier saves could track assembly and target practice separately.
 	result.assembled = result.assembled or raw.get("calibrated", false) == true
 	# Capacity follows the current balance, while old saves retain their usable ammo.
