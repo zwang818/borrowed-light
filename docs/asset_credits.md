@@ -1,5 +1,7 @@
 # 素材来源与许可
 
+记忆档案模块沿用正式机械面板、原画与音效。`scenes/ui/title_screen/archive_art/` 中 8 张缩略图来自本项目第三、四关的场景实录，第一、二关由 `archive_art.gd` 选择工程已有剧情图。`archive_glyphs.ttf` 为 Noto Sans SC 400 的九字补充子集，许可见 `assets/fonts/OFL-NotoSansSC.txt`。字体源 SHA-256 为 `763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a`，输出为 `bf328f90bbf6ac6a8160b53eb838d73c829bc712a93ad9c030d206be61ce485d`。维护总机的机械部件标志由 HUD 代码以像素绘制。
+
 2026-11-09 通关收尾：用户取消第二关进场动画，已移除对应演出代码；第一关通关后的加载页沿用 Godot 控件，标题已通关状态继续使用有来源记录的 Noto Sans SC 400／SIL OFL，无新增外部素材。
 
 2026-11-09 标题存档：沿用现有控件与美术，没有新增外部图片或声音；Noto Sans SC 400 游戏主题子集补齐标题档案与保存反馈文案，继续按 SIL OFL 分发，来源 URL、字形数量与哈希见 `assets/fonts/gameplay_ui_source.json`。

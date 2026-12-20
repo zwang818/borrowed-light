@@ -3,7 +3,9 @@ extends "../thorax_mainframe_playtest.gd"
 ## Visuals for the shared Boss arena.
 const PORTRAIT_MOTION := preload("art_motion.gd")
 const SCORE_FX := preload("overture.gd")
-var overture := SCORE_FX.new()
+# The journey scene replaces the arena script before it enters the tree.
+# Allocate the cue node only once the final instance can adopt it.
+@onready var overture := SCORE_FX.new()
 const ENCOUNTER := preload("../four_phase/encounter.gd")
 const PH := ENCOUNTER.Phase
 const FORM := ENCOUNTER.Form
@@ -32,17 +34,7 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 	var foot: Vector2 = player.global_position
 	var deck := _deck_frame(viewport, foot)
 	if boss.form == FORM.PALMS and boss.phase in [PH.READY, PH.WINDUP, PH.LOCKED, PH.STRIKE, PH.RECOVERY]:
-		# Compose the whole sequence once. The visor clears the top meter and
-		# every point on the deck stays in view, even on the third hammer.
-		var top: float = boss.rig.anchor(&"gate_top").y - 620.0
-		var bottom := arena_bounds.end.y + 147.0
-		var center := Vector2(arena_bounds.get_center().x, (top + bottom) * 0.5)
-		var zoom := minf(viewport.x / 2190.0, viewport.y / (bottom - top))
-		if boss.phase == PH.READY:
-			var pullback := smoothstep(0.0, 0.68 * maxf(0.01, boss.duration), boss.elapsed)
-			center = deck.position.lerp(center, pullback)
-			zoom = lerpf(deck.zoom, zoom, pullback)
-		return {"position": center, "zoom": zoom, "subjects": arena_bounds, "response": 6.4}
+		return _palm_frame(viewport)
 	if boss.phase in [PH.INTRO, PH.TRANSITION, PH.SHUTDOWN]:
 		var wide := _presentation_frame(viewport)
 		if boss.phase == PH.SHUTDOWN:
@@ -50,6 +42,11 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 		# Finish moving before the first live warning. The room smooths the
 		# actual camera, including the handoff from a practice start.
 		var weight := smoothstep(boss.duration - 0.72, boss.duration - 0.06, boss.elapsed)
+		if boss.phase == PH.INTRO:
+			# Pull back before the HUD lights up, so the visor never passes
+			# behind the wrist pins as the user regains control.
+			deck = _palm_frame(viewport)
+			weight = smoothstep(boss.duration - 1.05, boss.duration - 0.4, boss.elapsed)
 		if boss.form == FORM.MAINTENANCE and boss.phase == PH.TRANSITION:
 			# Reach the vent row before the inspection lights wash out the eyes.
 			weight = smoothstep(3.03, 4.36, boss.elapsed)
@@ -89,6 +86,16 @@ func camera_frame_for_size(viewport: Vector2) -> Dictionary:
 		deck.position = arena_bounds.get_center() + Vector2.UP * 172.0
 		deck.response = 11.0
 	return deck
+
+
+func _palm_frame(viewport: Vector2) -> Dictionary:
+	# Compose the whole sequence once. Keep both raised arms and the full
+	# deck visible. The locked shot and its scale are unchanged.
+	var top: float = boss.rig.anchor(&"gate_top").y - 620.0
+	var bottom := arena_bounds.end.y + 147.0
+	var center := Vector2(arena_bounds.get_center().x, (top + bottom) * 0.5)
+	var zoom := minf(viewport.x / 2190.0, viewport.y / (bottom - top))
+	return {"position": center, "zoom": zoom, "subjects": arena_bounds, "response": 6.4}
 
 
 func _needs_both_sides() -> bool:
@@ -163,11 +170,6 @@ func _detail_frame(viewport: Vector2, deck: Dictionary, foot: Vector2, focus: Ve
 	deck.position = deck.position.lerp(middle, weight)
 	deck.zoom = lerpf(deck.zoom, target_zoom, weight)
 	return deck
-
-
-func _refresh_hud() -> void:
-	super._refresh_hud()
-	$HUD/Help.visible = not _encounter_started or player.is_dead or passage_open
 
 
 func show_intro_line(message: String, seconds := 2.4) -> void:

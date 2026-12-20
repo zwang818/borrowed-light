@@ -8,7 +8,6 @@ var menus := preload("res://scenes/gameplay/game_menus.gd").new()
 var checkpoint_ammo := 0
 var initialized := false
 var console_cue := preload("res://scenes/gameplay/interaction_point.gd").new()
-var controls := preload("res://scenes/gameplay/interaction_hint.gd").new()
 
 
 func _setup_practice_tools() -> void:
@@ -25,7 +24,6 @@ func _ready() -> void:
 	add_child(console_cue)
 	console_cue.global_position = _console.global_position
 	console_cue.z_index = 12
-	$HUD.add_child(controls)
 	_refresh_player_hud()
 	$Map/Art/RightGantry.set_gantry_state(true, true)
 	$Map/Art/RightBridgeCabinet.set_cabinet_state(true, true)
@@ -68,29 +66,15 @@ func reset_playtest() -> void:
 	player.set_attack_mode(transfer_payload.get("attack_mode", player.AttackMode.LASER))
 
 
+func _pressure_capacity() -> int:
+	return preload("res://scenes/gameplay/spine_flow_state.gd").SCATTER_CAPACITY
+
+
 func _refresh_player_hud() -> void:
 	super._refresh_player_hud()
-	if not controls.is_inside_tree():
-		return
-	console_cue.visible = not _encounter_started and not player.is_dead and has_required_bridges()
-	console_cue.set_focused(console_cue.visible and _near_console())
-	if player.is_dead or passage_open or completed or (_encounter_started and boss.phase != boss.Phase.INTRO):
-		controls.hide()
-	elif not _encounter_started:
-		controls.visible = _near_console()
-		if controls.visible:
-			controls.show_action("启动维护总机")
-			_stage.text = "双桥片已归位"
-	else:
-		controls.label.text = "[1] 脉冲    [2] 散射    [3] 热工    [Esc] 暂停"
-		controls.show()
-
-
-func _refresh_hud() -> void:
-	super._refresh_hud()
-	$HUD/Help.hide()
-	if player.is_dead:
-		_stage.text = "重试将回到门左检修台"
+	if console_cue.is_inside_tree():
+		console_cue.visible = not _encounter_started and not player.is_dead and has_required_bridges()
+		console_cue.set_focused(console_cue.visible and _near_console())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -117,6 +101,18 @@ func _retry() -> void:
 
 func _save_shutdown() -> bool:
 	if not passage_open:
+		# Keep the pre-combat snapshot intact on close or return to title.
+		# Persist elapsed play and the observed encounter, never a mid-attack pose.
+		var checkpoint_path: String = transfer_payload.get("path", "")
+		if JOURNEY.CLOCK.id_for(checkpoint_path) != 0 and initialized:
+			var checkpoint := JOURNEY.read_save(checkpoint_path)
+			if checkpoint.is_empty() or not checkpoint.has("snapshot"):
+				return false
+			checkpoint.snapshot.room.mainframe_engaged = _encounter_started
+			checkpoint.achievements = menus.saved_achievement_ids()
+			if JOURNEY.write_save(checkpoint_path, checkpoint, JOURNEY.THORAX) != OK:
+				show_intro_line("存档失败，请检查磁盘空间或文件权限。")
+				return false
 		return true
 	var data: Dictionary = transfer_payload.data
 	data.thorax_flow = {"phase": FLOW.OPEN}

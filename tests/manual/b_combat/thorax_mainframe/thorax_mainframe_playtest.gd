@@ -44,6 +44,8 @@ var start_point: int = STARTS.Start.BOSS
 @onready var _exit: Marker2D = $Map/Markers/CoreExit
 @onready var _bench: Node2D = $Map/Art/CoreService
 @onready var _boss_health: METER = %BossHealth
+@onready var controls := preload("graybox/mainframe_guidance.gd").new()
+var ammo
 @onready var _title: Label = %StageTitle
 @onready var _stage: Label = %Stage
 @onready var _parts: Label = %Parts
@@ -101,7 +103,10 @@ func _ready() -> void:
 	while not rig.preparation_complete:
 		await get_tree().process_frame
 	player.equip_thermal_module(false)
+	ammo = preload("res://scenes/gameplay/thorax_player_hud.gd").install($HUD,player)
+	$HUD.add_child(controls)
 	boss.configure_room(self)
+	_boss_health.bind(boss)
 	add_child(music)
 	music.bind_boss(self)
 	intro_seen = STARTS.is_practice(start_point)
@@ -110,7 +115,6 @@ func _ready() -> void:
 	boss.form_changed.connect(_on_phase_changed)
 	boss.part_progress_changed.connect(_refresh_hud)
 	boss.stopped.connect(_on_stopped)
-	player.health_changed.connect(_on_health_changed)
 	player.pressure_changed.connect(_on_pressure_changed)
 	player.died.connect(_on_player_died)
 	reset_playtest()
@@ -196,6 +200,7 @@ func reset_playtest() -> void:
 	_paused_panel.hide()
 	_encounter_started = false
 	_boss_health.reset()
+	controls.reset()
 	completed = false
 	_set_passage_open(false)
 	show_original_gate(true)
@@ -410,6 +415,7 @@ func _on_player_died() -> void:
 	player.reset_thermal_combat()
 	right_seat.clear_return()
 	show_intro_line("")
+	_on_pressure_changed(player.pressure)
 	_refresh_hud()
 	player_failed.emit()
 
@@ -422,11 +428,24 @@ func _on_health_changed(_remaining: int, _maximum: int) -> void:
 	_refresh_hud()
 
 
-func _on_pressure_changed(_remaining: int) -> void:
-	_refresh_player_hud()
+func _pressure_capacity() -> int:
+	return STARTING_PRESSURE
+
+
+func _on_pressure_changed(remaining: int) -> void:
+	ammo.set_ammo(remaining, _pressure_capacity(), player.scatter_unlocked and not player.is_dead)
 
 
 func _refresh_player_hud() -> void:
+	controls.sync(self)
+	# Do not change the camera or the panel geometry near the lower-left
+	# corner. Let the live actor and nearby strike marks show through instead.
+	var hearts: Control = ammo.get_parent()
+	var instruments := hearts.get_global_rect().merge(ammo.get_global_rect())
+	var foot := player.get_global_transform_with_canvas().origin
+	var covered := _encounter_started and not player.is_dead and instruments.grow(56).has_point(foot)
+	hearts.modulate.a = 0.24 if covered else 1.0
+	if not is_instance_valid(contacts) or not contacts.visible: return
 	var weapon := "脉冲"
 	if player.is_thermal_selected():
 		weapon = "热工"
@@ -452,13 +471,22 @@ func _start_prompt() -> String:
 
 func _refresh_hud() -> void:
 	_refresh_player_hud()
+	var debugging := is_instance_valid(contacts) and contacts.visible
+	$HUD/Panel.visible = debugging
+	$HUD/Help.visible = debugging
+	if is_instance_valid(selector):
+		selector.launcher.visible = (not _encounter_started or debugging) and not selector.screen.visible
+	if player.is_dead:
+		_boss_health.reset()
+	elif _encounter_started and boss.phase != boss.Phase.INTRO and not passage_open:
+		_boss_health.show_battle_hp(boss.battle_health())
+	if not debugging:
+		return
 	if completed:
 		_set_hud("核心通道", "已通过核心门")
 	elif player.is_dead:
-		_boss_health.reset()
 		_set_hud("小一停机", "按 P 回到门左启动器重试")
 	elif passage_open:
-		_boss_health.hide()
 		_set_hud("总机停机", "沿暖光走进核心通道")
 	elif not _encounter_started:
 		var ready := has_required_bridges()
@@ -466,8 +494,6 @@ func _refresh_hud() -> void:
 		var prompt := _start_prompt() if ready else "缺少供电桥片，无法启动"
 		_set_hud("胸腔维护总机", prompt, status)
 	else:
-		if boss.phase != boss.Phase.INTRO:
-			_boss_health.show_battle_hp(boss.battle_health())
 		var meter: Dictionary = boss.hud_status()
 		_set_hud(meter.get("form", ""), meter.get("objective", ""), meter.get("parts", ""), meter.get("threat", ""))
 

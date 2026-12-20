@@ -1,6 +1,7 @@
 extends SceneTree
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
-const PATH := "user://test_journey_save.json"
+const PATH := "user://test_journey_save/slot_01/journey.json"
+var archive := preload("res://scenes/gameplay/journey_archive.gd").new("user://test_journey_save","user://test_legacy_absent.json")
 var failures: Array[String] = []
 func _initialize() -> void:
 	root.size = Vector2i(1152, 648)
@@ -23,10 +24,11 @@ func wait_for_room(path: String = SAVE.SCENE) -> bool:
 			return true
 	return false
 func run() -> void:
+	check(archive.setup()==OK,"Isolated archive ready")
 	SAVE.erase(PATH)
 	check(SAVE.read_save(PATH).is_empty(), "No fake continue for empty slot")
 	var empty_title = load("res://scenes/main.tscn").instantiate()
-	empty_title.game_save_path = PATH
+	empty_title.archive = archive
 	root.add_child(empty_title)
 	current_scene = empty_title
 	await process_frame
@@ -47,23 +49,23 @@ func run() -> void:
 	check(recovered.get("recovered", false) and not recovered.workshop_seen, "Corrupt main recovers previous checkpoint")
 	check(SAVE.write_save(PATH, recovered) == OK, "Recovered checkpoint can be saved again")
 	var title = load("res://scenes/main.tscn").instantiate()
-	title.game_save_path = PATH
+	title.archive = archive
 	root.add_child(title)
 	current_scene = title
 	await process_frame
-	check(menu_labels(title) == ["继续旅程", "重新开始旅程", "设置", "退出"], "Readable save exposes continue, restart and quit")
+	check(menu_labels(title) == ["继续旅程", "新建旅程", "设置", "退出"], "Readable save exposes continue, restart and quit")
 	title._open_archive()
 	check(title.restart_button.focus_mode == Control.FOCUS_NONE, "Archive modal excludes restart from background navigation")
-	title._new_button.pressed.emit()
-	check(title._archive_action == "new" and SAVE.read_save(PATH).pulse_learned, "New journey requires confirmation and does not erase current data")
+	title.archive_panel.restart_button.pressed.emit()
+	check(title.archive_panel.confirm_overlay.visible and SAVE.read_save(PATH).pulse_learned, "New journey requires confirmation and does not erase current data")
 	title._close_archive()
-	check(title._archive_action.is_empty(), "Closing cancels overwrite confirmation")
+	check(not title.archive_overlay.visible, "Closing cancels overwrite confirmation")
 	title._open_archive()
-	title._delete_button.pressed.emit()
+	title.archive_panel.delete_button.pressed.emit()
 	check(not SAVE.read_save(PATH).is_empty(), "First delete click does not erase")
 	title._close_archive()
 	title._open_archive()
-	title._load_button.pressed.emit()
+	title.archive_panel.action_buttons[0].pressed.emit()
 	check(paused and root.has_node("EntryLoading"), "Archive read uses loading transition")
 	# Restoring the learned arm also initializes its shared visual resources.
 	var deadline := Time.get_ticks_msec() + 120000
@@ -84,8 +86,9 @@ func run() -> void:
 		level.player.global_position = level.interaction_points[&"workshop_origin"].global_position + Vector2(0, 20)
 		await physics_frame
 		level._try_interact()
-		for _line in level.interaction_sheet.dialogue.size():
-			level.interaction_sheet._advance_or_finish()
+		check(level.abdomen_voice.visible and level.pending_interaction == &"workshop_origin","Workshop record opened")
+		for _page in level.abdomen_voice._page_count():
+			level.abdomen_voice._advance()
 		await process_frame
 		check(SAVE.read_save(PATH).workshop_seen, "Completing a real story interaction automatically saves knowledge")
 		check(SAVE.read_save(PATH).explored.size() >= 3, "Automatic save also persists current exploration")
@@ -93,20 +96,23 @@ func run() -> void:
 		level._return_to_title()
 		check(await wait_for_room("res://scenes/main.tscn"), "Story save can return home through loading")
 		title = current_scene
-		title.game_save_path = PATH
+		title.archive = archive
 		title._refresh_archive()
 		var before_restart := FileAccess.get_file_as_bytes(PATH)
-		title.restart_button.pressed.emit()
-		check(title.restart_overlay.visible and not title._is_starting, "Restart opens confirmation without starting or deleting")
-		check(root.gui_get_focus_owner() == title.restart_cancel, "Restart initially focuses safe return action")
+		title._open_archive()
+		title.archive_panel.restart_button.pressed.emit()
+		check(title.archive_panel.confirm_overlay.visible and not title._is_starting, "Restart opens confirmation without starting or deleting")
+		check(root.gui_get_focus_owner() == title.archive_panel.cancel_button, "Restart initially focuses safe return action")
 		var escape := InputEventAction.new()
 		escape.action = "ui_cancel"
 		escape.pressed = true
 		root.push_input(escape, true)
-		check(not title.restart_overlay.visible and before_restart == FileAccess.get_file_as_bytes(PATH), "Escape cancels restart and keeps saved bytes")
-		title.restart_button.pressed.emit()
-		title.restart_cancel.pressed.emit()
-		check(not title.restart_overlay.visible and not title._is_starting, "Return button also cancels restart")
+		check(not title.archive_panel.confirm_overlay.visible and before_restart == FileAccess.get_file_as_bytes(PATH), "Escape cancels restart and keeps saved bytes")
+		title._open_archive()
+		title.archive_panel.restart_button.pressed.emit()
+		title.archive_panel.cancel_button.pressed.emit()
+		title._close_archive()
+		check(not title.archive_panel.confirm_overlay.visible and not title._is_starting, "Return button also cancels restart")
 		title._continue_journey()
 		check(await wait_for_room(), "Continuing after cancelled restart reaches the current journey")
 		level = current_scene
@@ -114,11 +120,12 @@ func run() -> void:
 		level._return_to_title()
 		check(await wait_for_room("res://scenes/main.tscn"), "Continued journey can return home through loading")
 		title = current_scene
-		title.game_save_path = PATH
+		title.archive = archive
 		title._refresh_archive()
 		before_restart = FileAccess.get_file_as_bytes(PATH)
-		title.restart_button.pressed.emit()
-		title.restart_confirm.pressed.emit()
+		title._open_archive()
+		title.archive_panel.restart_button.pressed.emit()
+		title.archive_panel.confirm_button.pressed.emit()
 		await process_frame
 		await process_frame
 		check(current_scene.scene_file_path == "res://scenes/ui/intro_cutscene/intro_cutscene.tscn", "Confirmed restart replays the real opening")
@@ -133,14 +140,16 @@ func run() -> void:
 		level._return_to_title()
 		check(await wait_for_room("res://scenes/main.tscn"), "New journey can return home through loading")
 		title = current_scene
-		title.game_save_path = PATH
+		title.archive = archive
 		title._open_archive()
-		title._delete_button.pressed.emit()
-		title._delete_button.pressed.emit()
+		title.archive_panel.delete_button.pressed.emit()
+		title.archive_panel.confirm_button.pressed.emit()
 		check(SAVE.read_save(PATH).is_empty() and not FileAccess.file_exists(PATH + ".bak"), "Confirmed delete clears checkpoint and backup")
-		check(menu_labels(title) == ["开始旅程", "设置", "退出"] and title._load_button.disabled, "Deleting restores two-button first-visit menu")
+		check(menu_labels(title) == ["开始旅程", "设置", "退出"] and title.archive_panel.copy_button.disabled, "Deleting restores two-button first-visit menu")
 	current_scene.queue_free()
 	await process_frame
 	SAVE.erase(PATH)
+	OS.delay_msec(160)
+	await process_frame
 	print("JOURNEY SAVE CHECKS: ", "PASS" if failures.is_empty() else failures)
 	quit(0 if failures.is_empty() else 1)

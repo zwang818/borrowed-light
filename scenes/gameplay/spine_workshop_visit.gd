@@ -47,6 +47,10 @@ func _ready() -> void:
 		flow_state = FLOW.sanitize(transfer_payload.get("state",{}))
 		var transfer_data := flow_data.duplicate(true)
 		transfer_data.erase("snapshot") # A spine snapshot is never an abdomen snapshot.
+		# A direct Spine start can carry only the achievements and world
+		# baseline. Supply the completed first-room fields before restoration.
+		transfer_data.merge({"first_level_cleared": true, "blueprint_known": true,
+			"pulse_learned": true, "workshop_seen": false, "ducts": [], "explored": []}, false)
 		get_tree().set_meta("journey_session",{"path":flow_path,"data":transfer_data})
 	await super._ready()
 	entry_ready = false

@@ -182,19 +182,8 @@ func _setup_interface() -> void:
 	pause_input.target = self
 	pause_input.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_input)
-	var health := preload("res://scenes/gameplay/health_hearts.gd").new()
-	health.theme = preload("res://scenes/gameplay/spine_flow_theme.tres")
-	$HUD.add_child(health)
-	health.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	health.offset_left = 20.0
-	health.offset_right = 20.0 + health.custom_minimum_size.x
-	health.offset_top = -20.0 - health.custom_minimum_size.y
-	health.offset_bottom = -20.0
-	health.set_health(player.health, player.max_health)
-	player.health_changed.connect(health.set_health)
+	ammo = preload("res://scenes/gameplay/thorax_player_hud.gd").install($HUD, player)
 	player.died.connect(_on_player_died)
-	ammo = AMMO.new()
-	ammo.attach_above_health(health)
 	player.pressure_changed.connect(_update_ammo)
 	var notices := NOTICE.top_stack($HUD)
 	status = NOTICE.new()

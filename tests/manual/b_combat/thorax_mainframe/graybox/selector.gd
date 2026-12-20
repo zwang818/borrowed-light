@@ -133,7 +133,7 @@ func close() -> void:
 	if not screen.visible:
 		return
 	screen.hide()
-	launcher.show()
+	launcher.visible = not room._encounter_started or room.contacts.visible
 	get_tree().paused = _paused_before
 
 
