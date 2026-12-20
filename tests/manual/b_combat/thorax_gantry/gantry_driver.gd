@@ -60,7 +60,15 @@ func press(code: int) -> void:
 func settled() -> void:
 	if failed: return
 	for i in 500:
-		if m.action == "": break
+		if room.gantry.puzzle.manual.visible:
+			mark("manual")
+			await wait(90)
+			await press(KEY_E)
+			await wait(36)
+			require(not room.gantry.puzzle.manual.visible, "close manual")
+			if failed: return
+		elif m.action == "":
+			break
 		await tree.physics_frame
 	require(m.action == "","motion timeout")
 	await wait(5)
@@ -85,7 +93,7 @@ func drive(target: float) -> void:
 
 func row(y: float) -> void:
 	if failed or absf(m.y-y) < 1: return
-	await press(KEY_TAB)
+	await press(KEY_W if y == m.PADS.origin.y else KEY_S)
 	await settled()
 	require(absf(m.y-y)<1,"change row to %s"%y)
 
@@ -99,37 +107,20 @@ func above(pad: String) -> void:
 
 func take(id: String) -> void:
 	if failed: return
-	if m.z < 88:
-		send(KEY_W,true)
-		for i in 70:
-			if m.z >= 90: break
-			await tree.physics_frame
-		send(KEY_W,false)
-		await wait(5)
 	await above(m.pads[id])
-	if failed: return
-	send(KEY_S,true)
-	for i in 105:
-		if m.target() == id: break
-		await tree.physics_frame
-	send(KEY_S,false)
-	await wait(5)
+	if not require(m.pickup_candidate() == id, "eye " + id): return
 	mark("grip "+id)
 	await press(KEY_SPACE)
-	await settled()
+	for tick in 140:
+		if m.held != "": break
+		await tree.physics_frame
 	require(m.held == id,"close "+id)
 
 
 func lift(overload := false) -> void:
 	if failed: return
-	send(KEY_W,true)
-	for i in 180:
-		await tree.physics_frame
-		if overload and m.held == "": break
-		if not overload and m.z >= 91.95 and m.action == "": break
-	send(KEY_W,false)
 	await settled()
-	require(m.held == "" if overload else m.airborne and m.z > 87,"lift")
+	require(is_equal_approx(m.z, m.TOP) and (m.held == "" if overload else m.airborne),"automatic lift")
 	mark("overload" if overload else "lift "+m.held)
 
 
@@ -162,8 +153,22 @@ func solve(host, demo := false) -> bool:
 		await press(KEY_SPACE)
 		await settled()
 		mark("miss")
+		await wait(65)
+		await take("D")
+		await lift()
+		await press(KEY_W)
+		mark("locked rail")
+		if not require(m.reason == "stopper" and m.held == "D", "blocked by stopper"): return false
+		await wait(90)
+		await put("socket")
 	await take("A")
 	await lift()
+	if demo:
+		await above("socket")
+		await press(KEY_SPACE)
+		mark("occupied")
+		if not require(m.reason == "occupied" and m.held == "A", "occupied pad"): return false
+		await wait(90)
 	await put("pressure")
 	await take("D")
 	await lift()
@@ -173,15 +178,13 @@ func solve(host, demo := false) -> bool:
 	if demo:
 		mark("blocked rotation")
 		await rotate(1)
+		await wait(84)
 		await drive(m.PADS.socket.x)
 		await press(KEY_SPACE)
 		await settled()
 		mark("reversed polarity")
-		if failed: return false
-		send(KEY_W,true)
-		await wait(68)
-		send(KEY_W,false)
-		await settled()
+		if not require(m.held == "B" and m.airborne and not m.power and m.z == m.TOP, "rejected and raised"): return false
+		await wait(45)
 	await drive(1930)
 	await rotate(1)
 	await rotate(1)

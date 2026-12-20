@@ -1,6 +1,7 @@
 extends "res://scenes/gameplay/thorax_player.gd"
 ## Optional thermal equipment for the chest player's existing right-arm rig.
 
+signal generator_ignition_burst(tank: Node2D)
 signal generator_ignition_finished(tank: Node2D, success: bool)
 
 enum IgnitionResult { ACCEPTED, NOT_EQUIPPED, INVALID_TARGET, EMPTY, OUT_OF_RANGE, BLOCKED, BUSY, ALREADY_RUNNING }
@@ -285,6 +286,7 @@ func _advance_ignition(delta: float) -> void:
 				return
 			_ignition_launched = true
 			thermal_fx.start_ignition(nozzle, _ignition_point)
+			generator_ignition_burst.emit(_tank)
 		elif _ignition_launched:
 			_burst_age += delta
 			if nozzle.is_finite():

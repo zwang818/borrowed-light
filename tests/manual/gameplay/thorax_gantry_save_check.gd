@@ -49,6 +49,13 @@ func check_gantry_save() -> bool:
 	for tick in 120:
 		await physics_frame
 	Input.action_release("move_right")
+	var driver = load(DRIVER).new()
+	driver.bind(chest)
+	if not expect(crane.manual.visible and not crane.snapshot().manual_read, "First boot releases manual"):
+		return false
+	await driver.settled()
+	if not expect(SAVE.read_save(save_path).snapshot.room.right_gantry.manual_read, "Reading checkpoint in current journey"):
+		return false
 	PANEL_INPUTS.key(self, KEY_TAB)
 	if not expect(is_zero_approx(chest.player.get_node("Facing/XiaoyiCombatVisual").global_rotation)
 			and lights.size() > 0 and chest.night_encounter.clock.snapshot_remaining() == lights
@@ -67,12 +74,10 @@ func check_gantry_save() -> bool:
 	event.pressed = false
 	Input.parse_input_event(event)
 	await physics_frame
-	if not expect(not crane.snapshot().heavy and not crane.snapshot().pressure and crane.snapshot().pads.A == "store"
+	if not expect(crane.snapshot().manual_read and not crane.snapshot().heavy and not crane.snapshot().pressure and crane.snapshot().pads.A == "store"
 			and SALVAGE.phase(chest.save_data) == SALVAGE.RUNNING and chest.right_control_powered
 			and chest.player.has_thermal_module() and chest.gantry.generator_running, "Hold R resets only the layout"):
 		return false
-	var driver = load(DRIVER).new()
-	driver.bind(chest)
 	await driver.take("A")
 	await driver.lift()
 	if not expect(not driver.failed and crane.motion.airborne and crane.motion.pads.A.is_empty()
@@ -93,11 +98,21 @@ func check_gantry_save() -> bool:
 	if not expect(chest.inventory.visible, "Inventory reclaimed Tab"):
 		return false
 	await press(&"inventory")
+	if not await save_and_continue(SAVE.THORAX):
+		return false
+	chest = current_scene
+	crane = chest.gantry.puzzle
+	driver.bind(chest)
+	if not expect(crane.snapshot().manual_read and not crane.manual.visible, "Read flag survives a fresh title continue"):
+		return false
 	var reset := SAVE.read_save(save_path)
 	if not expect(reset.snapshot.room.right_gantry.pads.A == "store", "Saved reset layout"):
 		return false
 	# The room must show its save error rather than hiding it beneath the crane UI.
 	await press(&"interact")
+	await driver.wait(105)
+	if not expect(not crane.manual.visible and crane.snapshot().manual_read, "No repeat release after reset and re-entry"):
+		return false
 	await driver.settled()
 	await driver.take("A")
 	await driver.lift()
