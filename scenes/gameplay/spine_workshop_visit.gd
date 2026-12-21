@@ -14,6 +14,12 @@ var craft_token := 0
 var pending_live_snapshot: Dictionary = {}
 var pressure_panel: AMMO_DISPLAY
 
+func _exploration_goal() -> String:
+	if not visit_ready or visit_busy:
+		return ""
+	return "返回输能脊柱" if flow_state.assembled else "在制造台装配散射臂"
+
+
 func _setup_hud() -> void:
 	super._setup_hud()
 	# Retain the abdomen HUD's original face and metrics; fill only its missing

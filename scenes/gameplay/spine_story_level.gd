@@ -3,6 +3,7 @@ extends "res://scenes/gameplay/spine_level.gd"
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const INPUT := preload("res://scenes/gameplay/input_bindings.gd")
 const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
+const OBJECTIVE_HUD := preload("res://scenes/gameplay/journey_objective_hud.gd")
 const AMMO_DISPLAY := preload("res://scenes/gameplay/scatter_ammo_display.gd")
 const CHECKPOINT_BEACON := preload("res://scenes/gameplay/checkpoint_beacon.gd")
 const HAULER_FIRST := preload("res://scenes/gameplay/spine_hauler_first.gd")
@@ -109,6 +110,7 @@ var exit_gate
 var baseline_exit := false
 var record_cued := false
 var patrol_intro_seen := false
+var objective_hud: OBJECTIVE_HUD
 var patrol_reminder_pending := false
 var patrol_intro: Tween
 var patrol_camera_weight := 0.0
@@ -544,8 +546,50 @@ func _physics_process(delta: float) -> void:
 	elif _hauler_second_done() and exit_gate.is_open and not thorax_exit_retry_blocked:
 		_finish_level()
 
+func _current_goal() -> String:
+	if not _has_player_control() or thorax_transfer_pending or death_pending or is_instance_valid(complete_panel) \
+			or inventory_panel.visible or item_acquisition.visible:
+		return ""
+	if hauler_first.active:
+		if not hauler_first.health_hud.visible:
+			return ""
+		return "引导回流清运机撞向墙壁" if hauler_first.health_hud.armor_remaining > 0 else "击退回流清运机"
+	if hauler_second.story_active:
+		match hauler_second.stage:
+			HAULER_SECOND.Stage.SENTRIES, HAULER_SECOND.Stage.SUCTION:
+				return "继续探索脊柱区域"
+			HAULER_SECOND.Stage.COMBAT:
+				match hauler_second.barrage.state:
+					&"finisher_ready": return "靠近锁臂完成终结"
+					&"finisher", &"done": return ""
+				return "击败回流清运机"
+		return ""
+	# Check later milestones first so legacy journeys can skip earlier flags.
+	if state.hauler_parts_collected:
+		return "进入胸腔"
+	if _hauler_second_done():
+		return "从残骸拆取启动芯片"
+	if state.assembled:
+		return "继续探索脊柱区域" if state.fluid_tutorial else "补充脊液"
+	if state.scatter_blueprint:
+		return "通过返程井返回腹腔"
+	if state.receipt_learned:
+		if authorized_gate.to_local(hero().global_position).x >= 0.0:
+			return "继续探索脊柱区域"
+		return "穿过清扫者群"
+	if patrol_intro_seen:
+		return "接入维护协议"
+	if state.hauler_first_cleared:
+		return "继续探索脊柱区域"
+	if state.hatch_open:
+		return "穿过检修暗道"
+	return "查找检修通道" if state.first_fall else "探索输能脊柱"
+
+
 func _setup_top_notices(hud: CanvasLayer) -> void:
 	var notices := HUD_NOTICE.top_stack(hud)
+	objective_hud = OBJECTIVE_HUD.new(_current_goal, notices)
+	hud.add_child(objective_hud)
 	patrol_notice = HUD_NOTICE.new("前方清扫者集结，正面交战危险！")
 	patrol_guide = HUD_NOTICE.new(SLIDER_INSTRUCTIONS)
 	status_notice = HUD_NOTICE.new()
@@ -589,6 +633,7 @@ func _update_patrol_notice() -> void:
 		_start_patrol_intro()
 
 func _start_patrol_intro() -> void:
+	objective_hud.clear_goal()
 	patrol_intro_seen = true
 	patrol_reminder_pending = false
 	var bounds := Rect2(anchor("ExitCleaner"), Vector2.ZERO)
@@ -786,9 +831,12 @@ func _interaction_candidates() -> Dictionary:
 		candidates["HaulerSalvage"] = "从清运机残骸拆取启动芯片"
 	return candidates
 
-func _can_interact() -> bool:
+func _has_player_control() -> bool:
 	return story_ready and not get_tree().paused and not busy and not hero().is_dead \
-		and hero().controls_enabled and not hauler_first.active and not hauler_second.story_active
+		and hero().controls_enabled
+
+func _can_interact() -> bool:
+	return _has_player_control() and not hauler_first.active and not hauler_second.story_active
 
 func _nearest_interaction(origin: Vector2, candidates: Dictionary) -> String:
 	var nearest := ""

@@ -146,6 +146,8 @@ func enter_encounter() -> bool:
 	if not expect(transition_ticks == 0 and encounter.stage == encounter.Stage.SENTRIES,
 			"Walking up the formal deck did not start the sentry encounter"):
 		return false
+	if not expect(story._current_goal() == "继续探索脊柱区域", "Sentries must not reveal the boss objective"):
+		return false
 	if not expect(camera_moved_smoothly and kept_moving,
 			"The camera must follow without jumping backward while the player walks across the boundary"):
 		return false
@@ -198,6 +200,8 @@ func clear_sentries_and_watch_entry() -> bool:
 			and encounter.wrecks.size() == 5 and encounter.sentry_wreck_intake.remaining_count() == 35,
 			"The fifth sentry did not start suction with all 35 pieces of debris"):
 		return false
+	if not expect(story._current_goal() == "继续探索脊柱区域", "Keep exploring during suction"):
+		return false
 	if not take_shelter():
 		return false
 	if not expect(await until(func(): return encounter.stage == encounter.Stage.CLIMB, 590),
@@ -207,6 +211,7 @@ func clear_sentries_and_watch_entry() -> bool:
 			"Entry must consume the sentry wrecks before showing Boss health"):
 		return false
 	return expect(await until(assembled, 2100) and barrage.health == 30 and barrage.maximum_health == 30
+		and story._current_goal() == "击败回流清运机"
 		and barrage.pattern == &"sweep" and hero.controls_enabled and not story.exit_gate.is_open
 		and chase_valves_restored()
 		and encounter.chase_health_hud.get_parent() is CanvasLayer and hud_progress(30, 0, -1),

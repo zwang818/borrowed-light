@@ -261,6 +261,16 @@ func _remaining_cleaners() -> int:
 	return super._remaining_cleaners() + int(not boss_beat and exit_cleaners.size() == 2)
 
 
+func _exploration_goal() -> String:
+	if is_instance_valid(victory_title) or executing_unplug:
+		return ""
+	if is_instance_valid(boss) and not boss_beat:
+		if boss.phase == BOSS_ACTOR.Phase.AWAITING_UNPLUG:
+			return "切断并联清扫者的供电"
+		return "击败并联清扫者"
+	return super._exploration_goal()
+
+
 func _terminal_prompt() -> String:
 	if is_instance_valid(boss) and not boss_beat:
 		return "终端锁定 · 并联清扫者仍在供电" if boss.health == 0 else "终端锁定 · 并联清扫者仍在运行"

@@ -220,6 +220,8 @@ func check_patrol_intro() -> void:
 		if level.patrol_intro_seen: break
 	Input.action_release(&"move_right")
 	await check_patrol_preview("patrol_intro")
+	check(level.objective_hud.visible and level.objective_hud._body.text == "接入维护协议",
+		"The protocol objective appears as the patrol camera returns")
 	check(level._capture_room_snapshot(player).room.story_runtime.patrol_intro_seen,
 		"Saving after the preview remembers that the player has seen it")
 	player.global_position = previous
@@ -462,6 +464,7 @@ func run() -> void:
 				slider.panel.holding = false
 		await wait_game(2.0)
 		check(level.state.receipt_learned and level.hero().has_protocol, "Circuit enables concealment")
+		check(level._current_goal() == "穿过清扫者群", "Protocol activation guides the player through the patrol")
 		check(level.menus.achievements.has("spine_receipt"), "Circuit unlocks the receipt achievement")
 		check(not terminal.visible, "Learning the route clears the terminal marker")
 		var success_at: Vector2 = level.status_notice.get_global_rect().get_center()
@@ -526,6 +529,7 @@ func run() -> void:
 		await dialogue()
 		check(level.hero().global_position.distance_to(receiver.global_position) < 1.0 and not level.hero().has_protocol,
 			"Arriving at the far reader immediately ends concealment")
+		check(level._current_goal() == "继续探索脊柱区域", "Transfer resumes exploration beyond the partition")
 		var partition = level.authorized_gate
 		var partition_body: StaticBody2D = partition.get_node("Body")
 		check(not partition.is_open and not partition.opening and not partition_body.get_node("Collision").disabled,
@@ -543,6 +547,7 @@ func run() -> void:
 		await dialogue()
 		check(level.hero().global_position.distance_to(reader.global_position) < 1.0 and level.hero().has_protocol,
 			"Returning to the front reader restores concealment")
+		check(level._current_goal() == "穿过清扫者群", "Returning restores the patrol objective")
 		await press("interact")
 		await dialogue()
 		await walk_to(level.anchor("AuthorizedDoor") + level.F * 55, 6)
