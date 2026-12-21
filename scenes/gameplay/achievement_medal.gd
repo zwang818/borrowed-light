@@ -24,6 +24,7 @@ const MARKS := {
 const STAR := ["....#....","....#....","...###...","..#####..","#########","..#####..","...###...","....#....","....#...."]
 var achievement := ""
 var unlocked := true
+var optical := false
 
 
 func _init(pixels := 25) -> void:
@@ -42,7 +43,26 @@ func show_badge(id: String, earned: bool) -> void:
 func _draw() -> void:
 	var zoom := floorf(minf(size.x, size.y) / 25)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * zoom)
-	paint(self, achievement, unlocked)
+	if optical:
+		_draw_optical()
+	else:
+		paint(self, achievement, unlocked)
+
+
+func _draw_optical() -> void:
+	var tint := Color("6bffed") if unlocked else Color("86a4b3")
+	var rim := PackedVector2Array([Vector2(4,5), Vector2(12.5,1), Vector2(21,5),
+		Vector2(21,15), Vector2(17,20), Vector2(12.5,24), Vector2(8,20),
+		Vector2(4,15), Vector2(4,5)])
+	draw_colored_polygon(rim.slice(0, 8), Color(tint, 0.10))
+	draw_polyline(rim, tint, 0.8, true)
+	for x in [1, 23]:
+		draw_rect(Rect2(x, 8, 1, 6), Color(tint, 0.65))
+	var mark: Array = MARKS.get(achievement, STAR)
+	for y in mark.size():
+		for x in mark[y].length():
+			if mark[y][x] == "#":
+				draw_rect(Rect2(8 + x, 7 + y, 1, 1), tint)
 
 
 static func paint(canvas: Control, id: String, earned: bool) -> void:

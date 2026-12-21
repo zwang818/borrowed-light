@@ -12,6 +12,7 @@ const DEITY_CUES := {
 	"抢修开始！打掉金色锁扣，阻止手臂重启。": preload("res://assets/audio/voices/deity/guide.wav"),
 	"双臂重启！躲过合击，趁过热反击。": ALERT,
 }
+var _transmission := preload("res://scenes/gameplay/thorax_transmission.gd").new()
 var _deity_radio := AudioStreamPlayer.new()
 var transfer_payload: Dictionary
 const MENUS := preload("res://scenes/gameplay/game_menus.gd")
@@ -30,6 +31,11 @@ func _setup_practice_tools() -> void:
 func show_intro_line(message: String, seconds := 2.4) -> void:
 	var changed := message != _caption.text
 	super.show_intro_line(message, seconds)
+	_caption.visible = message != LIGHT_LINE
+	if message == LIGHT_LINE:
+		_transmission.present("神明", message, 22)
+	else:
+		_transmission.hide()
 	if not changed:
 		return
 	_deity_radio.stop()
@@ -43,6 +49,7 @@ func show_intro_line(message: String, seconds := 2.4) -> void:
 
 func _ready() -> void:
 	add_child(_deity_radio)
+	_caption.get_parent().add_child(_transmission)
 	var data: Dictionary = transfer_payload.get("data", {})
 	checkpoint_ammo = data.get("spine_flow", {}).get("ammo", 0)
 	left_bridge_ready = data.get("snapshot", {}).get("room", {}).get("thorax_twin", {}).get("phase") == "COMPLETE"

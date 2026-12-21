@@ -38,10 +38,12 @@ const TWIN_LINES := {
 	"小一，门外的光……替我也看一眼。": preload("res://assets/audio/voices/twin/s14.wav"),
 }
 
-const XIAOYI_TINT := Color("#edbc7e")
+const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
+const TRANSMISSION := preload("res://scenes/gameplay/thorax_transmission.gd")
+const XIAOYI_TINT := TRANSMISSION.GOLD
 const SPEECH_DB := -2.0
 const TWIN_GAIN_DB := 2.0
-const TWIN_TINT := Color("#a4d8d9")
+const TWIN_TINT := OPTICAL.LIGHT
 const LISTENING := Color("#8e99ae")
 
 @onready var _choices: VBoxContainer = %Choices
@@ -57,6 +59,13 @@ var _choice_texts := PackedStringArray()
 
 
 func _ready() -> void:
+	var frame := $Dock/Frame as Control
+	frame.draw.connect(_draw_transmission.bind(frame, TRANSMISSION.glass()))
+	for face in [_xiaoyi_portrait, _twin_portrait]:
+		face.get_parent().draw.connect(_draw_receiver.bind(face))
+	OPTICAL.action(_advance, "play")
+	_advance.custom_minimum_size = Vector2(162, 32)
+	_advance.add_theme_font_size_override("font_size", 16)
 	add_child(_speech)
 	add_child(illustration)
 	move_child(illustration, 0)
@@ -64,6 +73,7 @@ func _ready() -> void:
 	illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	illustration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	illustration.hide()
+	illustration.visibility_changed.connect(_place_chat)
 	_advance.pressed.connect(_request_advance)
 	resized.connect(_fit_window)
 	_fit_window()
@@ -81,11 +91,12 @@ func show_line(speaker: StringName, line: String, choices := PackedStringArray()
 	if voice != null:
 		_speech.stream = voice
 		_speech.play()
-	_twin_portrait.show()
+	_twin_portrait.get_parent().show()
 	_speaker.text = "孪生机" if twin_is_speaking else "小一"
 	_speaker.add_theme_color_override("font_color", TWIN_TINT if twin_is_speaking else XIAOYI_TINT)
 	_xiaoyi_portrait.modulate = LISTENING if twin_is_speaking else Color.WHITE
 	_twin_portrait.modulate = Color.WHITE if twin_is_speaking else LISTENING
+	_refresh_channel()
 	_line.text = line
 	_advance.text = "%s  继续" % INPUT_BINDINGS.action_label(&"interact")
 	_advance.visible = choices.is_empty()
@@ -127,8 +138,26 @@ func _rebuild_choices(choices: PackedStringArray) -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(activate_choice.bind(index))
+		OPTICAL.action(button, "play")
+		var glass := StyleBoxFlat.new()
+		glass.bg_color = Color("031c2af5")
+		button.add_theme_stylebox_override("normal", glass)
+		glass.content_margin_left = 64
+		var hover := glass.duplicate() as StyleBoxFlat
+		hover.bg_color = Color("10535dfc")
+		button.add_theme_stylebox_override("hover", hover)
+		button.add_theme_stylebox_override("pressed", hover)
 		_choices.add_child(button)
 	_fit_window()
+
+
+func _place_chat() -> void:
+	# The shaft illustration owns the area above the bottom 220 pixels.
+	var dock := $Dock as VBoxContainer
+	var rescue := illustration.is_visible_in_tree()
+	dock.offset_top = -220 if rescue else -224
+	dock.offset_bottom = -12 if rescue else -96
+	dock.alignment = BoxContainer.ALIGNMENT_CENTER if rescue else BoxContainer.ALIGNMENT_END
 
 
 func _fit_window() -> void:
@@ -144,10 +173,42 @@ func _fit_window() -> void:
 		button.add_theme_font_size_override("font_size", 16 if compact else 19)
 
 func show_gate_speaker(speaker: StringName, voice: AudioStream = null) -> void:
-	_twin_portrait.hide()
+	_twin_portrait.get_parent().hide()
 	if speaker == &"god":
 		_speaker.text = "神明"
 		if voice != null:
 			_speech.stream = voice
 			_speech.play()
 		_xiaoyi_portrait.modulate = LISTENING
+
+		_speaker.add_theme_color_override("font_color", OPTICAL.LIGHT)
+	_refresh_channel()
+
+
+func _refresh_channel() -> void:
+	$Dock/Frame.queue_redraw()
+	_xiaoyi_portrait.get_parent().queue_redraw()
+	_twin_portrait.get_parent().queue_redraw()
+
+
+func _draw_transmission(frame: Control, glass: Texture2D) -> void:
+	var tint := _speaker.get_theme_color("font_color")
+	TRANSMISSION.draw_glass(frame, glass)
+	var start := _speaker.global_position - frame.global_position
+	start.x += _speaker.get_minimum_size().x + 16
+	start.y += _speaker.size.y * 0.5
+	TRANSMISSION.waveform(frame, start, tint)
+	frame.draw_line(start + Vector2(38, 0), Vector2(_speaker.global_position.x - frame.global_position.x + _speaker.size.x, start.y), Color(tint, 0.22))
+
+
+func _draw_receiver(face: TextureRect) -> void:
+	var ring := face.get_parent() as Control
+	var tint := XIAOYI_TINT if face == _xiaoyi_portrait else TWIN_TINT
+	if face.modulate == LISTENING:
+		tint = Color(OPTICAL.MUTED, 0.32)
+	var center := ring.size * 0.5
+	var radius := minf(center.x, center.y)
+	ring.draw_circle(center, radius, Color(tint, tint.a * 0.08))
+	ring.draw_arc(center, radius, 0, TAU, 72, Color(tint, tint.a * 0.34), 1, true)
+	for angle in [0.0, PI]:
+		ring.draw_arc(center, radius, angle - 0.45, angle + 0.45, 20, tint, 2, true)

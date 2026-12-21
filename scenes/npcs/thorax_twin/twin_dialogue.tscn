@@ -15,83 +15,22 @@ atlas = ExtResource("4_twin")
 region = Rect2(22, 424, 53, 64)
 filter_clip = true
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_frame"]
-content_margin_left = 16.0
+[sub_resource type="StyleBoxEmpty" id="StyleBox_frame"]
+content_margin_left = 18.0
 content_margin_top = 12.0
-content_margin_right = 16.0
-content_margin_bottom = 11.0
-bg_color = Color(0.05, 0.074, 0.114, 0.98)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.60, 0.43, 0.28, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_left = 4
-corner_radius_bottom_right = 4
-shadow_color = Color(0.015, 0.025, 0.04, 0.90)
-shadow_size = 3
-shadow_offset = Vector2(0, 2)
+content_margin_right = 18.0
+content_margin_bottom = 12.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_portrait"]
-content_margin_left = 5.0
-content_margin_top = 4.0
-content_margin_right = 5.0
-content_margin_bottom = 3.0
-bg_color = Color(0.079, 0.12, 0.178, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.27, 0.34, 0.45, 1)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_left = 2
-corner_radius_bottom_right = 2
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_button"]
-content_margin_left = 13.0
-content_margin_top = 5.0
-content_margin_right = 13.0
-content_margin_bottom = 5.0
-bg_color = Color(0.099, 0.147, 0.211, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.55, 0.40, 0.27, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_left = 3
-corner_radius_bottom_right = 3
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_hover"]
-content_margin_left = 13.0
-content_margin_top = 5.0
-content_margin_right = 13.0
-content_margin_bottom = 5.0
-bg_color = Color(0.162, 0.224, 0.304, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.87, 0.66, 0.43, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_left = 3
-corner_radius_bottom_right = 3
+[sub_resource type="StyleBoxEmpty" id="StyleBox_portrait"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
 
 [sub_resource type="Theme" id="Theme_dialogue"]
 default_font = ExtResource("2_font")
 default_font_size = 17
-Button/colors/font_color = Color(0.95, 0.89, 0.79, 1)
-Button/colors/font_hover_color = Color(1, 0.94, 0.83, 1)
-Button/colors/font_pressed_color = Color(1, 0.94, 0.83, 1)
-Button/styles/hover = SubResource("StyleBox_hover")
-Button/styles/normal = SubResource("StyleBox_button")
-Button/styles/pressed = SubResource("StyleBox_hover")
-Label/colors/font_color = Color(0.95, 0.92, 0.86, 1)
+Label/colors/font_color = Color(0.93, 1, 1, 1)
 
 [node name="TwinDialogue" type="Control"]
 visible = false
