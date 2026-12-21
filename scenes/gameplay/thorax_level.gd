@@ -12,6 +12,7 @@ const NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
 const AMMO := preload("res://scenes/gameplay/scatter_ammo_display.gd")
 const SALVAGE := preload("res://scenes/gameplay/thorax_salvage.gd")
 const INTERACTION_POINT := preload("res://scenes/gameplay/interaction_point.gd")
+const FINALE := preload("res://scenes/gameplay/thorax_finale.tscn")
 const LOADING := preload("res://scenes/gameplay/spine_flow_loading.gd")
 const VISUAL := preload("res://scenes/weapons/thermal_module/thermal_actor_visual.gd")
 const INTERACTION_REACH := 56.0
@@ -72,6 +73,35 @@ var _locked_reels: Dictionary[String, int] = {}
 var _calibrated: Array[String] = []
 
 
+# Build the entire arena under the chapter loading screen. A separate
+# viewport keeps its cameras, collision shapes and HUD out of exploration.
+var _prepared_finale: Node
+
+
+func _prepare_finale() -> void:
+	var stage := SubViewport.new()
+	stage.size = Vector2i(get_viewport_rect().size)
+	stage.world_2d = World2D.new()
+	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(stage)
+	_prepared_finale = FINALE.instantiate()
+	_prepared_finale.staging = true
+	stage.add_child(_prepared_finale)
+	while not _prepared_finale.initialized:
+		await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+	stage.remove_child(_prepared_finale)
+	stage.queue_free()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_prepared_finale) and not _prepared_finale.get_parent():
+		_prepared_finale.free()
+	_prepared_finale = null
+
+
 func _ready() -> void:
 	var session := transfer_payload
 	if session.is_empty() and get_tree().has_meta("journey_session"):
@@ -120,13 +150,15 @@ func _ready() -> void:
 	player.facing.add_child(visual)
 	while not visual.preparation_complete:
 		await get_tree().process_frame
+	if get_tree().root.has_node("EntryLoading") and SALVAGE.phase(save_data) != SALVAGE.OPEN:
+		await _prepare_finale()
 	night_encounter.configure(player)
 	night_encounter.enable_right_patrols()
 	left_rescue.configure(map, player, camera)
 	night_encounter.enable_escort_battle(left_rescue)
 	left_rescue.snapshot_changed.connect(_save_journey)
 	left_rescue.phase_changed.connect(_on_rescue_phase_changed)
-	left_rescue.dialogue_changed.connect(_sync_rescue_hud.unbind(1))
+	left_rescue.dialogue_changed.connect(_on_dialogue_changed)
 	left_rescue.puzzle.visibility_changed.connect(_sync_rescue_hud)
 	left_rescue.sync_puzzle.visibility_changed.connect(_sync_rescue_hud)
 	left_rescue.right_control_power_changed.connect(right_control_power_changed.emit)
@@ -158,6 +190,12 @@ func _ready() -> void:
 		add_child(window_close)
 	if not get_tree().root.has_node("EntryLoading"):
 		on_entry_revealed()
+
+
+func _on_dialogue_changed(open: bool) -> void:
+	_sync_rescue_hud()
+	if not open and SALVAGE.phase(save_data) == SALVAGE.READY:
+		_show_salvage_notice()
 
 
 func _sync_rescue_hud() -> void:
@@ -354,17 +392,15 @@ func _advance_right(next: String) -> bool:
 		gantry.set_gantry_state(true, true)
 	if next == SALVAGE.READY:
 		_restore_safe_deck()
-		# Only signal a successful insertion. Restoring a save also redraws the notice.
-		var cue := AudioStreamPlayer.new()
-		cue.stream = preload("res://assets/audio/voices/deity/guide.wav")
-		cue.volume_db = -6.0
-		add_child(cue)
-		cue.finished.connect(cue.queue_free)
-		cue.play()
 	_refresh_salvage_points()
 	if next == SALVAGE.FILLED:
 		tank.play_fill()
-	_show_salvage_notice()
+	if next == SALVAGE.READY:
+		status.hide()
+		_next_notice = ""
+		left_rescue.warn_about_mainframe()
+	else:
+		_show_salvage_notice()
 	return true
 
 
@@ -420,7 +456,7 @@ func _use_objective() -> void:
 			if _advance_right(SALVAGE.CARRYING):
 				item_acquisition.present(ITEMS.RIGHT_BRIDGE)
 		SALVAGE.CARRYING: _request_submission(ITEMS.RIGHT_BRIDGE)
-		SALVAGE.READY: _enter_finale("res://scenes/gameplay/thorax_finale.tscn")
+		SALVAGE.READY: _enter_finale(FINALE.resource_path)
 		SALVAGE.OPEN: _enter_finale(JOURNEY.CORE)
 
 
@@ -456,9 +492,13 @@ func _enter_finale(path: String) -> void:
 	var loader := LOADING.new()
 	loader.name = "EntryLoading"
 	loader.source = self
+	loader.crossfade = path == FINALE.resource_path
 	loader.payload = {"path": save_path, "data": save_data, "attack_mode": player.selected_mode}
+	if loader.crossfade:
+		loader.destination = _prepared_finale
+		_prepared_finale = null
 	get_tree().root.add_child(loader)
-	loader.begin(path)
+	loader.begin(path, FINALE if loader.crossfade else null)
 
 
 func _salvage_target() -> INTERACTION_POINT:
@@ -711,7 +751,7 @@ func _show_salvage_notice() -> void:
 		SALVAGE.RUNNING: _show_notice("供能正常。返回控制台操纵吊臂，移开封锁板。")
 		SALVAGE.MOVED: _show_notice("挡板已移开。到吊臂左侧取右桥片。")
 		SALVAGE.CARRYING: _show_notice("已取得右桥片。插入门左检修台的下杆。")
-		SALVAGE.READY: _show_notice("神明：双桥片已归位。去门左检修台，准备好再启动总机。")
+		SALVAGE.READY: _show_notice("准备好后，在门左侧的检修台启动维护总机。")
 		SALVAGE.OPEN: _show_notice("总机已停机。沿核心门向北进入核心。")
 
 

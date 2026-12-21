@@ -3,6 +3,7 @@ extends "res://scenes/gameplay/thorax_puzzle_panel.gd"
 ## The display interpolates its own snapshots, including the last buffered move.
 
 const CAPACITY := [5, 3]
+const HINT_DELAY := 30.0
 const FONT := preload("res://scenes/gameplay/thorax_story_font.tres")
 const ART := "res://assets/sprites/interactables/thorax_cooling/"
 const SHEET := preload(ART + "frames.json")
@@ -426,6 +427,29 @@ func _label(x: float, baseline: float, label: String, size: int, color: Color) -
 	tanks.draw_string(FONT, Vector2(x - 160, baseline), label, HORIZONTAL_ALIGNMENT_CENTER, 320, size, color)
 
 
+func _cooling_hint() -> String:
+	if _seconds + 0.000001 < HINT_DELAY or complete or liters[0] == 4:
+		return ""
+	# Preserve either shortcut the player may have found: 1 + 3 or 5 - 1.
+	if liters[0] == 1:
+		if liters[1] == 3:
+			return "转至左罐，把右罐的 3 格加到左罐的 1 格里。"
+		return "保留左罐的 1 格，注满右罐就能凑齐 4 格。"
+	if liters[1] == 2:
+		if liters[0] == 5:
+			return "转至右罐。右罐只能再装 1 格，左罐正好剩 4 格。"
+		return "右罐只差 1 格就满了。保留这 2 格，注满左罐。"
+	if liters[1] > 0:
+		if liters[0] == 2:
+			return "保留左罐的 2 格，排空右罐，给这 2 格腾地方。"
+		return "先排空右罐，留出 3 格空间，再用它给左罐分流。"
+	if liters[0] == 2:
+		return "转至右罐，把这 2 格存进去，让右罐只空 1 格。"
+	if liters[0] == 5:
+		return "转至右罐，倒满右罐后，左罐就剩 2 格。"
+	return "先注满左罐，再转至右罐，试着量出 2 格。"
+
+
 func _draw_labels(opening: int, engage: float) -> void:
 	_label(184, -20, "双罐冷却液调配装置", 15, GOLD)
 	_label(184, 20, "目标", 11, GOLD)
@@ -466,5 +490,11 @@ func _draw_labels(opening: int, engage: float) -> void:
 		tip = "冷却液输送中…"
 	elif engage > 0.5:
 		tip = "左罐已就位，可以启动循环。"
-	_label(184, 279, tip, 11, GOLD if phase == &"fail" or engage > 0.5 else IDLE)
+	var color_tip := GOLD if phase == &"fail" or engage > 0.5 else IDLE
+	if phase == &"idle" or phase in MOVES:
+		var hint := _cooling_hint()
+		if not hint.is_empty():
+			tip = hint
+			color_tip = BLUE
+	_label(184, 279, tip, 11, color_tip)
 	_label(184, 296, "方向键选择    %s / 左键操作    Esc 返回" % BINDINGS.action_label(&"interact", true), 10, Color("aabed3"))

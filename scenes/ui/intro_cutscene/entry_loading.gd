@@ -16,6 +16,8 @@ const LEVEL_CARDS := {
 	"res://scenes/gameplay/thorax_finale.tscn": THORAX_CARD,
 }
 const FRAME_CACHE := preload("res://scenes/gameplay/prepared_sprite_frames.gd")
+const FADE_SECONDS := 0.22
+var crossfade := false
 var minimum_seconds := 3.0
 var elapsed := 0.0
 var target_path := ""
@@ -122,7 +124,12 @@ func begin(path: String, resource: PackedScene = null) -> void:
 	var card_scene := packed.resource_path if packed != null and not packed.resource_path.is_empty() else path
 	if card_scene == TITLE_SCENE and get_tree().current_scene != null:
 		card_scene = get_tree().current_scene.scene_file_path
-	background.texture = LEVEL_CARDS.get(card_scene)
+	if crossfade:
+		minimum_seconds = 0.0
+		status_group.hide()
+		cover.color = Color.TRANSPARENT
+	else:
+		background.texture = LEVEL_CARDS.get(card_scene)
 	if background.texture == THORAX_CARD and thorax_copy == null:
 		thorax_copy = THORAX_COPY.instantiate()
 		background.add_child(thorax_copy)
@@ -142,9 +149,10 @@ func _input(_event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
-	robot_clock += delta
-	robot_animation.update(robot,robot_clock,true)
-	_update_progress(delta)
+	if not crossfade:
+		robot_clock += delta
+		robot_animation.update(robot,robot_clock,true)
+		_update_progress(delta)
 	if switching or failed or target_path.is_empty(): return
 	elapsed += delta
 	if packed == null:
@@ -181,7 +189,7 @@ func _on_source_warmed(completed: int, total: int) -> void:
 	_report_progress(0.60+0.25*float(completed)/maxi(total,1))
 
 func _prepare_sources() -> void:
-	if target_path.begins_with("res://scenes/gameplay/"):
+	if not crossfade and target_path.begins_with("res://scenes/gameplay/"):
 		await FRAME_CACHE.warm_loading_sources(self,_on_source_warmed)
 	_report_progress(0.85)
 	sources_ready = true
@@ -189,6 +197,19 @@ func _prepare_sources() -> void:
 func _observe_initialization(destination: Node) -> void:
 	if destination.has_method("get_entry_progress"):
 		_report_progress(0.88+0.09*clampf(float(destination.get_entry_progress()),0,1))
+
+# Keep the last exploration frame visible while the combat rig initializes.
+func _hold_source_frame() -> void:
+	if not crossfade or DisplayServer.get_name() == "headless":
+		return
+	var frame := get_viewport().get_texture().get_image()
+	if frame == null or frame.is_empty():
+		return
+	background.stretch_mode = TextureRect.STRETCH_SCALE
+	background.texture = ImageTexture.create_from_image(frame)
+	create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).tween_property(
+		background, "modulate", Color(0.78, 0.82, 0.88), FADE_SECONDS)
+
 
 func _switch_scene() -> void:
 	switching = true
@@ -207,14 +228,20 @@ func _switch_scene() -> void:
 	await _finish_loading()
 
 func _finish_loading() -> void:
-	_report_progress(0.98)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	ready_to_finish = true
-	_report_progress(1.0)
-	while display_progress < 1.0: await get_tree().process_frame
-	# Leave a real full frame at 100% after the destination is prepared for control.
-	await get_tree().create_timer(0.15,true).timeout
+	if crossfade:
+		await get_tree().process_frame
+		var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		fade.tween_property(cover, "modulate:a", 0.0, FADE_SECONDS)
+		await fade.finished
+	else:
+		_report_progress(0.98)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		ready_to_finish = true
+		_report_progress(1.0)
+		while display_progress < 1.0: await get_tree().process_frame
+		# Leave a real full frame at 100% after the destination is prepared for control.
+		await get_tree().create_timer(0.15,true).timeout
 	FRAME_CACHE.release_loading_sources()
 	var destination := get_tree().current_scene
 	get_tree().paused = previous_pause and (destination == null or destination.scene_file_path != TITLE_SCENE)
@@ -225,6 +252,10 @@ func _finish_loading() -> void:
 func _fail() -> void:
 	FRAME_CACHE.release_loading_sources()
 	failed = true
+	if crossfade:
+		background.texture = null
+		cover.color = Color("141617")
+		status_group.show()
 	caption.text = "LOAD FAILED"
 	back.show()
 	back.grab_focus()

@@ -113,6 +113,9 @@ func _route() -> bool:
 		return false
 	Input.action_release(&"b_sprint")
 	_mark("READY")
+	for line in room.left_rescue.MAINFRAME_LINES:
+		await ticks(90 if recording else 2)
+		await press(&"interact")
 	if not expect(room.cabinet.is_taken() and SALVAGE.inventory_items(room.save_data) == [&"thermal_module"], "Both rods seated"):
 		return false
 	await ticks(52)
