@@ -28,6 +28,7 @@ const FACE := Vector2(948,610)
 var selected_id := 1
 var slot_buttons: Array[Button] = []
 var action_buttons: Array[Button] = []
+var resume_buttons: Array[Button] = []
 var copy_button: Button
 var delete_button: Button
 var restart_button: Button
@@ -83,7 +84,11 @@ func _ready() -> void:
 		action.name = "Open%02d"%(i+1)
 		action.focus_entered.connect(_focus.bind(i+1))
 		action_buttons.append(action)
-		for b in [slot,action]:
+		var resume := _button(row,"继续旅程",Rect2(723,12,142,48),_resume.bind(i+1))
+		resume.name = "Resume%02d"%(i+1)
+		resume.focus_entered.connect(_focus.bind(i+1))
+		resume_buttons.append(resume)
+		for b in [slot,action,resume]:
 			b.mouse_entered.connect(_hovered.bind(i+1))
 			b.mouse_exited.connect(_hovered.bind(0))
 	copy_button = _button(_body,"复制档案",Rect2(28,540,132,44),_copy)
@@ -150,6 +155,7 @@ func open(rows: Array, latest: int, selected: int = 0, choose_new: bool = false)
 	refresh(rows,latest,selected)
 	_choice = choose_new
 	_update()
+	_select(selected_id)
 	if _fade: _fade.kill()
 	modulate.a = 0
 	_fade = create_tween().set_parallel()
@@ -193,6 +199,10 @@ func _update() -> void:
 			action.text = "开始旅程" if status == "empty" else "覆盖档案"
 		else:
 			action.text = {"valid":"继续旅程","empty":"开始旅程","recoverable":"恢复备份","corrupt":"新建旅程"}[status]
+		var resume := resume_buttons[i]
+		resume.visible = _choice and status == "valid"
+		resume.disabled = not resume.visible or confirm_overlay.visible or _busy
+		action.position.y = 68 if resume.visible else 40
 		action.disabled = source or confirm_overlay.visible or _busy
 		slot_buttons[i].disabled = action.disabled
 		_cards[i].queue_redraw()
@@ -201,7 +211,7 @@ func _update() -> void:
 	delete_button.disabled = current == "empty"
 	for b in [copy_button,restart_button,delete_button]: b.visible = not picking
 	back_button.text = "取消复制" if _source else "返回"
-	for button in action_buttons + [copy_button,delete_button,restart_button,back_button]:
+	for button in action_buttons + resume_buttons + [copy_button,delete_button,restart_button,back_button]:
 		button.focus_mode = FOCUS_NONE if confirm_overlay.visible or button.disabled or _busy else FOCUS_ALL
 		button.get_child(0).queue_redraw()
 	_body.queue_redraw()
@@ -226,8 +236,15 @@ func _focus(id: int) -> void:
 
 func _select(id: int) -> void:
 	if not _busy and not confirm_overlay.visible and id != _source:
-		action_buttons[id-1].grab_focus()
+		var button := resume_buttons[id-1] if resume_buttons[id-1].visible else action_buttons[id-1]
+		button.grab_focus()
 		_focus(id)
+
+
+func _resume(id: int) -> void:
+	if _busy or confirm_overlay.visible or not _choice or _rows[id-1].status != "valid": return
+	_select(id)
+	_commit("continue")
 
 
 func _copy() -> void:
@@ -304,7 +321,7 @@ func _draw_case() -> void:
 	_label(n,Vector2(88,60),"记忆档案",32,CREAM)
 	var desc := "选择一段旅程，继续寻找光。"
 	if _source: desc = "正在复制档案 %02d，请选择目标位置。"%_source
-	elif _choice: desc = "选择新旅程的位置。覆盖前需要再次确认。"
+	elif _choice: desc = "选择档案继续旅程，或新建旅程。覆盖前需要再次确认。"
 	elif _message: desc = _message
 	_label(n,Vector2(245,57),desc,17,MUTED if not _message else AMBER,652)
 	for i in 3:

@@ -421,10 +421,6 @@ func _select_destination(request_token: int, destination: StringName) -> void:
 
 func dismiss() -> void:
 	_speech.stop()
-	if _duct_icon_tween and _duct_icon_tween.is_running():
-		_duct_icon_tween.kill()
-	_duct_icon_tween = null
-	_duct_icon = null
 	if _pulse_spin_tween and _pulse_spin_tween.is_running():
 		_pulse_spin_tween.kill()
 	_pulse_spin_tween = null

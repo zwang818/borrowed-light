@@ -338,7 +338,10 @@ func _on_start_pressed() -> void:
 		if JOURNEY_SAVE.read_save(game_save_path).is_empty(): _start_new_journey()
 		else: _continue_journey()
 	elif _latest:
-		_continue_journey(_latest)
+		if _rows.any(func(row): return row.status == "valid" and row.id != _latest):
+			_open_archive()
+		else:
+			_continue_journey(_latest)
 	elif _storage_error != OK or _rows.any(func(row): return row.status != "empty"):
 		_open_archive()
 	else:
