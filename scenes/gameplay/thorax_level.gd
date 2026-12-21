@@ -354,6 +354,13 @@ func _advance_right(next: String) -> bool:
 		gantry.set_gantry_state(true, true)
 	if next == SALVAGE.READY:
 		_restore_safe_deck()
+		# Only signal a successful insertion. Restoring a save also redraws the notice.
+		var cue := AudioStreamPlayer.new()
+		cue.stream = preload("res://assets/audio/voices/deity/guide.wav")
+		cue.volume_db = -6.0
+		add_child(cue)
+		cue.finished.connect(cue.queue_free)
+		cue.play()
 	_refresh_salvage_points()
 	if next == SALVAGE.FILLED:
 		tank.play_fill()

@@ -58,7 +58,7 @@ signal intro_finished
 		"show_deity": true, "robot_action": "pulse",
 		"show_hud": false,
 		"landscape_alpha": 1.0, "beast_alpha": 1.0, "robot_alpha": 1.0,
-		"voice": "res://assets/audio/voices/frame04_xiaoyi.wav",
+		"voice": "res://assets/audio/voices/xiaoyi/x01.wav",
 	},
 	{   # 5. 神明
 		"illustration": preload("res://assets/backgrounds/intro_story/alarm-abdomen.webp"),

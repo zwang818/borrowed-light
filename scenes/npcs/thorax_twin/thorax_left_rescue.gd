@@ -33,8 +33,8 @@ const ESCORT_ROUTE := [
 const INSIDE_ROUTE := [Vector2(764, 677), Vector2(764, 608)]
 const GATE_LINES := [
 	[&"xiaoyi", "神明，我到了。为什么门还关着？"],
-	[&"god", "小一，看门边的两道光。左、右桥片各接通一道，生命之门才会打开。"],
-	[&"god", "先去左胸找左桥片吧。"],
+	[&"god", "小一，看门边的两道光。左、右桥片各接通一道，生命之门才会打开。", preload("res://assets/audio/voices/deity/a25.wav")],
+	[&"god", "先去左胸找左桥片吧。", preload("res://assets/audio/voices/deity/a26.wav")],
 ]
 # TODO(成员D) 细化井底求救和平台救援分镜。孪生机靠自身核心运转，换向站只给平台供电。
 const HELP_LINES := [
@@ -652,7 +652,7 @@ func _show_dialogue_line() -> void:
 	if phase in [Phase.INSPECT, Phase.CLIMB]:
 		_dialogue.illustration.present(phase == Phase.CLIMB, _talk_line)
 	elif phase == Phase.GATE:
-		_dialogue.show_gate_speaker(entry[0])
+		_dialogue.show_gate_speaker(entry[0], entry[2] if entry.size() > 2 else null)
 
 
 func _lines() -> Array:
