@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## This root-level UI survives room and title scene changes.
 
+const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const PREFS := preload("res://scenes/ui/user_settings.gd")
 const UNLOCK_SOUND := preload("res://assets/audio/achievement_unlocked.wav")
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")

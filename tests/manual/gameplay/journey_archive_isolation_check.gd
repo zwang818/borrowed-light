@@ -35,10 +35,19 @@ func arrive(path: String) -> bool:
 	return check(false,"Load "+path)
 
 
-func enter(id: int, shortcut := false) -> bool:
+func enter(id: int, from_continue := false, from_new := false) -> bool:
 	var home = current_scene
-	if shortcut:
+	if from_continue:
 		home.start_button.pressed.emit()
+		await ticks(12)
+		if not check(home.archive_overlay.visible and home.archive_panel.selected_id == archive.latest(),"Continue selects latest without loading"): return false
+		home.archive_panel.action_buttons[id-1].pressed.emit()
+	elif from_new:
+		home.restart_button.pressed.emit()
+		await ticks(12)
+		var resume: Button = home.archive_panel.resume_buttons[id-1]
+		if not check(resume.is_visible_in_tree() and not resume.disabled,"Occupied slot offers Continue"): return false
+		resume.pressed.emit()
 	else:
 		home.archive_button.pressed.emit()
 		await ticks(12)
@@ -172,7 +181,7 @@ func write_route() -> void:
 		var untouched := {}
 		for n in ARCHIVE.IDS:
 			if n!=id: untouched[n] = fingerprint(n)
-		if not await enter(id): return
+		if not await enter(id, id == 1, id == 2): return
 		var room = current_scene
 		var player = room.hero() if id==2 else room.player
 		var menu = room.game_menus if id==1 else room.menus
