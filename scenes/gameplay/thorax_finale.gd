@@ -14,9 +14,11 @@ const DEITY_CUES := {
 }
 var _deity_radio := AudioStreamPlayer.new()
 var transfer_payload: Dictionary
-var menus := preload("res://scenes/gameplay/game_menus.gd").new()
+const MENUS := preload("res://scenes/gameplay/game_menus.gd")
+var menus: MENUS
 var checkpoint_ammo := 0
 var initialized := false
+var staging := false
 var console_cue := preload("res://scenes/gameplay/interaction_point.gd").new()
 
 
@@ -54,6 +56,16 @@ func _ready() -> void:
 	$Map/Art/RightBridgeCabinet.set_cabinet_state(true, true)
 	$Map/Art/LeftBridgeCabinet.set_cabinet_state(true, true)
 	$Map/Art/LeftIsolationChamber.set_chamber_state(true, true, true)
+	initialized = true
+	if staging:
+		music.stop()
+		return
+	_bind_journey()
+
+
+func _bind_journey() -> void:
+	var data: Dictionary = transfer_payload.get("data", {})
+	menus = MENUS.new()
 	menus.recovery_player = player
 	menus.bind_achievement_journey(transfer_payload.get("path", ""), data)
 	add_child(menus)
@@ -66,7 +78,6 @@ func _ready() -> void:
 	var close := preload("res://scenes/gameplay/journey_window_close.gd").new()
 	close.save_before_exit = _save_shutdown
 	add_child(close)
-	initialized = true
 
 
 func is_entry_ready() -> bool:
@@ -74,6 +85,21 @@ func is_entry_ready() -> bool:
 
 
 func finish_flow_transfer(_payload: Dictionary) -> bool:
+	if staging:
+		staging = false
+		var data: Dictionary = transfer_payload.data
+		checkpoint_ammo = data.get("spine_flow", {}).get("ammo", 0)
+		var twin: Dictionary = data.get("snapshot", {}).get("room", {}).get("thorax_twin", {})
+		set_bridges_ready(twin.get("phase") == "COMPLETE", FLOW.phase(data) == FLOW.READY)
+		get_viewport().size_changed.connect(_on_viewport_resized)
+		camera.make_current()
+		player.pressure = checkpoint_ammo
+		player.pressure_changed.emit(player.pressure)
+		player.set_attack_mode(transfer_payload.get("attack_mode", player.AttackMode.LASER))
+		_on_viewport_resized()
+		_refresh_player_hud()
+		_bind_journey()
+		music.play()
 	return has_required_bridges()
 
 

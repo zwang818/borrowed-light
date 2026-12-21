@@ -24,7 +24,8 @@ static func restart_level(room: Node, path: String, save_path: String,
 func _switch_scene() -> void:
 	switching = true
 	_report_progress(0.85)
-	destination = packed.instantiate()
+	if destination == null:
+		destination = packed.instantiate()
 	if destination == null:
 		_fail()
 		return
@@ -40,6 +41,7 @@ func _switch_scene() -> void:
 	else:
 		destination.transfer_payload = payload.duplicate(true)
 	var tree := get_tree()
+	_hold_source_frame()
 	source_mode = source.process_mode
 	tree.current_scene = null
 	tree.root.remove_child(source)

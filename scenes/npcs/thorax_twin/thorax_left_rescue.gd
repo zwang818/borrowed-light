@@ -36,6 +36,15 @@ const GATE_LINES := [
 	[&"god", "小一，看门边的两道光。左、右桥片各接通一道，生命之门才会打开。", preload("res://assets/audio/voices/deity/a25.wav")],
 	[&"god", "先去左胸找左桥片吧。", preload("res://assets/audio/voices/deity/a26.wav")],
 ]
+const MAINFRAME_LINES := [
+	[&"xiaoyi", "两道光都亮了。咦？门没开……里面有什么在响。"],
+	[&"god", "小一，别往前走！留在检修台旁边。门板后面有两条机械臂。"],
+	[&"xiaoyi", "机械臂？你怎么知道？连门缝都还没打开……"],
+	[&"god", "……是胸腔维护总机。两枚桥片接通了它的电源。它还在执行最后一道指令。"],
+	[&"xiaoyi", "检修台上写着……「清除试图进入核心的外来机体」……它说的是我。"],
+	[&"god", "它停机后，内闸才会开。可只有先唤醒它，装甲下的核心才会露出来。"],
+	[&"xiaoyi", "我答应过孪生机，要带着它的那一份走出去。……我来启动总机。"],
+]
 # TODO(成员D) 细化井底求救和平台救援分镜。孪生机靠自身核心运转，换向站只给平台供电。
 const HELP_LINES := [
 	[&"twin", "上面……有人吗？我在井底！"],
@@ -438,6 +447,11 @@ func _on_synced() -> void:
 	_begin_dialogue()
 
 
+func warn_about_mainframe() -> void:
+	if phase == Phase.COMPLETE and not is_dialogue_open():
+		_begin_dialogue()
+
+
 func speak_at_gate() -> void:
 	if phase == Phase.GATE and not is_dialogue_open():
 		_begin_dialogue()
@@ -631,7 +645,7 @@ func _lock_controls() -> void:
 func _begin_dialogue() -> void:
 	_talk_line = 0
 	_lock_controls()
-	if phase != Phase.TAKE_BRIDGE:
+	if phase not in [Phase.TAKE_BRIDGE, Phase.COMPLETE]:
 		twin.face_toward(_player.global_position)
 	_show_dialogue_line()
 	dialogue_changed.emit(true)
@@ -651,13 +665,14 @@ func _show_dialogue_line() -> void:
 	_dialogue.show_line(entry[0], entry[1])
 	if phase in [Phase.INSPECT, Phase.CLIMB]:
 		_dialogue.illustration.present(phase == Phase.CLIMB, _talk_line)
-	elif phase == Phase.GATE:
+	elif phase in [Phase.GATE, Phase.COMPLETE]:
 		_dialogue.show_gate_speaker(entry[0], entry[2] if entry.size() > 2 else null)
 
 
 func _lines() -> Array:
 	match phase:
 		Phase.GATE: return GATE_LINES
+		Phase.COMPLETE: return MAINFRAME_LINES
 		Phase.INSPECT: return HELP_LINES
 		Phase.CLIMB: return CLIMB_LINES
 		Phase.TALK: return RESCUE_LINES

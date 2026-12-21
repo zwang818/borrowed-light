@@ -133,6 +133,15 @@ func route(pressure: int) -> bool:
 			return false
 	if not await use(SALVAGE.READY):
 		return false
+	if not expect(chest.left_rescue.is_dialogue_open() and not chest.player.controls_enabled, "Bridge insertion opens the mainframe warning"):
+		return false
+	for line in chest.left_rescue.MAINFRAME_LINES:
+		if not expect(chest.left_rescue.is_dialogue_open() and not chest.transfer_pending, "No fight during dialogue"):
+			return false
+		await press(&"interact")
+	if not expect(not chest.left_rescue.is_dialogue_open() and chest.player.controls_enabled
+			and not chest.transfer_pending and chest.status.label.text.contains("启动维护总机"), "Manual start after dialogue"):
+		return false
 	if not expect(not chest.cabinet.is_unlocked() or chest.cabinet.is_taken(), "No duplicate bridge"):
 		return false
 	if not await save_and_continue(SAVE.THORAX):
@@ -140,10 +149,21 @@ func route(pressure: int) -> bool:
 	chest = current_scene
 	if not expect(chest.get_node("Map/Art/CoreService")._right_seated and not chest.night_encounter.visible, "Both seated"):
 		return false
+	var prepared = chest._prepared_finale
+	if not expect(is_instance_valid(prepared) and prepared.initialized and not prepared.is_inside_tree(), "Arena prepared at chapter entry"):
+		return false
 	await press(&"interact")
+	var transition = root.get_node_or_null("EntryLoading")
+	if not expect(transition != null and not transition.status_group.visible
+			and transition.crossfade and transition.thorax_copy == null and transition.minimum_seconds == 0.0,
+			"Mainframe entry fades without the chapter loading card"):
+		return false
 	if not await wait_scene(ARENA.resource_path):
 		return false
 	var arena = current_scene
+	if not expect(arena == prepared,
+			"Enter the prepared arena"):
+		return false
 	if not expect(arena._encounter_started and arena.player.pressure == maxi(0,pressure-1), "Fight started with earned pressure"):
 		return false
 	if not expect(arena.selector == null and arena.contacts == null, "Practice tools disabled"):
