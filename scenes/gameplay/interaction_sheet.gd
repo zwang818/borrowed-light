@@ -5,7 +5,7 @@ signal finished(token: int, completed: bool)
 signal destination_selected(token: int, destination: StringName)
 signal code_submitted(token: int, code: String)
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
-const DUCT_SIGN_TEXTURE := preload("res://assets/sprites/ui/maintenance_duct_sign.svg")
+const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const PULSE_XIAOYI_SHEET := preload("res://tests/manual/b_combat/art/xiaoyi/xiaoyi_laser_8dir.png")
 const FRAME_CLEANUP := preload("res://tests/manual/b_combat/sprite_frame_cleanup.gd")
 const PULSE_ROW_EDGES := [0, 213, 428, 644, 867, 1082, 1302, 1516, 1774]
@@ -22,8 +22,6 @@ var _confirm: Button
 var _last_action := ""
 var _code_input: LineEdit
 var _code_status: Label
-var _duct_icon: TextureRect
-var _duct_icon_tween: Tween
 var _pulse_preview: TextureRect
 var _pulse_spin_tween: Tween
 var _pulse_preview_frames: Array[Texture2D] = []
@@ -81,26 +79,22 @@ func present(request_token: int, payload: Dictionary) -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margins.add_child(column)
-	if payload.get("center_card", false):
+	var duct: bool = payload.get("category", "") == "维护管道"
+	if duct or payload.get("center_card", false):
 		column.alignment = BoxContainer.ALIGNMENT_CENTER
 	else:
 		var spacer := Control.new()
 		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		column.add_child(spacer)
-	if payload.get("category", "") == "维护管道":
-		_duct_icon = TextureRect.new()
-		_duct_icon.name = "TemporaryDuctMarker"
-		_duct_icon.texture = DUCT_SIGN_TEXTURE
-		_duct_icon.custom_minimum_size = Vector2(300, 150)
-		_duct_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		_duct_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		_duct_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_duct_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(_duct_icon)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(row)
+	if duct:
+		_present_duct(row, payload)
+		overlay.resized.connect(_layout_panel)
+		_layout_panel()
+		return
 	panel = PanelContainer.new()
 	panel.name = "InteractionCard"
 	var terminal_mode: bool = payload.get("input_mode", "") == "terminal_code"
@@ -214,15 +208,62 @@ func present(request_token: int, payload: Dictionary) -> void:
 		_show_line()
 	if is_instance_valid(_pulse_preview) and _pulse_preview_frames.size() == 8:
 		_start_pulse_spin()
-	if is_instance_valid(_duct_icon):
-		_duct_icon_tween = create_tween()
-		_duct_icon_tween.tween_interval(1.5)
-		_duct_icon_tween.tween_property(_duct_icon, "modulate:a", 0.0, 0.55).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
-		_duct_icon_tween.tween_callback(_duct_icon.hide)
 	overlay.resized.connect(_layout_panel)
 	_layout_panel()
 	if is_instance_valid(_code_input):
 		_code_input.grab_focus()
+
+func _present_duct(row: HBoxContainer, payload: Dictionary) -> void:
+	var card := PROJECTION.new()
+	panel = card
+	card.name = "InteractionCard"
+	card.configure(PROJECTION.Kind.DUCT)
+	row.add_child(card)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 18)
+	card.add_child(content)
+	var header := HBoxContainer.new()
+	content.add_child(header)
+	var category := _label(payload.category, 15, PROJECTION.GOLD)
+	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(category)
+	header.add_child(_label(payload.badge, 15, PROJECTION.CYAN))
+	var title := _label(payload.title, 28, PROJECTION.GOLD)
+	content.add_child(title)
+	card.decorate_title(title)
+	var summary := _label(payload.summary, 17, Color("c1d4d5"))
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(summary)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 10)
+	content.add_child(actions)
+	var choices: Array = payload.get("choices", [])
+	if choices.is_empty():
+		_confirm = Button.new()
+		_confirm.disabled = payload.get("disable_confirm", false)
+		_confirm.text = payload.confirm if _confirm.disabled else "[%s] %s" % [INPUT_BINDINGS.action_label(&"interact"), payload.confirm]
+		_confirm.pressed.connect(_advance_or_finish)
+		actions.add_child(_confirm)
+	for choice in choices:
+		var destination := Button.new()
+		destination.text = choice.title
+		destination.pressed.connect(_select_destination.bind(token, StringName(choice.id)))
+		actions.add_child(destination)
+	var cancel := Button.new()
+	cancel.text = "Esc · 返回"
+	cancel.pressed.connect(_finish.bind(false))
+	actions.add_child(cancel)
+	var first: Button
+	for button: Button in actions.get_children():
+		button.custom_minimum_size = Vector2(110, 44)
+		if button != cancel:
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.decorate_button(button)
+		if not first and not button.disabled:
+			first = button
+	first.grab_focus()
+
 
 func _build_console_input(content: VBoxContainer, console_font: Font, code_hint: String) -> void:
 	var command := HBoxContainer.new()
@@ -366,10 +407,6 @@ func _select_destination(request_token: int, destination: StringName) -> void:
 	destination_selected.emit(request_token, destination)
 
 func dismiss() -> void:
-	if _duct_icon_tween and _duct_icon_tween.is_running():
-		_duct_icon_tween.kill()
-	_duct_icon_tween = null
-	_duct_icon = null
 	if _pulse_spin_tween and _pulse_spin_tween.is_running():
 		_pulse_spin_tween.kill()
 	_pulse_spin_tween = null

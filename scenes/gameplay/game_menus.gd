@@ -8,6 +8,7 @@ signal title_requested
 enum Page { CLOSED, PAUSE, ACHIEVEMENTS, DEATH }
 enum RecoveryPhase { IDLE, FALLING, WAITING, RESTORING, WAKING }
 const TOAST_SCRIPT := preload("res://scenes/gameplay/achievement_toasts.gd")
+const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
 const SHUTDOWN_VISUAL := preload("res://scenes/player/xiaoyi_shutdown_visual.gd")
 const SHUTDOWN_AUDIO := preload("res://assets/audio/mechanicals/xiaoyi_shutdown.wav")
@@ -57,8 +58,10 @@ var _shutdown_pose: SHUTDOWN_VISUAL
 var _shutdown_sound: AudioStreamPlayer
 var _content: VBoxContainer
 var _overlay: Control
-var _panel: PanelContainer
+var _panel: PROJECTION
 var _manual_list: VBoxContainer
+var _manual_detail: VBoxContainer
+var _selected_id := ""
 var _manual_summary: Label
 var _manual_progress: ProgressBar
 var _search_text := ""
@@ -139,9 +142,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(center)
-	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(480, 0)
-	_panel.add_theme_stylebox_override("panel", _style(Color(0.035, 0.055, 0.065), 28))
+	_panel = PROJECTION.new()
 	center.add_child(_panel)
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 14)
@@ -160,8 +161,23 @@ func _ready() -> void:
 	add_child(_shutdown_sound)
 
 
-func _input(_event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if recovery_phase in [RecoveryPhase.FALLING, RecoveryPhase.RESTORING, RecoveryPhase.WAKING]:
+		get_viewport().set_input_as_handled()
+		return
+	if page != Page.ACHIEVEMENTS or not is_instance_valid(_manual_list):
+		return
+	var amount: float
+	if event is InputEventPanGesture:
+		amount = event.delta.y
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		amount = event.factor * (-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+	else:
+		return
+	var scroll := _manual_list.get_parent() as ScrollContainer
+	if scroll.get_global_rect().has_point(event.position):
+		var bar := scroll.get_v_scroll_bar()
+		bar.value += amount * 24.0
 		get_viewport().set_input_as_handled()
 
 
@@ -342,7 +358,11 @@ func unlock_achievement(id: String, announce: bool = true) -> bool:
 
 func _show_page(next_page: Page) -> void:
 	page = next_page
-	_panel.custom_minimum_size.x = 600 if page == Page.ACHIEVEMENTS else 480
+	_panel.custom_minimum_size.x = 1040 if page == Page.ACHIEVEMENTS else 600
+	if page == Page.ACHIEVEMENTS:
+		_panel.configure(PROJECTION.Kind.HANDBOOK)
+	else:
+		_panel.configure(PROJECTION.Kind.LOSS if page == Page.DEATH else PROJECTION.Kind.PAUSE)
 	for child in _content.get_children():
 		_content.remove_child(child)
 		child.queue_free()
@@ -350,18 +370,17 @@ func _show_page(next_page: Page) -> void:
 	get_tree().paused = true
 	match page:
 		Page.PAUSE:
-			_label("暂停", 34, Color(0.96, 0.9, 0.73))
+			_panel.decorate_title(_label("暂停", 34, Color(0.96, 0.9, 0.73)))
 			_label("Esc 继续游戏", 16, Color(0.65, 0.75, 0.77))
 			_button("继续游戏", close_and_resume)
 			_button("重试本房间", func(): restart_level_requested.emit())
 			_button("成就手册", func(): _show_page(Page.ACHIEVEMENTS))
 			_button("返回首页", func(): title_requested.emit())
 		Page.ACHIEVEMENTS:
-			_label("成就手册", 34, Color(0.96, 0.9, 0.73))
 			_build_handbook()
 			_button("返回暂停菜单", func(): _show_page(Page.PAUSE))
 		Page.DEATH:
-			_label("信号中断", 34, Color(0.96, 0.9, 0.73))
+			_panel.decorate_title(_label("信号中断", 34, Color(0.96, 0.9, 0.73)))
 			var default_hint := "重试将回到存档点" if death_at_checkpoint else "重试将回到本房间入口"
 			_label(death_retry_hint if not death_retry_hint.is_empty() else default_hint, 16, Color(0.65, 0.75, 0.77))
 			_button("重试", _request_retry, death_retry_shortcut)
@@ -380,44 +399,106 @@ func _completed_count() -> int:
 
 
 func _build_handbook() -> void:
-	_manual_summary = _label("", 16, Color(0.65, 0.75, 0.77))
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 14)
+	_content.add_child(header)
+	header.add_child(PROJECTION.MEDAL.new())
+	header.add_child(_manual_text("成就手册", 29, Color("fff1ca")))
+	_manual_summary = _manual_text("", 16, Color("bed5d5"))
+	_manual_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_manual_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(_manual_summary)
 	_manual_progress = ProgressBar.new()
-	_manual_progress.custom_minimum_size.y = 8
+	_manual_progress.custom_minimum_size = Vector2(186, 5)
+	_manual_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_manual_progress.show_percentage = false
 	_manual_progress.max_value = DEFINITIONS.size()
-	_manual_progress.add_theme_stylebox_override("background", _style(Color(0.08, 0.12, 0.13), 0))
-	_manual_progress.add_theme_stylebox_override("fill", _style(Color(0.35, 0.66, 0.61), 0))
-	_content.add_child(_manual_progress)
+	_manual_progress.add_theme_stylebox_override("background", _strip(Color("203941")))
+	_manual_progress.add_theme_stylebox_override("fill", _strip(PROJECTION.CYAN))
+	_manual_progress.draw.connect(_draw_progress_ticks.bind(_manual_progress))
+	header.add_child(_manual_progress)
 	var toolbar := HBoxContainer.new()
-	toolbar.add_theme_constant_override("separation", 10)
+	toolbar.add_theme_constant_override("separation", 14)
 	_content.add_child(toolbar)
+	var group := ButtonGroup.new()
+	for index in [0, 2, 1]:
+		var tab := Button.new()
+		tab.text = ["全部成就", "未解锁", "已解锁"][index]
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.button_pressed = _filter_index == index
+		tab.custom_minimum_size.x = 90
+		tab.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		tab.add_theme_stylebox_override("hover", _strip(Color("14323c")))
+		for state in ["pressed", "hover_pressed", "focus"]:
+			tab.add_theme_stylebox_override(state, _underline())
+		tab.add_theme_color_override("font_pressed_color", PROJECTION.CYAN)
+		tab.pressed.connect(_filter_handbook.bind(index))
+		toolbar.add_child(tab)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toolbar.add_child(spacer)
 	var search := LineEdit.new()
 	search.placeholder_text = "搜索名称或完成条件"
 	search.text = _search_text
-	search.custom_minimum_size.y = 36
-	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search.custom_minimum_size = Vector2(258, 38)
 	search.clear_button_enabled = true
 	search.text_changed.connect(func(value: String):
 		_search_text = value
 		_refresh_handbook())
+	search.add_theme_stylebox_override("normal", _strip(Color("102632"), 7))
+	search.add_theme_stylebox_override("focus", _underline())
+	search.add_theme_color_override("caret_color", PROJECTION.CYAN)
 	toolbar.add_child(search)
-	var filter := OptionButton.new()
-	filter.add_item("全部成就")
-	filter.add_item("未解锁")
-	filter.add_item("已解锁")
-	filter.select(_filter_index)
-	filter.item_selected.connect(func(index: int):
-		_filter_index = index
-		_refresh_handbook())
-	toolbar.add_child(filter)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 22)
+	_content.add_child(columns)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 220
+	scroll.custom_minimum_size = Vector2(346, 350)
+	scroll.follow_focus = true
+	var rail := scroll.get_v_scroll_bar()
+	rail.add_theme_stylebox_override("scroll", _strip(Color("132933"), 2))
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		rail.add_theme_stylebox_override(state, _strip(Color("578d90") if state == "grabber" else PROJECTION.CYAN, 2))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_content.add_child(scroll)
+	columns.add_child(scroll)
 	_manual_list = VBoxContainer.new()
 	_manual_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_manual_list.add_theme_constant_override("separation", 10)
+	_manual_list.add_theme_constant_override("separation", 1)
 	scroll.add_child(_manual_list)
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var surface := _strip(Color("0d2532cd"), 18)
+	surface.border_color = Color("38616b")
+	surface.border_width_top = 1
+	surface.border_width_bottom = 1
+	panel.add_theme_stylebox_override("panel", surface)
+	columns.add_child(panel)
+	_manual_detail = VBoxContainer.new()
+	_manual_detail.alignment = BoxContainer.ALIGNMENT_CENTER
+	_manual_detail.add_theme_constant_override("separation", 12)
+	panel.add_child(_manual_detail)
+	_refresh_handbook()
+
+
+func _draw_progress_ticks(bar: ProgressBar) -> void:
+	for i in range(1, DEFINITIONS.size()):
+		var x := roundf(bar.size.x * i / DEFINITIONS.size())
+		bar.draw_rect(Rect2(x - 1, 0, 2, bar.size.y), Color("04121b"))
+
+
+func _manual_text(value: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _filter_handbook(index: int) -> void:
+	_filter_index = index
 	_refresh_handbook()
 
 
@@ -428,6 +509,7 @@ func _refresh_handbook() -> void:
 		_manual_list.remove_child(child)
 		child.queue_free()
 	var query := _search_text.strip_edges().to_lower()
+	var selected: Button
 	for id in DEFINITIONS:
 		var entry: Dictionary = DEFINITIONS[id]
 		var unlocked: bool = achievements.get(id, false)
@@ -435,49 +517,91 @@ func _refresh_handbook() -> void:
 			continue
 		if not query.is_empty() and not (entry.title + " " + entry.description + " " + entry.get("flavor", "") + " " + entry.get("group", "")).to_lower().contains(query):
 			continue
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _style(Color(0.06, 0.105, 0.12) if unlocked else Color(0.04, 0.065, 0.075), 12))
-		_manual_list.add_child(card)
-		var details := VBoxContainer.new()
-		details.add_theme_constant_override("separation", 6)
-		card.add_child(details)
-		var header := HBoxContainer.new()
-		details.add_child(header)
-		var name_label := Label.new()
-		name_label.text = ("◆ " if unlocked else "◇ ") + entry.title
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_label.add_theme_font_size_override("font_size", 20)
-		name_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.63) if unlocked else Color(0.72, 0.79, 0.8))
-		header.add_child(name_label)
-		var status := Label.new()
-		status.text = "已解锁" if unlocked else "未解锁"
-		status.add_theme_font_size_override("font_size", 14)
-		status.add_theme_color_override("font_color", Color(0.57, 0.76, 0.73) if unlocked else Color(0.56, 0.63, 0.65))
-		header.add_child(status)
-		var condition := Label.new()
-		condition.text = "完成条件：" + entry.description
-		condition.add_theme_font_size_override("font_size", 15)
-		condition.add_theme_color_override("font_color", Color(0.7, 0.77, 0.78))
-		condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		details.add_child(condition)
-		if entry.has("flavor"):
-			var flavor := Label.new()
-			flavor.text = entry.flavor
-			flavor.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			flavor.add_theme_font_size_override("font_size", 13)
-			flavor.add_theme_color_override("font_color", Color("91a6a3"))
-			details.add_child(flavor)
-		if not unlocked and achievement_progress.has(id):
-			var snapshot: Vector2i = achievement_progress[id]
-			var progress := Label.new()
-			progress.text = "当前进度：%d / %d" % [snapshot.x, snapshot.y]
-			progress.add_theme_font_size_override("font_size", 13)
-			details.add_child(progress)
-	if _manual_list.get_child_count() == 0:
-		var empty := Label.new()
-		empty.text = "没有符合条件的成就"
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_manual_list.add_child(empty)
+		var row := _achievement_row(id, entry, unlocked)
+		_manual_list.add_child(row)
+		if id == _selected_id:
+			selected = row
+	if selected:
+		_show_achievement(selected.name, selected)
+		_reveal_selection.call_deferred(selected)
+	else:
+		_clear_detail()
+		if _manual_list.get_child_count() == 0:
+			_manual_list.add_child(_manual_text("没有符合条件的成就", 16, Color("bed5d5")))
+		else:
+			_manual_detail.add_child(_manual_text("请选择一项成就", 16, Color("bed5d5")))
+
+
+func _reveal_selection(row: Button) -> void:
+	if is_instance_valid(row) and row.get_parent() == _manual_list and row.is_visible_in_tree():
+		_manual_list.get_parent().ensure_control_visible(row)
+
+
+func _achievement_row(id: String, entry: Dictionary, unlocked: bool) -> Button:
+	var row := Button.new()
+	row.name = id
+	row.custom_minimum_size.y = 49
+	row.toggle_mode = true
+	var active := _strip(Color("193f4a"))
+	active.border_width_left = 2
+	active.border_color = PROJECTION.CYAN
+	row.add_theme_stylebox_override("normal", _strip(Color("10263299")))
+	row.add_theme_stylebox_override("hover", _strip(Color("132f39")))
+	for state in ["pressed", "hover_pressed"]:
+		row.add_theme_stylebox_override(state, active)
+	row.add_theme_stylebox_override("focus", _underline())
+	var line := HBoxContainer.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_theme_constant_override("separation", 12)
+	row.add_child(line)
+	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	line.offset_left = 12
+	line.offset_right = -14
+	var medal := PROJECTION.MEDAL.new()
+	medal.show_badge(id, unlocked)
+	line.add_child(medal)
+	var title := _manual_text(entry.title, 17, PROJECTION.GOLD if unlocked else Color("a8bdc4"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(title)
+	var status := "已解锁" if unlocked else "未解锁"
+	if not unlocked and achievement_progress.has(id):
+		var progress: Vector2i = achievement_progress[id]
+		status = "%d / %d" % [progress.x, progress.y]
+	line.add_child(_manual_text(status, 14, PROJECTION.CYAN if unlocked else Color("9ab5be")))
+	row.pressed.connect(_show_achievement.bind(id, row))
+	return row
+
+
+func _clear_detail() -> void:
+	for child in _manual_detail.get_children():
+		_manual_detail.remove_child(child)
+		child.queue_free()
+
+
+func _show_achievement(id: String, row: Button) -> void:
+	for item in _manual_list.get_children():
+		item.set_pressed_no_signal(item == row)
+	_selected_id = id
+	_clear_detail()
+	var entry: Dictionary = DEFINITIONS[id]
+	var unlocked: bool = achievements.get(id, false)
+	var index := DEFINITIONS.keys().find(id) + 1
+	_manual_detail.add_child(_manual_text("%02d  /  %02d" % [index, DEFINITIONS.size()], 14, Color("92b2bc")))
+	var medal := PROJECTION.MEDAL.new(100)
+	medal.show_badge(id, unlocked)
+	_manual_detail.add_child(medal)
+	_manual_detail.add_child(_manual_text(entry.title, 24, PROJECTION.GOLD if unlocked else Color("d1e0e1")))
+	var status := "已解锁" if unlocked else "未解锁"
+	if not unlocked and achievement_progress.has(id):
+		var progress: Vector2i = achievement_progress[id]
+		status += "  ·  %d / %d" % [progress.x, progress.y]
+	_manual_detail.add_child(_manual_text(status, 16, PROJECTION.CYAN if unlocked else Color("9ab5be")))
+	var condition := _manual_text(entry.description, 17, Color("c9dadd"))
+	condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_manual_detail.add_child(condition)
+	if entry.has("flavor"):
+		_manual_detail.add_child(_manual_text(entry.flavor, 15, Color("94b3b9")))
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:
@@ -495,28 +619,24 @@ func _button(text: String, callback: Callable, shortcut: Shortcut = null) -> voi
 	button.text = text
 	button.shortcut = shortcut
 	button.custom_minimum_size.y = 44
+	if page == Page.ACHIEVEMENTS:
+		button.custom_minimum_size.x = 330
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.add_theme_font_size_override("font_size", 18)
-	button.add_theme_color_override("font_color", Color(0.9, 0.94, 0.91))
-	button.add_theme_stylebox_override("normal", _style(Color(0.08, 0.14, 0.16)))
-	button.add_theme_stylebox_override("hover", _style(Color(0.13, 0.24, 0.25)))
-	button.add_theme_stylebox_override("pressed", _style(Color(0.055, 0.095, 0.11)))
+	_panel.decorate_button(button)
 	button.pressed.connect(callback)
 	_content.add_child(button)
 
 
-func _style(background: Color, margin: int = 8) -> StyleBoxFlat:
+func _strip(background: Color, margin := 0) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
-	var metal := background.lerp(Color(0.66, 0.82, 0.79), 0.56)
-	style.border_color = Color(metal.r, metal.g, metal.b, 0.96)
-	style.set_border_width_all(3)
-	style.border_width_top = 5
-	style.set_corner_radius_all(4)
-	style.content_margin_left = margin
-	style.content_margin_right = margin
-	style.content_margin_top = margin
-	style.content_margin_bottom = margin
-	style.shadow_color = Color(0, 0, 0, 0.55)
-	style.shadow_size = 7
-	style.shadow_offset = Vector2(0, 3)
+	style.set_content_margin_all(margin)
+	return style
+
+
+func _underline() -> StyleBoxFlat:
+	var style := _strip(Color.TRANSPARENT)
+	style.border_width_bottom = 2
+	style.border_color = PROJECTION.CYAN
 	return style

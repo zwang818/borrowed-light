@@ -805,7 +805,7 @@ style = 2
 light_radius = 260.0
 
 [node name="LeftFarSwitch" type="Marker2D" parent="Markers"]
-position = Vector2(755.76, 695.6)
+position = Vector2(755.76, 723.6)
 script = ExtResource("3_marker")
 object_id = "p3_left_far_switch"
 object_type = "terminal"

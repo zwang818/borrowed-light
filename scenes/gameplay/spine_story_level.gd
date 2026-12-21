@@ -134,7 +134,7 @@ var tree_installed := false
 var pending_live_snapshot: Dictionary = {}
 var thorax_transfer_pending := false
 var thorax_exit_retry_blocked := false
-var salvage_wreck := Sprite2D.new()
+var salvage_wreck: Node2D
 @onready var first_fall_spawn: Marker2D = map.get_node("FirstFallRespawn")
 @onready var spine_music: MUSIC = $SpineMusic
 @onready var protocol_zone: Node2D = map.get_node("Reservations/ProtocolZone")
@@ -343,6 +343,7 @@ func _setup_hauler_second() -> void:
 	hauler_second.story_defeated.connect(_on_hauler_second_defeated)
 	hauler_second.refill_audio_active_changed.connect(spine_music.set_refill_audio_active)
 	add_child(hauler_second)
+	salvage_wreck = hauler_second.barrage_art
 	# Put the existing player and encounter fixtures in one Y-sort without moving the player node.
 	y_sort_enabled = true
 	$SpawnPoints.y_sort_enabled = true
@@ -373,8 +374,14 @@ func _mark_hauler_second_roster_cleared() -> void:
 		sentry.hide()
 		baselines[enemies.find(sentry)] = {"position": sentry.global_position, "state": snapshot}
 
+func _place_hauler_wreck() -> void:
+	hauler_second.retain_story_wreck(state.get("hauler_wreck_x", 0.0))
+	var at: Vector2 = hauler_second.barrage_art.finisher_lock_world() + Vector2.LEFT * 20
+	map.get_node("Markers/HaulerSalvage").global_position = at
+	interaction_points["HaulerSalvage"].global_position = at
+
 func _restore_hauler_second_victory() -> void:
-	salvage_wreck.show()
+	_place_hauler_wreck()
 	_mark_hauler_second_roster_cleared()
 	baseline_exit = true
 	hauler_second.show_story_victory(state.hauler_second_valves)
@@ -382,7 +389,8 @@ func _restore_hauler_second_victory() -> void:
 func _on_hauler_second_defeated(broken_valves: int) -> void:
 	state.hauler_second_cleared = true
 	state.hauler_second_valves = broken_valves
-	salvage_wreck.show()
+	state.hauler_wreck_x = salvage_wreck.position.x
+	_place_hauler_wreck()
 	baseline_exit = true
 	_mark_hauler_second_roster_cleared()
 	$Camera2D.offset = Vector2.ZERO
@@ -717,15 +725,6 @@ func _setup_interaction_points(hud: CanvasLayer) -> void:
 			_place_solid_interaction(key, point)
 	var salvage := _add_interaction_point(markers, "HaulerSalvage", anchor("HaulerSalvage"))
 	salvage.rotation = F.angle()
-	salvage_wreck.name = "HaulerSalvageWreck"
-	salvage_wreck.hide()
-	salvage_wreck.texture = preload("res://tests/manual/b_combat/spine_hauler/art/long_claw_turret/siege_open.png")
-	salvage_wreck.region_enabled = true
-	salvage_wreck.region_rect = Rect2(0, 0, 128, 128)
-	salvage_wreck.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	salvage_wreck.modulate = Color("8b8481")
-	map.add_child(salvage_wreck)
-	salvage_wreck.global_position = salvage.global_position - F * 42.0 + Vector2(0, -10)
 	var terminal := _add_interaction_point(markers, CIRCUIT, slider_fixture.to_global(SLIDER.USE))
 	terminal.global_rotation = slider_fixture.global_rotation
 	# The closed seal is the hatch itself. Intervening walls still block the ray.

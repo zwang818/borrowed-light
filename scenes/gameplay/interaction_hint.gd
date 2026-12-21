@@ -9,17 +9,13 @@ func _init() -> void:
 	name = "InteractionHint"
 	theme = preload("res://scenes/gameplay/spine_flow_theme.tres")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("101d25", 0.87)
-	style.border_color = Color("48615d")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(5)
+	var style := StyleBoxEmpty.new()
 	add_theme_stylebox_override("panel", style)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", Color("d8e7e2"))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(label)
+	preload("res://scenes/gameplay/projection_hint.gd").new(label, false)
 	hide()
 
 
