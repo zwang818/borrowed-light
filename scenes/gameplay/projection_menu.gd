@@ -2,6 +2,7 @@ extends PanelContainer
 ## Soft projection shared by journey menus, maintenance ducts and achievements.
 
 enum Kind { NONE, PAUSE, LOSS, DUCT, HANDBOOK, TOAST, INVENTORY, AWARD, SUBMIT }
+const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 const MEDAL := preload("res://scenes/gameplay/achievement_medal.gd")
 const GOLD := Color("ffd18a")
 const CYAN := Color("91eadc")
@@ -49,6 +50,12 @@ func configure(mode: Kind) -> void:
 	elif mode == Kind.HANDBOOK:
 		padding.set_content_margin_all(22)
 		padding.content_margin_left = 120
+	if mode in [Kind.PAUSE, Kind.LOSS, Kind.HANDBOOK, Kind.INVENTORY, Kind.AWARD, Kind.SUBMIT, Kind.DUCT]:
+		accent = OPTICAL.LIGHT
+		padding.set_content_margin_all(24)
+		padding.content_margin_left = 36
+		_shade = OPTICAL.gradient(Color("032030db"), Color("031c2a88"))
+		_edge = OPTICAL.gradient(Color("63f6e978"), Color("63f6e900"))
 	padding.content_margin_right = padding.content_margin_left
 	add_theme_stylebox_override("panel", padding)
 
@@ -73,6 +80,16 @@ func _draw_scan_frame() -> void:
 
 
 func _draw() -> void:
+	if kind in [Kind.PAUSE, Kind.LOSS]:
+		return
+	if kind in [Kind.HANDBOOK, Kind.INVENTORY, Kind.AWARD, Kind.SUBMIT, Kind.DUCT]:
+		draw_texture_rect(_shade, Rect2(Vector2.ZERO, size), false)
+		for y in range(0, int(size.y), 4):
+			draw_rect(Rect2(0, y, size.x, 1), Color("3efafa06"))
+		draw_rect(Rect2(0, 0, 2, size.y), accent)
+		draw_rect(Rect2(0, 0, 58, 2), accent)
+		_rules(self, 1)
+		return
 	if _is_item_panel():
 		_draw_scan_frame()
 	elif kind != Kind.NONE:

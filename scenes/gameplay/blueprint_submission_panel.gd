@@ -6,7 +6,7 @@ signal confirmed(item: StringName)
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const CATALOG := preload("res://scenes/gameplay/inventory_items.gd")
 const UI_THEME := preload("res://scenes/gameplay/inventory_theme.tres")
-const PALE := Color("ebebdc")
+const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 
 var _frame: PROJECTION
 var _preview: TextureRect
@@ -24,10 +24,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 27
 	hide()
-	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.04, 0.05, 0.65)
-	add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := OPTICAL.backdrop(self)
 	var center := CenterContainer.new()
 	center.theme = UI_THEME
 	shade.add_child(center)
@@ -37,48 +34,40 @@ func _ready() -> void:
 	_frame.configure(PROJECTION.Kind.SUBMIT)
 	center.add_child(_frame)
 
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 16)
-	_frame.add_child(layout)
-	_build_header(layout)
-	_question = _label(layout, "", 17, Color("94c5c0"))
-	_build_preview(layout)
-	_build_actions(layout)
+	var layout := OPTICAL.station(_frame)
+	var scope := layout.get_parent().get_node("Scope")
+	_preview = TextureRect.new()
+	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview.custom_minimum_size = Vector2(302, 204)
+	scope.add_child(_preview)
+	var header := HBoxContainer.new()
+	layout.add_child(header)
+	_title = _label(header, "", 16, OPTICAL.LIGHT)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := Button.new()
+	close.text = "×"
+	close.flat = true
+	close.accessibility_name = "关闭"
+	close.custom_minimum_size = Vector2(36, 32)
+	close.pressed.connect(dismiss)
+	header.add_child(close)
+	var caption := HBoxContainer.new()
+	layout.add_child(caption)
+	_item_name = _label(caption, "", 30, OPTICAL.WHITE)
+	_item_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quantity = _label(caption, "", 19, OPTICAL.LIGHT)
+	_question = _label(layout, "", 18, OPTICAL.MUTED)
+	_question.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_question.custom_minimum_size.y = 42
+	_cancel = _button(layout, "取消")
+	OPTICAL.action(_cancel, "back")
+	_cancel.pressed.connect(dismiss)
+	_confirm = _button(layout, "确认提交")
+	OPTICAL.action(_confirm, "check")
+	_confirm.pressed.connect(_confirm_submission)
 	get_viewport().size_changed.connect(_resize_frame)
 	_resize_frame()
-
-func _build_header(layout: Control) -> void:
-	var header := PanelContainer.new()
-	header.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	layout.add_child(header)
-	_title = _label(header, "", 27, PROJECTION.MINT)
-	_frame.decorate_title(_title)
-	var close := _button(header, "×")
-	close.accessibility_name = "关闭"
-	close.custom_minimum_size = Vector2(32, 32)
-	close.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close.pressed.connect(dismiss)
-
-func _build_preview(layout: Control) -> void:
-	_preview = PROJECTION.item_display(layout)
-	var caption := HBoxContainer.new()
-	caption.alignment = BoxContainer.ALIGNMENT_CENTER
-	caption.add_theme_constant_override("separation", 14)
-	layout.add_child(caption)
-	_item_name = _label(caption, "", 16, PALE)
-	_quantity = _label(caption, "", 15, PROJECTION.MINT)
-
-func _build_actions(layout: Control) -> void:
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
-	layout.add_child(actions)
-	_cancel = _button(actions, "取消")
-	_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_cancel.pressed.connect(dismiss)
-	_confirm = _button(actions, "确认提交")
-	_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_confirm.pressed.connect(_confirm_submission)
 
 func present(item: StringName, available := true) -> void:
 	_quantity.text = "1 / 1" if available else "0 / 1"
@@ -118,13 +107,11 @@ func _confirm_submission() -> void:
 
 func _resize_frame() -> void:
 	var view := get_viewport().get_visible_rect().size
-	_frame.custom_minimum_size.x = minf(590.0, view.x - 32.0)
-	_preview.custom_minimum_size.y = clampf(view.y - 268.0, 64.0, 192.0)
+	_frame.custom_minimum_size.x = minf(820.0, view.x - 32.0)
 
 func _label(parent: Control, caption: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = caption
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_font_size_override("font_size", font_size)
@@ -136,6 +123,5 @@ func _button(parent: Control, caption: String) -> Button:
 	button.text = caption
 	button.custom_minimum_size.y = 52
 	button.add_theme_font_size_override("font_size", 18)
-	_frame.decorate_button(button)
 	parent.add_child(button)
 	return button

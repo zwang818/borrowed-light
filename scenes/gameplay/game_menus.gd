@@ -8,6 +8,7 @@ signal title_requested
 enum Page { CLOSED, PAUSE, ACHIEVEMENTS, DEATH }
 enum RecoveryPhase { IDLE, FALLING, WAITING, RESTORING, WAKING }
 const TOAST_SCRIPT := preload("res://scenes/gameplay/achievement_toasts.gd")
+const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
 const SHUTDOWN_VISUAL := preload("res://scenes/player/xiaoyi_shutdown_visual.gd")
@@ -56,6 +57,12 @@ var _recovery_shade: ColorRect
 var _death_visual: Node2D
 var _shutdown_pose: SHUTDOWN_VISUAL
 var _shutdown_sound: AudioStreamPlayer
+var _portrait_live: Control
+var _portrait_lost: Control
+var _offline_pose: SHUTDOWN_VISUAL
+var _portrait: VBoxContainer
+var _location: Label
+var _health: Label
 var _content: VBoxContainer
 var _overlay: Control
 var _panel: PROJECTION
@@ -134,10 +141,7 @@ func _ready() -> void:
 	_overlay.theme = UI_THEME
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_overlay)
-	var shade := ColorRect.new()
-	shade.color = Color(0.008, 0.016, 0.024, 0.8)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_child(shade)
+	OPTICAL.backdrop(_overlay)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,7 +150,25 @@ func _ready() -> void:
 	center.add_child(_panel)
 	_content = VBoxContainer.new()
 	_content.add_theme_constant_override("separation", 14)
-	_panel.add_child(_content)
+	var body := HBoxContainer.new()
+	_panel.add_child(body)
+	body.add_child(_content)
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_portrait = VBoxContainer.new()
+	_portrait.custom_minimum_size.x = 488
+	_portrait.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(_portrait)
+	_location = _manual_text("", 16, OPTICAL.MUTED)
+	_location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_portrait.add_child(_location)
+	_portrait_live = OPTICAL.portrait(_portrait)
+	_portrait_lost = OPTICAL.dial(_portrait, 326)
+	_offline_pose = SHUTDOWN_VISUAL.new()
+	_portrait_lost.add_child(_offline_pose)
+	_offline_pose.pose_at(SHUTDOWN_VISUAL.STOPPED_TIME)
+	_portrait_lost.resized.connect(_position_offline_pose)
+	_health = _manual_text("", 15, OPTICAL.MUTED)
+	_portrait.add_child(_health)
 	_overlay.hide()
 	_recovery_shade = ColorRect.new()
 	_recovery_shade.color = Color(0.008, 0.016, 0.024, 0.0)
@@ -358,7 +380,11 @@ func unlock_achievement(id: String, announce: bool = true) -> bool:
 
 func _show_page(next_page: Page) -> void:
 	page = next_page
-	_panel.custom_minimum_size.x = 1040 if page == Page.ACHIEVEMENTS else 600
+	_portrait.visible = page != Page.ACHIEVEMENTS
+	_portrait_live.visible = page == Page.PAUSE
+	_portrait_lost.visible = page == Page.DEATH
+	_content.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.custom_minimum_size.x = 1040 if page == Page.ACHIEVEMENTS else 942
 	if page == Page.ACHIEVEMENTS:
 		_panel.configure(PROJECTION.Kind.HANDBOOK)
 	else:
@@ -370,24 +396,86 @@ func _show_page(next_page: Page) -> void:
 	get_tree().paused = true
 	match page:
 		Page.PAUSE:
-			_panel.decorate_title(_label("暂停", 34, Color(0.96, 0.9, 0.73)))
-			_label("Esc 继续游戏", 16, Color(0.65, 0.75, 0.77))
-			_button("继续游戏", close_and_resume)
-			_button("重试本房间", func(): restart_level_requested.emit())
-			_button("成就手册", func(): _show_page(Page.ACHIEVEMENTS))
-			_button("返回首页", func(): title_requested.emit())
+			_build_pause()
 		Page.ACHIEVEMENTS:
 			_build_handbook()
 			_button("返回暂停菜单", func(): _show_page(Page.PAUSE))
 		Page.DEATH:
-			_panel.decorate_title(_label("信号中断", 34, Color(0.96, 0.9, 0.73)))
-			var default_hint := "重试将回到存档点" if death_at_checkpoint else "重试将回到本房间入口"
-			_label(death_retry_hint if not death_retry_hint.is_empty() else default_hint, 16, Color(0.65, 0.75, 0.77))
-			_button("重试", _request_retry, death_retry_shortcut)
-			_button("返回首页", func(): title_requested.emit())
+			_build_loss()
 	var first_button := _content.find_children("*", "Button", false, false)
 	if not first_button.is_empty():
 		first_button[0].call_deferred("grab_focus")
+
+
+func _position_offline_pose() -> void:
+	_offline_pose.position = _portrait_lost.size * 0.5 - Vector2(118, 123)
+
+
+func _build_loss() -> void:
+	_update_portrait()
+	if is_instance_valid(recovery_player):
+		_offline_pose.has_laser = recovery_player.pulse_gun_equipped
+		_offline_pose.has_scatter = recovery_player.scatter_unlocked
+		_offline_pose.queue_redraw()
+	var title := _label("信号中断", 40, OPTICAL.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var signal_trace := Control.new()
+	signal_trace.custom_minimum_size.y = 40
+	signal_trace.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	signal_trace.draw.connect(OPTICAL.draw_signal_loss.bind(signal_trace))
+	_content.add_child(signal_trace)
+	var default_hint := "重试将回到存档点" if death_at_checkpoint else "重试将回到本房间入口"
+	var hint := _label(death_retry_hint if not death_retry_hint.is_empty() else default_hint, 17, OPTICAL.MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hint.custom_minimum_size.y = 44
+	_menu_action("重试", "retry", _request_retry, death_retry_shortcut)
+	_menu_action("返回首页", "home", func(): title_requested.emit())
+
+
+func _update_portrait() -> void:
+	match get_parent().scene_file_path.get_file():
+		"abdomen_level.tscn", "spine_workshop_visit.tscn":
+			_location.text = "01    腹腔"
+		"spine_level.tscn", "spine_story_playtest.tscn":
+			_location.text = "02    输能脊柱"
+		"thorax_level.tscn", "thorax_finale.tscn":
+			_location.text = "03    胸腔"
+		_:
+			_location.text = ""
+	var caption := "小一"
+	if is_instance_valid(recovery_player) and "health" in recovery_player and "max_health" in recovery_player:
+		caption += "      /      HP  %02d - %02d" % [recovery_player.health, recovery_player.max_health]
+	_health.text = caption
+	_health.add_theme_color_override("font_color", OPTICAL.ALERT if page == Page.DEATH else OPTICAL.MUTED)
+
+
+func _build_pause() -> void:
+	var title := _label("暂停", 38, OPTICAL.WHITE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var inset := StyleBoxEmpty.new()
+	inset.content_margin_left = 49
+	title.add_theme_stylebox_override("normal", inset)
+	title.draw.connect(func():
+		for x in [6, 18]:
+			title.draw_rect(Rect2(x, 20, 4, 28), OPTICAL.LIGHT))
+	title.custom_minimum_size.y = 65
+	_update_portrait()
+	_menu_action("继续游戏", "play", close_and_resume)
+	_menu_action("重试本房间", "retry", func(): restart_level_requested.emit())
+	_menu_action("成就手册", "medal", func(): _show_page(Page.ACHIEVEMENTS))
+	_menu_action("返回首页", "home", func(): title_requested.emit())
+	var hint := _label("Esc    继续游戏", 15, OPTICAL.MUTED)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+
+func _menu_action(caption: String, symbol: String, callback: Callable, shortcut: Shortcut = null) -> void:
+	var action := Button.new()
+	action.text = caption
+	action.shortcut = shortcut
+	action.custom_minimum_size.y = 60
+	OPTICAL.action(action, symbol)
+	action.pressed.connect(callback)
+	_content.add_child(action)
 
 
 func _completed_count() -> int:
@@ -402,8 +490,10 @@ func _build_handbook() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 14)
 	_content.add_child(header)
-	header.add_child(PROJECTION.MEDAL.new())
-	header.add_child(_manual_text("成就手册", 29, Color("fff1ca")))
+	var emblem := PROJECTION.MEDAL.new()
+	emblem.optical = true
+	header.add_child(emblem)
+	header.add_child(_manual_text("成就手册", 30, OPTICAL.WHITE))
 	_manual_summary = _manual_text("", 16, Color("bed5d5"))
 	_manual_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_manual_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -454,7 +544,7 @@ func _build_handbook() -> void:
 	columns.add_theme_constant_override("separation", 22)
 	_content.add_child(columns)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(346, 350)
+	scroll.custom_minimum_size = Vector2(480, 365)
 	scroll.follow_focus = true
 	var rail := scroll.get_v_scroll_bar()
 	rail.add_theme_stylebox_override("scroll", _strip(Color("132933"), 2))
@@ -468,12 +558,9 @@ func _build_handbook() -> void:
 	scroll.add_child(_manual_list)
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var surface := _strip(Color("0d2532cd"), 18)
-	surface.border_color = Color("38616b")
-	surface.border_width_top = 1
-	surface.border_width_bottom = 1
-	panel.add_theme_stylebox_override("panel", surface)
+	panel.add_theme_stylebox_override("panel", _strip(Color.TRANSPARENT, 4))
 	columns.add_child(panel)
+	columns.move_child(panel, 0)
 	_manual_detail = VBoxContainer.new()
 	_manual_detail.alignment = BoxContainer.ALIGNMENT_CENTER
 	_manual_detail.add_theme_constant_override("separation", 12)
@@ -529,7 +616,9 @@ func _refresh_handbook() -> void:
 		if _manual_list.get_child_count() == 0:
 			_manual_list.add_child(_manual_text("没有符合条件的成就", 16, Color("bed5d5")))
 		else:
-			_manual_detail.add_child(_manual_text("请选择一项成就", 16, Color("bed5d5")))
+			var preview := _manual_list.get_child(0) as Button
+			preview.set_pressed_no_signal(true)
+			_render_detail(preview.name)
 
 
 func _reveal_selection(row: Button) -> void:
@@ -542,10 +631,10 @@ func _achievement_row(id: String, entry: Dictionary, unlocked: bool) -> Button:
 	row.name = id
 	row.custom_minimum_size.y = 49
 	row.toggle_mode = true
-	var active := _strip(Color("193f4a"))
+	var active := _strip(Color("186169bb"))
 	active.border_width_left = 2
 	active.border_color = PROJECTION.CYAN
-	row.add_theme_stylebox_override("normal", _strip(Color("10263299")))
+	row.add_theme_stylebox_override("normal", _strip(Color("183d4b75")))
 	row.add_theme_stylebox_override("hover", _strip(Color("132f39")))
 	for state in ["pressed", "hover_pressed"]:
 		row.add_theme_stylebox_override(state, active)
@@ -558,9 +647,10 @@ func _achievement_row(id: String, entry: Dictionary, unlocked: bool) -> Button:
 	line.offset_left = 12
 	line.offset_right = -14
 	var medal := PROJECTION.MEDAL.new()
+	medal.optical = true
 	medal.show_badge(id, unlocked)
 	line.add_child(medal)
-	var title := _manual_text(entry.title, 17, PROJECTION.GOLD if unlocked else Color("a8bdc4"))
+	var title := _manual_text(entry.title, 17, OPTICAL.WHITE if unlocked else Color("a8bdc4"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(title)
@@ -583,15 +673,20 @@ func _show_achievement(id: String, row: Button) -> void:
 	for item in _manual_list.get_children():
 		item.set_pressed_no_signal(item == row)
 	_selected_id = id
+	_render_detail(id)
+
+
+func _render_detail(id: String) -> void:
 	_clear_detail()
 	var entry: Dictionary = DEFINITIONS[id]
 	var unlocked: bool = achievements.get(id, false)
 	var index := DEFINITIONS.keys().find(id) + 1
 	_manual_detail.add_child(_manual_text("%02d  /  %02d" % [index, DEFINITIONS.size()], 14, Color("92b2bc")))
-	var medal := PROJECTION.MEDAL.new(100)
+	var medal := PROJECTION.MEDAL.new(125)
+	medal.optical = true
 	medal.show_badge(id, unlocked)
-	_manual_detail.add_child(medal)
-	_manual_detail.add_child(_manual_text(entry.title, 24, PROJECTION.GOLD if unlocked else Color("d1e0e1")))
+	OPTICAL.dial(_manual_detail, 184).add_child(medal)
+	_manual_detail.add_child(_manual_text(entry.title, 24, OPTICAL.WHITE if unlocked else Color("d1e0e1")))
 	var status := "已解锁" if unlocked else "未解锁"
 	if not unlocked and achievement_progress.has(id):
 		var progress: Vector2i = achievement_progress[id]

@@ -163,7 +163,7 @@ func run_checks() -> void:
 	check(level.blueprint_known and not level.pulse_learned, "Blueprint records knowledge but does not grant attack")
 	var award = level.item_acquisition
 	check(paused and award.visible and award._picture.texture == level.ITEMS.ITEMS[level.ITEMS.LASER_BLUEPRINT].image
-		and award._item_info.text == "激光图纸 · 用于装配左臂激光模块",
+		and award._item_name.text == "激光图纸  ×1" and award._item_info.text == "用于装配左臂激光模块",
 		"The completed transfer shows the laser schematic and its purpose")
 	press_key(KEY_TAB)
 	check(award.visible and not level.inventory_panel.visible, "The award keeps the backpack closed until acknowledged")

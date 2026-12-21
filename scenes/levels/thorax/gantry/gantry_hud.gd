@@ -7,6 +7,7 @@ const TEAL := Color("79e6df")
 const RED := Color("ff7652")
 const BRASS := Color("ba9260")
 const ITEMS := {"A":"黄铜配重块","B":"导电装甲板","C":"重型封锁板","D":"废旧钢板"}
+var _transmission := preload("res://scenes/gameplay/thorax_transmission.gd").new()
 var _display := Control.new()
 var _note := ""
 var _idle := 0.0
@@ -21,11 +22,19 @@ func _ready() -> void:
 	_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_display.draw.connect(_paint)
+	_display.add_child(_transmission)
+	_transmission.set_anchors_preset(Control.PRESET_CENTER_TOP)
 
 
 func refresh(m, note: String, idle: float, resetting: float, preview: bool) -> void:
 	_m = m
 	_note = note
+	if resetting <= 0 and note.begins_with("小一    "):
+		_transmission.present("小一", note.trim_prefix("小一    "))
+		_transmission.size = _transmission.custom_minimum_size
+		_transmission.position = Vector2((_display.size.x - _transmission.size.x) / 2, 14)
+	else:
+		_transmission.hide()
 	_idle = idle
 	_reset = resetting
 	_test = preview
@@ -94,8 +103,9 @@ func _paint() -> void:
 	if _reset > 0: note = "吊装区复位    %d%%" % roundi(_reset*125)
 	elif note.is_empty(): note = "演练预览    不记录进度" if _test else "恢复重载能力，移开封锁板。"
 	var width := FONT.get_string_size(note,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x + 46
-	_panel(Rect2(center-width/2,14,width,39))
-	_label(Vector2(center,40),note,LIGHT if _note.is_empty() else AMBER,18,true)
+	if not _transmission.visible:
+		_panel(Rect2(center-width/2,14,width,39))
+		_label(Vector2(center,40),note,LIGHT if _note.is_empty() else AMBER,18,true)
 	if _reset > 0: _display.draw_rect(Rect2(center-width/2+8,49,(width-16)*_reset/0.8,3),AMBER)
 
 	var held: bool = _m.held != ""

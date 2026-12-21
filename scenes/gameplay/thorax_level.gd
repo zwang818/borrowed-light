@@ -37,6 +37,7 @@ var inventory: INVENTORY
 # Allocate child nodes only for the final instance that can adopt them.
 @onready var item_acquisition := preload("res://scenes/gameplay/item_acquisition_panel.gd").new()
 @onready var item_submission := preload("res://scenes/gameplay/blueprint_submission_panel.gd").new()
+var _transmission := preload("res://scenes/gameplay/thorax_transmission.gd").new()
 var status: NOTICE
 @onready var switch_prompt := preload("res://scenes/gameplay/interaction_hint.gd").new()
 @onready var escort_notice := NOTICE.new()
@@ -227,6 +228,7 @@ func _setup_interface() -> void:
 	status = NOTICE.new()
 	notices.add_child(escort_notice)
 	notices.add_child(status)
+	status.add_child(_transmission)
 	get_viewport().size_changed.connect(_resize_notices)
 	_resize_notices()
 	$HUD.add_child(switch_prompt)
@@ -640,7 +642,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif target == gantry_check:
 			_show_notice("先插入左桥片，接通右胸控制电。")
 		elif target == baffle:
-			_show_notice("右桥片好像被压在这下面了，得想办法启动吊臂装置")
+			_show_notice("右桥片好像被压在这下面了，得想办法启动吊臂装置", 4.0, "小一")
 		return
 	if _begin_breaker(lighting.switch_near(player.global_position)):
 		get_viewport().set_input_as_handled()
@@ -705,9 +707,14 @@ func _reset_breaker() -> void:
 	calibrator.reset_panel()
 
 
-func _show_notice(message: String, seconds := 4.0) -> void:
+func _show_notice(message: String, seconds := 4.0, speaker := "") -> void:
 	_next_notice = ""
 	status.label.text = message
+	status.label.visible = speaker.is_empty()
+	if speaker.is_empty():
+		_transmission.hide()
+	else:
+		_transmission.present(speaker, message.trim_prefix(speaker + "："))
 	status.show()
 	arrival_notice_left = seconds
 

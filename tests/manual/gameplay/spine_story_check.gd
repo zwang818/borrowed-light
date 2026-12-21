@@ -579,7 +579,7 @@ func run() -> void:
 		check(level._inventory_items() == [level.ITEMS.SCATTER_BLUEPRINT], "The completed dialogue grants the scatter blueprint")
 		check(paused and level.item_acquisition.visible
 			and level.item_acquisition._picture.texture == level.ITEMS.ITEMS[level.ITEMS.SCATTER_BLUEPRINT].image
-			and level.item_acquisition._item_info.text == "散弹图纸 · 用于装配右臂散弹模块",
+			and level.item_acquisition._item_name.text == "散弹图纸  ×1" and level.item_acquisition._item_info.text == "用于装配右臂散弹模块",
 			"The first completed dialogue shows the scatter schematic and its purpose")
 		await capture("scatter_blueprint_acquired")
 		await press("pause")
