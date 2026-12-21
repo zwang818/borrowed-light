@@ -568,6 +568,7 @@ func finish_barrage() -> bool:
 		return false
 	var beats: Array[StringName] = []
 	finisher.cue.connect(func(id: StringName, _at: Vector2, _pitch: float): beats.append(id))
+	var final_position: Vector2 = encounter.barrage_art.global_position
 	key(KEY_E)
 	if not expect(barrage.state == &"finisher" and finisher.playing and not finisher.waiting
 			and not hero.controls_enabled and not story.exit_gate.is_open,
@@ -583,11 +584,14 @@ func finish_barrage() -> bool:
 		"The Spine title must use its red style and the original victory music"):
 		return false
 	return expect(await until(func(): return story.state.hauler_second_cleared and story.exit_gate.is_open, 450)
+		and encounter.barrage_art.global_position.is_equal_approx(final_position)
+		and story.anchor("HaulerSalvage").distance_to(lock) < 30
 		and hero.controls_enabled and hero.visible and not finisher.playing and barrage.state == &"done",
 		"The completed finisher must restore the player and unlock the original chest exit")
 
 
 func check_saved_exit() -> bool:
+	var wreck_at: Vector2 = story.anchor("HaulerSalvage")
 	var saved := SAVE.read_save(save_path)
 	var valve_count: int = story.state.hauler_second_valves
 	if not expect(SAVE.resume_scene(saved) == SAVE.SPINE and saved.get("spine_flow", {}).get("hauler_second_cleared") == true
@@ -602,6 +606,7 @@ func check_saved_exit() -> bool:
 	stand(encounter.get_node("Second/Spawn").global_position)
 	if not expect(not await until(func(): return encounter.story_active, 45) and story.state.hauler_second_cleared
 			and story.exit_gate.is_open and hero.controls_enabled and story.state.hauler_second_valves == valve_count
+			and encounter.barrage_art.is_visible_in_tree() and story.anchor("HaulerSalvage").is_equal_approx(wreck_at)
 			and encounter.chase_valve_health(0) == 0 and not encounter.cover_is_live(encounter.chase_valves[0]),
 			"Continuing a cleared journey must keep the route open and the Boss inactive"):
 		return false
