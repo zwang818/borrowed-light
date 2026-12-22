@@ -35,6 +35,8 @@ var _trigger_held := false
 var _aim_screen := Vector2.INF
 var _elapsed := 0.0
 var _stream_active := false
+var _torch: AudioStreamPlayer
+var _vent: AudioStreamPlayer
 var _tank: Node2D
 var _ignition_pending := false
 var _ignition_launched := false
@@ -252,6 +254,16 @@ func setup_movement_feedback(rig: ACTOR, boss_battle := false) -> void:
 	steps.player = self
 	add_child(steps)
 	steps.set_boss_battle(boss_battle)
+	# PilotMix already supplies the sustained flame during the mainframe fight.
+	if not boss_battle:
+		_torch = AudioStreamPlayer.new()
+		_torch.stream = preload("res://assets/audio/journey_mechanics/torch_loop.wav")
+		_torch.volume_db = -16.5
+		add_child(_torch)
+	_vent = AudioStreamPlayer.new()
+	_vent.stream = preload("res://assets/audio/journey_mechanics/torch_vent.wav")
+	_vent.volume_db = -13.0
+	add_child(_vent)
 
 
 func _thermal_rig() -> ACTOR:
@@ -348,6 +360,10 @@ func _spray_aim() -> Vector2:
 func _advance_spray() -> void:
 	_aim_spray()
 	if not _trigger_held:
+		if _torch:
+			_torch.stop()
+		if _stream_active and _vent:
+			_vent.play()
 		_stream_active = false
 		thermal_fx.stop_stream()
 		_begin(ThermalAction.SPRAY_END)
@@ -383,6 +399,10 @@ func _draw_stream(effective: bool) -> void:
 	last_thermal_trace = {"origin": muzzle, "endpoint": endpoint, "collider": receiver}
 	if effective and not _stream_active:
 		_stream_active = true
+		if _vent:
+			_vent.stop()
+		if _torch:
+			_torch.play()
 		thermal_fx.start_stream(muzzle, endpoint)
 	else:
 		thermal_fx.update_stream(muzzle, endpoint)
@@ -440,6 +460,10 @@ func _remove_burn(id: int, state: Burn) -> void:
 
 
 func _cancel_active() -> void:
+	if _torch:
+		_torch.stop()
+	if _vent:
+		_vent.stop()
 	var notify := _ignition_pending
 	var tank := _tank if is_instance_valid(_tank) and not _tank.is_queued_for_deletion() else null
 	_tank = null

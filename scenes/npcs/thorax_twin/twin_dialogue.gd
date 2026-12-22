@@ -6,11 +6,17 @@ signal choice_selected(index: int)
 
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const XIAOYI_LINES := {
+	"两道光都亮了。咦？门没开……里面有什么在响。": preload("res://assets/audio/voices/xiaoyi/x65.wav"),
+	"机械臂？你怎么知道？连门缝都还没打开……": preload("res://assets/audio/voices/xiaoyi/x66.wav"),
+	"检修台上写着……「清除试图进入核心的外来机体」……它说的是我。": preload("res://assets/audio/voices/xiaoyi/x67.wav"),
+	"我答应过孪生机，要带着它的那一份走出去。……我来启动总机。": preload("res://assets/audio/voices/xiaoyi/x68.wav"),
 	"脊液已经耗尽了……怎么办？": preload("res://assets/audio/voices/xiaoyi/x60.wav"),
 	"呼……还好留了一手。": preload("res://assets/audio/voices/xiaoyi/x61.wav"),
 	"我到了。为什么门还关着？": preload("res://assets/audio/voices/xiaoyi/x21.wav"),
 	"怎么了？": preload("res://assets/audio/voices/xiaoyi/x41.wav"),
-	"放心，我现在已经有武器了！": preload("res://assets/audio/voices/xiaoyi/x42.wav"),
+	"那我的散弹岂不是用一发少一发？": preload("res://assets/audio/voices/xiaoyi/x62.wav"),
+	"嘿嘿，还好我把它也带上了！": preload("res://assets/audio/voices/xiaoyi/x63.wav"),
+	"放心，我现在可是有两种武器了！": preload("res://assets/audio/voices/xiaoyi/x64.wav"),
 	"啊？那我要怎么过去？": preload("res://assets/audio/voices/xiaoyi/x43.wav"),
 	"明白了，这次要借助光的力量！": preload("res://assets/audio/voices/xiaoyi/x44.wav"),
 	"我看见你的灯了！你能爬上来吗？": preload("res://assets/audio/voices/xiaoyi/x22.wav"),

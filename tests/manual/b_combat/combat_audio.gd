@@ -16,6 +16,7 @@ var previous_position := Vector2.ZERO
 var step_distance := 0.0
 var previous_protocol := false
 var previous_weapon := false
+var spatial_enemy_feedback := false
 var resetting := false
 var step_variant := 0
 
@@ -31,6 +32,9 @@ func _ready() -> void:
 	reset_audio()
 
 func play_sound(id: StringName) -> void:
+	# The Spine journey gives every unit a positional emitter, including the two defaults.
+	if spatial_enemy_feedback and id in [&"enemy_hit", &"enemy_shutdown", &"sentry_warning"]:
+		return
 	if id == &"player_step" and not footsteps_enabled:
 		return
 	if get_tree().paused or (player.is_dead and id != &"player_shutdown"):

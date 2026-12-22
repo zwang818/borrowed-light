@@ -15,6 +15,7 @@ const INTERACTION_POINT := preload("res://scenes/gameplay/interaction_point.gd")
 const FINALE := preload("res://scenes/gameplay/thorax_finale.tscn")
 const LOADING := preload("res://scenes/gameplay/spine_flow_loading.gd")
 const VISUAL := preload("res://scenes/weapons/thermal_module/thermal_actor_visual.gd")
+const MECHANICS := preload("res://scenes/gameplay/journey_mechanics.gd")
 const INTERACTION_REACH := 56.0
 
 @onready var map: Node2D = $Map
@@ -438,6 +439,8 @@ func _advance_right(next: String) -> bool:
 	if next == SALVAGE.FILLED:
 		tank.play_fill()
 	if next == SALVAGE.READY:
+		MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/bridge_right.wav"), -12.0)
+		MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/mainframe_wake.wav"), -16.0)
 		status.hide()
 		_chip_followup = false
 		left_rescue.speak_in_right_chest(left_rescue.MAINFRAME_LINES)
@@ -688,7 +691,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif target == gantry_check:
 			_show_notice("先插入左桥片，接通右胸控制电。")
 		elif target == baffle:
-			_show_notice("右桥片好像被压在这下面了，得想办法启动吊臂装置", 4.0, "小一")
+			_show_monologue("右桥片好像被压在这下面了，得想办法启动吊臂装置", preload("res://assets/audio/voices/xiaoyi/x69.wav"), 4.0)
 		return
 	if _begin_breaker(lighting.switch_near(player.global_position)):
 		get_viewport().set_input_as_handled()

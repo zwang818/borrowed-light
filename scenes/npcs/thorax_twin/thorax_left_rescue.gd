@@ -14,6 +14,7 @@ enum Phase {
 
 enum CoverState { NONE, APPROACH, ENTER, HOLD, EXIT, RETURN }
 
+const MECHANICS := preload("res://scenes/gameplay/journey_mechanics.gd")
 const TWIN_REACH := 62.0
 const FOLLOW_LEASH := 220.0
 const COVER_MARKER_REACH := 150.0
@@ -37,13 +38,13 @@ const GATE_LINES := [
 	[&"god", "先去左胸找左桥片吧。", preload("res://assets/audio/voices/deity/a26.wav")],
 	[&"god", "等等，小一……还有一件事。", preload("res://assets/audio/voices/deity/a27.wav")],
 	[&"xiaoyi", "怎么了？"],
-	[&"god", "离开脊柱区域后，这里已经没有脊液可以补充了。"],
+	[&"god", "离开脊柱区域后，这里已经没有脊液可以补充了。", preload("res://assets/audio/voices/deity/a34.wav")],
 	[&"xiaoyi", "那我的散弹岂不是用一发少一发？"],
-	[&"god", "没错。剩下的弹药省着点用，接下来尽量使用激光吧。"],
+	[&"god", "没错。剩下的弹药省着点用，接下来尽量使用激光吧。", preload("res://assets/audio/voices/deity/a35.wav")],
 	[&"xiaoyi", "嘿嘿，还好我把它也带上了！"],
-	[&"god", "不过，胸腔里还徘徊着一些巡逻的家伙。"],
+	[&"god", "不过，胸腔里还徘徊着一些巡逻的家伙。", preload("res://assets/audio/voices/deity/a36.wav")],
 	[&"xiaoyi", "放心，我现在可是有两种武器了！"],
-	[&"god", "恐怕……无论是激光还是散弹，都伤不了它们。"],
+	[&"god", "恐怕……无论是激光还是散弹，都伤不了它们。", preload("res://assets/audio/voices/deity/a37.wav")],
 	[&"xiaoyi", "啊？那我要怎么过去？"],
 	[&"god", "留意附近的电闸，恢复供电产生的强光能驱散它们。", preload("res://assets/audio/voices/deity/a30.wav")],
 	[&"xiaoyi", "明白了，这次要借助光的力量！"],
@@ -57,11 +58,11 @@ const EMERGENCY_DRIP_LINES := [
 ]
 const MAINFRAME_LINES := [
 	[&"xiaoyi", "两道光都亮了。咦？门没开……里面有什么在响。"],
-	[&"god", "小一，别往前走！留在检修台旁边。门板后面有两条机械臂。"],
+	[&"god", "小一，别往前走！留在检修台旁边。门板后面有两条机械臂。", preload("res://assets/audio/voices/deity/a38.wav")],
 	[&"xiaoyi", "机械臂？你怎么知道？连门缝都还没打开……"],
-	[&"god", "……是胸腔维护总机。两枚桥片接通了它的电源。它还在执行最后一道指令。"],
+	[&"god", "……是胸腔维护总机。两枚桥片接通了它的电源。它还在执行最后一道指令。", preload("res://assets/audio/voices/deity/a39.wav")],
 	[&"xiaoyi", "检修台上写着……「清除试图进入核心的外来机体」……它说的是我。"],
-	[&"god", "它停机后，内闸才会开。可只有先唤醒它，装甲下的核心才会露出来。"],
+	[&"god", "它停机后，内闸才会开。可只有先唤醒它，装甲下的核心才会露出来。", preload("res://assets/audio/voices/deity/a40.wav")],
 	[&"xiaoyi", "我答应过孪生机，要带着它的那一份走出去。……我来启动总机。"],
 ]
 # TODO(成员D) 细化井底求救和平台救援分镜。孪生机靠自身核心运转，换向站只给平台供电。
@@ -150,6 +151,7 @@ var _right_chest_lines: Array = []
 var _farewell_finished := false
 var _farewell_confirmed := false
 var _shutdown_finished := false
+var _latch_pending := false
 var _power_tween: Tween
 var _supply_length := 0.0
 var _supply_path := Curve2D.new()
@@ -540,6 +542,8 @@ func _interact_with_story() -> void:
 			twin.play_action(&"farewell")
 		Phase.SEAL:
 			_shutdown_finished = false
+			_latch_pending = true
+			MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/seal_slide.wav"), -10.0)
 			_set_phase(Phase.SEALING)
 			_chamber.set_chamber_state(true, true)
 			twin.play_action(&"chest_light_off")
@@ -568,6 +572,7 @@ func submit_left_bridge(commit: Callable = Callable()) -> void:
 		phase = Phase.SEAT_BRIDGE
 		return
 	has_left_bridge = false
+	MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/bridge_left.wav"), -12.0)
 	right_control_powered = true
 	_apply_bridge_power()
 	phase_changed.emit(phase)
@@ -749,7 +754,11 @@ func _physics_process(delta: float) -> void:
 					_chamber.set_chamber_state(_inside_chamber(twin.global_position), false)
 					_set_phase(Phase.SEAL)
 		Phase.SEALING:
+			if _latch_pending and _chamber.is_door_closed():
+				_latch_pending = false
+				MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/seal_latch.wav"), -9.0)
 			if core_extinguished and _shutdown_finished and _chamber.is_door_closed():
+				MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/cabinet_release.wav"), -15.0)
 				_cabinet.set_cabinet_state(true, false)
 				_set_phase(Phase.TAKE_BRIDGE)
 	_update_objective_marker()
@@ -846,8 +855,9 @@ func _escort_separated() -> bool:
 
 
 func _on_twin_core_extinguished() -> void:
-	if phase == Phase.SEALING:
+	if phase == Phase.SEALING and not core_extinguished:
 		core_extinguished = true
+		MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/core_fade.wav"), -11.0)
 
 
 func _on_twin_action_finished(action: StringName) -> void:
