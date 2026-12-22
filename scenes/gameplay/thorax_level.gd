@@ -734,10 +734,15 @@ func _commit_breaker() -> void:
 	if not player.is_dead and is_instance_valid(handle) and night_encounter.visible \
 			and lighting.switch_near(player.global_position) == handle and lighting.pull_switch(player.global_position):
 		var circuit: String = lighting.circuit_id(handle)
+		var first_left := circuit.begins_with("p3_left_") and not _calibrated.any(
+			func(id: String) -> bool: return id.begins_with("p3_left_"))
 		if circuit not in _calibrated:
 			_calibrated.append(circuit)
 		_locked_reels.erase(circuit)
-		_show_notice("区域灯已亮，清扫者即将撤离。", 2.5)
+		if first_left:
+			_show_notice("嘿嘿，果然怕光！", 2.5, "小一")
+		else:
+			_show_notice("区域灯已亮，清扫者即将撤离。", 2.5)
 		_save_journey()
 
 
@@ -769,12 +774,27 @@ func _show_notice(message: String, seconds := 3.0, speaker := "") -> void:
 	arrival_notice_left = seconds
 
 
+func _show_rescue_hint() -> void:
+	match left_rescue.phase:
+		left_rescue.Phase.INSPECT:
+			_show_notice("咦？下面好像有什么声音……", 5.0, "小一")
+		left_rescue.Phase.CLIMB:
+			_show_notice("亮起来了！快回去接她吧！", 5.0, "小一")
+		_:
+			_show_notice(left_rescue.story_hint(), 5.0)
+
+
 func _on_rescue_phase_changed(phase: int) -> void:
 	if phase == left_rescue.Phase.UNCOVER:
 		door_checked = true
 		door_check.hide()
+	if phase == left_rescue.Phase.WAKING:
+		# Let the cable light up before Xiaoyi reacts at the well.
+		arrival_notice_left = 0.0
+		status.hide()
+		return
 	if phase in [left_rescue.Phase.UNCOVER, left_rescue.Phase.INSPECT, left_rescue.Phase.CLIMB, left_rescue.Phase.CALIBRATE, left_rescue.Phase.SYNC]:
-		_show_notice(left_rescue.story_hint(), 5.0)
+		_show_rescue_hint()
 		return
 	if phase == left_rescue.Phase.SEAT_BRIDGE:
 		player.pulse_gun.cancel()
@@ -785,7 +805,7 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		return
 	var hint: String = left_rescue.story_hint()
 	if not hint.is_empty() and phase in [
-		left_rescue.Phase.JOIN, left_rescue.Phase.WAKING, left_rescue.Phase.TALK_READY,
+		left_rescue.Phase.JOIN, left_rescue.Phase.TALK_READY,
 		left_rescue.Phase.ESCORT, left_rescue.Phase.MEET_AT_CHAMBER,
 		left_rescue.Phase.ENTER_CHAMBER, left_rescue.Phase.SEAL, left_rescue.Phase.TAKE_BRIDGE,
 		left_rescue.Phase.SEAT_BRIDGE,
@@ -937,7 +957,7 @@ func on_entry_revealed() -> void:
 	elif right_control_powered:
 		_show_salvage_notice()
 	else:
-		_show_notice(left_rescue.story_hint(), 5.0)
+		_show_rescue_hint()
 
 
 func finish_flow_transfer(_payload: Dictionary) -> bool:
