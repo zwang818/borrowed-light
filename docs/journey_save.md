@@ -95,7 +95,7 @@ godot --headless --path . --script res://tests/manual/gameplay/journey_archive_i
 
 第二关用 `spine_flow.hauler_parts_collected` 记录遗骸取件状态。仅启动芯片入包，续玩不可重复领取。漏捡时第二关出口自动补收。第三关只保留本关进度。旧档若正处于返程访问，读取时将原胸腔房间进度恢复到第三关入口，清除返程字段。右胸探索死亡重试回中央甲板，保留工位阶段。
 
-总机战沿用开战前的胸腔存档。战中退出续玩或死亡重试回到门左检修台，满耐久并保留战前弹压。停机写入 `open`，进门后改存 `core_entry.tscn`。核心入口支持继续旅程，不提交结局。
+总机战沿用开战前的胸腔存档。战中退出续玩或死亡重试回到门左检修台，满耐久并保留战前弹压。停机写入 `open`，进门后改存 `core_entry.tscn`。第四关使用神明的摇篮。同步前记录栈桥位置，旧版核心存档从桥头进入。完成同步才将当前档案的 snapshot.room.synchronized 设为 true，荒原结束返回标题，续玩可从桥头回看。
 
 回归脚本在 `tests/manual/gameplay/` 下。依次运行 `thorax_salvage_check.gd`、`thorax_finale_check.gd`、`thorax_boss_journey_check.gd`。使用独立测试档，命令行 `--` 后可指定临时路径。第二个脚本追加 `empty` 测试应急滴注。
 

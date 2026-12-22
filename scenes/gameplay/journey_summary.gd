@@ -54,6 +54,8 @@ static func describe(data: Dictionary) -> Dictionary:
 	var flow := _section(data,"spine_flow")
 	match data.get("scene"):
 		"res://scenes/gameplay/core_entry.tscn":
+			if room.get("synchronized", false):
+				return _entry(4,"core_entry","已通关，可回看终章","core")
 			return _entry(4,"core_entry","已抵达核心入口","core")
 		"res://scenes/gameplay/thorax_level.tscn":
 			var phase = _section(data,"thorax_flow").get("phase")

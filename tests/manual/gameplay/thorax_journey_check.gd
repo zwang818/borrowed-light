@@ -90,7 +90,7 @@ func run() -> void:
 	transition.destination_loader.payload.path = PATH + "/invalid.json"
 	check(transition.video.stream.resource_path == "res://assets/video/spine_to_thorax.ogv",
 		"The spine exit plays the thorax film")
-	check(is_equal_approx(transition.video.size.aspect(), 3.0), "Keep the 3:1 film aspect ratio")
+	check(is_equal_approx(transition.video.size.aspect(), 16.0 / 9.0), "Keep the 16:9 film aspect ratio")
 	var shots := {}
 	var played := await wait_for(func():
 		if is_instance_valid(transition.video) and transition.video.is_playing():
