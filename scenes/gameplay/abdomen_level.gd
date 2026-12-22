@@ -1013,6 +1013,7 @@ func _configure_enemies() -> void:
 					else:
 						warning_audio.stop()
 				)
+		enemy.add_child(preload("res://scenes/gameplay/journey_enemy_audio.gd").new())
 		enemy.died.connect(_on_enemy_died)
 		enemy_baselines[enemy.entity_id] = enemy.get_combat_state().duplicate(true)
 	if exit_cleaners.size() == 2:

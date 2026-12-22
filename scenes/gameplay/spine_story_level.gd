@@ -196,10 +196,12 @@ func _ready() -> void:
 	$SpawnPoints/SentrySpawn/Sentry.reset_physics_interpolation()
 	demo_cleaner = $SpawnPoints/CleanerSpawn/Cleaner
 	demo_cleaner.entity_id = "p2_cleaner_01"
+	$CombatAudio.spatial_enemy_feedback = true
 	baselines[0].position = $SpawnPoints/SentrySpawn/Sentry.global_position
 	for i in range(2): baselines[i].state = enemies[i].get_combat_state().duplicate(true)
 	for i in range(enemies.size()):
 		var unit := enemies[i]
+		unit.add_child(preload("res://scenes/gameplay/journey_enemy_audio.gd").new())
 		if unit is StaticBody2D:
 			unit.model.collapse_audio_enabled = true
 		if unit is CharacterBody2D:
