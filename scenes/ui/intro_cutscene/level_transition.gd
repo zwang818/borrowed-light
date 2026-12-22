@@ -38,7 +38,7 @@ func _ready() -> void:
 
 func _fit_video() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
-	var film := Vector2(2172, 724)
+	var film := Vector2(1280, 720)
 	video.size = film * minf(viewport_size.x / film.x, viewport_size.y / film.y)
 	video.position = (viewport_size-video.size)/2.0
 

@@ -40,7 +40,7 @@ func run() -> void:
 		print("THORAX_CORE_ENTRY_", "PASS" if ok else "FAIL")
 		if ok:
 			var entry = current_scene
-			entry.player.global_position = Vector2(10, 34)
+			entry.player.position = Vector2(840, 704)
 			entry._home()
 			ok = await wait_for_scene("res://scenes/main.tscn")
 			if ok:
@@ -48,7 +48,7 @@ func run() -> void:
 				current_scene._continue_journey()
 				ok = await wait_for_scene(ENTRY.resource_path)
 			if ok:
-				ok = current_scene.player.global_position.distance_to(Vector2(10,34)) < 3
+				ok = current_scene.player.position.distance_to(Vector2(840,704)) < 3
 			print("THORAX_CORE_CONTINUE_", "PASS" if ok else "FAIL")
 		JOURNEY.erase(path)
 		current_scene.queue_free()
