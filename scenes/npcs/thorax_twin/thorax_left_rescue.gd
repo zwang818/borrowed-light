@@ -32,9 +32,18 @@ const ESCORT_ROUTE := [
 ]
 const INSIDE_ROUTE := [Vector2(764, 677), Vector2(764, 608)]
 const GATE_LINES := [
-	[&"xiaoyi", "神明，我到了。为什么门还关着？"],
+	[&"xiaoyi", "我到了。为什么门还关着？"],
 	[&"god", "小一，看门边的两道光。左、右桥片各接通一道，生命之门才会打开。", preload("res://assets/audio/voices/deity/a25.wav")],
 	[&"god", "先去左胸找左桥片吧。", preload("res://assets/audio/voices/deity/a26.wav")],
+	[&"god", "等等，小一……还有一件事。"],
+	[&"xiaoyi", "怎么了？"],
+	[&"god", "胸腔里还徘徊着一些巡逻的家伙。"],
+	[&"xiaoyi", "放心，我现在已经有武器了！"],
+	[&"god", "恐怕你组装的那些武器，伤不了它们。"],
+	[&"xiaoyi", "啊？那我要怎么过去？"],
+	[&"god", "留意附近的电闸，恢复供电产生的强光能驱散它们。"],
+	[&"xiaoyi", "明白了，这次要借助光的力量！"],
+	[&"god", "嗯……小心些。"],
 ]
 const MAINFRAME_LINES := [
 	[&"xiaoyi", "两道光都亮了。咦？门没开……里面有什么在响。"],

@@ -493,7 +493,7 @@ func finish_conversation() -> bool:
 		if not rescue.is_dialogue_open():
 			return true
 		await press(&"interact")
-	return false
+	return not rescue.is_dialogue_open()
 
 
 func check_wake_and_dialogue() -> bool:
