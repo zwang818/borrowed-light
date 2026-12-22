@@ -2,7 +2,7 @@ extends "res://tests/manual/gameplay/thorax_salvage_check.gd"
 
 
 func talk() -> void:
-	for i in 12:
+	for i in current_scene.left_rescue._lines().size():
 		if not current_scene.left_rescue.is_dialogue_open():
 			break
 		await press(&"interact")

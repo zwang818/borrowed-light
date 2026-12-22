@@ -31,8 +31,10 @@ func _setup_practice_tools() -> void:
 func show_intro_line(message: String, seconds := 2.4) -> void:
 	var changed := message != _caption.text
 	super.show_intro_line(message, seconds)
-	_caption.visible = message != LIGHT_LINE
-	if message == LIGHT_LINE:
+	_caption.visible = message != LIGHT_LINE and message != FLOW.OPEN_LINE
+	if message == FLOW.OPEN_LINE:
+		_transmission.present("小一", message)
+	elif message == LIGHT_LINE:
 		_transmission.present("神明", message, 22)
 	else:
 		_transmission.hide()
@@ -81,7 +83,7 @@ func _bind_journey() -> void:
 	menus.title_requested.connect(_home)
 	encounter_completed.connect(_enter_core)
 	player_failed.connect(func(): menus.show_death(true, "重试将回到门左检修台"))
-	passage_opened.connect(_save_shutdown)
+	passage_opened.connect(_on_passage_opened)
 	var close := preload("res://scenes/gameplay/journey_window_close.gd").new()
 	close.save_before_exit = _save_shutdown
 	add_child(close)
@@ -155,6 +157,11 @@ func _retry() -> void:
 		player.global_position = _console.global_position
 		return
 	reset_playtest()
+
+
+func _on_passage_opened() -> void:
+	if _save_shutdown():
+		show_intro_line(FLOW.OPEN_LINE, 5.0)
 
 
 func _save_shutdown() -> bool:

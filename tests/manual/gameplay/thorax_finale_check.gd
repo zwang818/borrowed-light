@@ -99,6 +99,16 @@ func route(pressure: int) -> bool:
 		return false
 	if not await walk(chest.player, chest.objective.global_position, 15):
 		return false
+	if pressure == 0:
+		await press(&"interact")
+		for line in chest.left_rescue.EMERGENCY_DRIP_LINES:
+			if not expect(chest.left_rescue.is_dialogue_open() and not chest.player.controls_enabled
+					and chest.left_rescue._dialogue._line.text == line[1], "Emergency drip dialogue"):
+				return false
+			await press(&"interact")
+		if not expect(chest._current_goal() == "启动应急滴注" and chest._objective_label() == "启动应急滴注"
+				and chest.player.pressure == 0 and SALVAGE.phase(chest.save_data) == SALVAGE.MODULE, "Manual emergency drip"):
+			return false
 	chest.save_path = save_path.path_join("blocked.json")
 	await press(&"interact")
 	chest.save_path = save_path
