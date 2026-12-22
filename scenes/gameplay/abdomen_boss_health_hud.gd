@@ -1,6 +1,7 @@
 extends Control
 ## Screen-space health for the abdomen encounter.
 
+const SPINE_HUD := preload("res://scenes/gameplay/spine_hauler_health_hud.gd")
 const FONT := preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf")
 const INK := Color("121b20")
 const FRAME := Color("526a6c")
@@ -22,6 +23,9 @@ var chip_alpha := 0.0
 var chip_tween: Tween
 var visibility_tween: Tween
 var bold := FontVariation.new()
+var tactical_prompt := ""
+var _prompt_font := FontVariation.new()
+var _prompt_timer: Tween
 
 
 func configure(starting_health: int, capacity: int, threshold: int) -> void:
@@ -33,6 +37,8 @@ func configure(starting_health: int, capacity: int, threshold: int) -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt_font.base_font = SPINE_HUD.FONT
+	_prompt_font.fallbacks = [SPINE_HUD.SPINE_THEME.default_font, preload("res://assets/fonts/lxgw_wenkai.ttf")]
 	bold.base_font = FONT
 	bold.variation_embolden = 0.38
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -40,6 +46,17 @@ func _ready() -> void:
 	modulate.a = 0.0
 	visibility_tween = create_tween()
 	visibility_tween.tween_property(self, "modulate:a", 1.0, 0.18)
+
+
+func set_tactical_prompt(text: String) -> void:
+	if is_instance_valid(_prompt_timer):
+		_prompt_timer.kill()
+	tactical_prompt = text
+	queue_redraw()
+	if not text.is_empty():
+		_prompt_timer = create_tween()
+		_prompt_timer.tween_interval(2.8)
+		_prompt_timer.tween_callback(set_tactical_prompt.bind(""))
 
 
 func update_health(value: int) -> void:
@@ -61,6 +78,7 @@ func update_health(value: int) -> void:
 	queue_redraw()
 
 	if health == 0:
+		set_tactical_prompt("")
 		visibility_tween.kill()
 		visibility_tween = create_tween()
 		visibility_tween.tween_interval(0.10)
@@ -76,6 +94,8 @@ func _set_chip_alpha(value: float) -> void:
 func _draw() -> void:
 	var scale_factor := clampf(size.x / 1152.0, 0.78, 1.25)
 	draw_set_transform(Vector2(roundf(size.x * 0.5), 0.0), 0, Vector2.ONE * scale_factor)
+	if not tactical_prompt.is_empty():
+		SPINE_HUD.draw_tactical_prompt(self, _prompt_font, tactical_prompt, 91)
 	var title := "并联清扫者"
 	var title_size := 19
 	var widths := bold.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size)

@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 signal combat_started
+signal phase_changed(previous: Phase, current: Phase)
 signal health_changed(current: int)
 signal disabled_for_execution
 signal defeated
@@ -422,10 +423,13 @@ func _switch(next: Phase, seconds: float) -> void:
 		sidestep_goal = Vector2.INF
 	if combat_debug and phase != next:
 		print("[Boss state] %s -> %s next_timer=%.2f %s" % [Phase.keys()[phase], Phase.keys()[next], duration, _diagnose()])
+	var previous := phase
 	phase = next
 	left = duration
 	span = duration
 	velocity = Vector2.ZERO
+	if previous != next:
+		phase_changed.emit(previous, next)
 
 func _recover(missed: bool, seconds: float) -> void:
 	_release_tether()
