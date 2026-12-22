@@ -193,7 +193,7 @@ func _input(event: InputEvent) -> void:
 			return   # 最后一帧：让 enter_button 的 _gui_input 正常收 click，不吞事件
 		var is_click: bool = event is InputEventMouseButton and \
 			event.button_index == MOUSE_BUTTON_LEFT and event.pressed
-		var is_accept: bool = event.is_action_pressed("ui_accept") or event.is_action_pressed("interact")
+		var is_accept: bool = event.is_action_pressed("ui_accept") or event.is_action_pressed("dialogue_next")
 		if is_click or is_accept:
 			_advance()
 			get_viewport().set_input_as_handled()
@@ -216,7 +216,7 @@ func _advance() -> void:
 			_click_prompt.text = ""
 			_next_arrow.text = ""
 		else:
-			_click_prompt.text = "点击 / E 继续"
+			_click_prompt.text = "点击 / 空格 继续"
 			_next_arrow.text = "▼"
 	else:
 		_click_prompt.text = ""
@@ -692,7 +692,7 @@ func _build_scene() -> void:
 	_click_prompt.add_theme_font_size_override("font_size", 12)
 	_click_prompt.add_theme_color_override("font_color", Color(0.72, 0.72, 0.6, 0.65))
 	_click_prompt.add_theme_font_override("font", _load_font(font_system_path))
-	_click_prompt.text = "点击 / E 继续"
+	_click_prompt.text = "点击 / 空格 继续"
 	_dialog_container.add_child(_click_prompt)
 	_click_prompt.hide()
 

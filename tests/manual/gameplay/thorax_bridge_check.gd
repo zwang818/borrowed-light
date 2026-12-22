@@ -62,7 +62,7 @@ func check_bridge(pickup: Vector2, item: StringName) -> bool:
 		if not expect(rescue.is_dialogue_open() and not rescue.has_left_bridge and not paused
 				and item not in SALVAGE.inventory_items(SAVE.read_save(save_path)), "Dialogue before pickup"):
 			return false
-		await press(&"interact")
+		await press(&"dialogue_next")
 	for tick in 400:
 		if chest.item_acquisition.visible:
 			break

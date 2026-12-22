@@ -10,6 +10,41 @@ func frames(count):
 	for i in count:
 		await process_frame
 
+func retry_room(room):
+	room._toggle_pause()
+	await frames(4)
+	assert(paused)
+	var retry: Button
+	for button in room.menus._content.get_children():
+		if button is Button and button.text == "重试本房间":
+			retry = button
+	assert(retry != null)
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = retry.get_global_transform_with_canvas() * (retry.size / 2)
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		root.push_input(click, true)
+	await frames(2)
+	var loader = root.get_node("EntryLoading")
+	assert(loader.background.texture == loader.CORE_CARD)
+	assert(loader.thorax_copy.get_node("Heading").text == "心的摇篮")
+	assert(loader.thorax_copy.get_node("Description").text.contains("见到他了"))
+	for tick in 3000:
+		if not root.has_node("EntryLoading"):
+			break
+		OS.delay_msec(2)
+		await process_frame
+	assert(not root.has_node("EntryLoading"))
+	await frames(2)
+	room = current_scene
+	assert(not paused and room.phase == room.Phase.WALK and not room.cradle.locked)
+	assert(room.player.position == room.cradle.START and room.cradle.facing == 4)
+	assert(room.cradle.clock < 0.2 and room.cradle.stride == 0 and room.cradle.focus == 0)
+	assert(room.index == 0 and room.held == 0 and not room.released and not room.save_error)
+	assert(not room.panel.visible and room.caption.text.is_empty() and room.film == null)
+	assert(room.get_node("HUD/Panel/Progress").anchor_right == 0)
+
 func run():
 	var data := {"blueprint_known":true,"pulse_learned":true,"workshop_seen":true,
 		"first_level_cleared":true,"ducts":[],"explored":[],"thorax_flow":{"phase":"open"}}
@@ -18,7 +53,23 @@ func run():
 	root.add_child(room)
 	current_scene = room
 	await frames(5)
+	assert(not room.panel.visible)
+	var initial_view = room.cradle.stage.transform
 	assert(room.finish_flow_transfer(room.transfer_payload))
+	Input.action_press("move_up")
+	await frames(100)
+	Input.action_release("move_up")
+	await frames(2)
+	Input.action_press("interact")
+	await frames(2)
+	Input.action_release("interact")
+	Input.action_press("dialogue_next")
+	await frames(2)
+	Input.action_release("dialogue_next")
+	assert(room.index == 1 and room.cradle.focus > 0.9)
+	await retry_room(room)
+	room = current_scene
+	assert(room.cradle.stage.transform.is_equal_approx(initial_view))
 	Input.action_press("move_up")
 	await frames(100)
 	Input.action_release("move_up")
@@ -35,10 +86,21 @@ func run():
 	current_scene = room
 	await frames(5)
 	assert(room.player.position.y < 550)
-	for i in room.TALK.size()+1:
-		Input.action_press("interact")
+	Input.action_press("interact")
+	await frames(2)
+	Input.action_release("interact")
+	await frames(2)
+	assert(room.phase == room.Phase.TALKING)
+	Input.action_press("interact")
+	await frames(2)
+	Input.action_release("interact")
+	await frames(2)
+	for i in room.TALK.size():
+		assert(room.caption.text == room.TALK[i])
+		assert(room.caption.text.begins_with("神明：") or room.caption.text.begins_with("小一："))
+		Input.action_press("dialogue_next")
 		await frames(2)
-		Input.action_release("interact")
+		Input.action_release("dialogue_next")
 		await frames(2)
 	assert(room.phase == room.Phase.ARM)
 	Input.action_press("interact")

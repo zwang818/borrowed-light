@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/ui/intro_cutscene/thorax_loading_copy.tscn" id="1"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_core_loading.ttf" id="2"]
+
+[sub_resource type="FontVariation" id="Heading"]
+base_font = ExtResource("2")
+variation_opentype = {2003265652: 750.0}
+spacing_glyph = 3
+
+[sub_resource type="FontVariation" id="Body"]
+base_font = ExtResource("2")
+variation_opentype = {2003265652: 400.0}
+
+[node name="CoreCopy" instance=ExtResource("1")]
+
+[node name="Heading" parent="." index="1"]
+theme_override_fonts/font = SubResource("Heading")
+text = "心的摇篮"
+
+[node name="Description" parent="." index="2"]
+theme_override_fonts/font = SubResource("Body")
+text = "一路上，那个声音总是
+从远处传来。这一次，
+小一终于能见到他了。"

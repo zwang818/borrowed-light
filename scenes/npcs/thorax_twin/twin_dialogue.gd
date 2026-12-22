@@ -4,7 +4,6 @@ extends Control
 signal advance_requested
 signal choice_selected(index: int)
 
-const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const XIAOYI_LINES := {
 	"两道光都亮了。咦？门没开……里面有什么在响。": preload("res://assets/audio/voices/xiaoyi/x65.wav"),
 	"机械臂？你怎么知道？连门缝都还没打开……": preload("res://assets/audio/voices/xiaoyi/x66.wav"),
@@ -110,7 +109,7 @@ func show_line(speaker: StringName, line: String, choices := PackedStringArray()
 	_twin_portrait.modulate = Color.WHITE if twin_is_speaking else LISTENING
 	_refresh_channel()
 	_line.text = line
-	_advance.text = "%s  继续" % INPUT_BINDINGS.action_label(&"interact")
+	_advance.text = "[空格] 继续"
 	_advance.visible = choices.is_empty()
 	_choices.visible = not choices.is_empty()
 	if choices != _choice_texts:

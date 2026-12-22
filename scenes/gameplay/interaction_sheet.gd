@@ -396,7 +396,10 @@ func _layout_panel() -> void:
 	panel.custom_minimum_size.x = width
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(overlay) and not overlay.get_meta("disable_confirm", false) and event.is_action_pressed("interact") and not event.is_echo():
+	if not is_instance_valid(overlay) or overlay.get_meta("disable_confirm", false):
+		return
+	var action := &"interact" if dialogue.is_empty() else &"dialogue_next"
+	if event.is_action_pressed(action) and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		_advance_or_finish()
 
@@ -407,7 +410,7 @@ func _show_line() -> void:
 	if _speaker.text == "小一" and XIAOYI_LINES.has(_body.text):
 		_speech.stream = XIAOYI_LINES[_body.text]
 		_speech.play()
-	_confirm.text = ("[" + INPUT_BINDINGS.action_label(&"interact") + "]  ") + ("继续" if line_index < dialogue.size() - 1 else _last_action)
+	_confirm.text = "[空格]  " + ("继续" if line_index < dialogue.size() - 1 else _last_action)
 
 func _advance_or_finish() -> void:
 	if not is_instance_valid(overlay):

@@ -3,7 +3,7 @@ extends RefCounted
 const SWITCH_ARM := &"switch_arm"
 const INVENTORY := &"inventory"
 const ACTIONS := [&"move_up",&"move_down",&"move_left",&"move_right",&"shoot",&"interact",&"b_sprint",SWITCH_ARM,&"protocol_exit",INVENTORY,&"pause"]
-const LABELS := ["向上移动","向下移动","向左移动","向右移动","射击","交互 / 对话","加速移动","切换攻击手臂","退出维护协议","背包","暂停游戏"]
+const LABELS := ["向上移动","向下移动","向左移动","向右移动","射击","交互","加速移动","切换攻击手臂","退出维护协议","背包","暂停游戏"]
 const EXTRA_KEYS := {&"b_sprint":KEY_SHIFT,SWITCH_ARM:KEY_R,&"protocol_exit":KEY_Q,INVENTORY:KEY_TAB}
 
 static func key(code: int) -> Dictionary:

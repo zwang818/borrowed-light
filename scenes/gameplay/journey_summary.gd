@@ -1,7 +1,7 @@
 extends RefCounted
 ## Derive the card from the validated journey. Never trust a cached description
 ## or an asset path supplied by JSON. Keep this independent of the save writer.
-const CHAPTERS := ["", "第一关 · 腹腔", "第二关 · 输能脊柱", "第三关 · 胸腔", "第四关 · 核心"]
+const CHAPTERS := ["", "第一关 · 腹腔", "第二关 · 输能脊柱", "第三关 · 胸腔", "第四关 · 心的摇篮"]
 const RIGHT := {
 	"unlocked":["已插入启动芯片", "gantry"],
 	"seek_module":["寻找热工模块", "gantry"],
@@ -56,7 +56,7 @@ static func describe(data: Dictionary) -> Dictionary:
 		"res://scenes/gameplay/core_entry.tscn":
 			if room.get("synchronized", false):
 				return _entry(4,"core_entry","已通关，可回看终章","core")
-			return _entry(4,"core_entry","已抵达核心入口","core")
+			return _entry(4,"core_entry","已抵达心的摇篮","core")
 		"res://scenes/gameplay/thorax_level.tscn":
 			var phase = _section(data,"thorax_flow").get("phase")
 			if is_same(phase, "ready") and is_same(room.get("mainframe_engaged"), true):

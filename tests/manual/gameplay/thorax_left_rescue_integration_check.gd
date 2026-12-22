@@ -492,7 +492,7 @@ func finish_conversation() -> bool:
 	for i in rescue._lines().size():
 		if not rescue.is_dialogue_open():
 			return true
-		await press(&"interact")
+		await press(&"dialogue_next")
 	return not rescue.is_dialogue_open()
 
 
@@ -592,7 +592,7 @@ func seal_and_collect() -> bool:
 	for page in 9:
 		if not rescue.is_dialogue_open():
 			break
-		await press(&"interact")
+		await press(&"dialogue_next")
 	if not expect(await until(func(): return rescue.phase == phase.SEAL, 360)
 			and chamber.is_target_inside() and not chamber.is_sealed() and not cabinet.is_unlocked(),
 			"The twin must enter while the chamber waits for an explicit seal and the cabinet stays locked"):
@@ -613,7 +613,7 @@ func seal_and_collect() -> bool:
 	await press(&"interact")
 	if not expect(rescue.is_dialogue_open() and not rescue.has_left_bridge, "Cabinet dialogue before pickup"):
 		return false
-	await press(&"interact")
+	await press(&"dialogue_next")
 	if not expect(room.item_acquisition.visible, "Award after dialogue"):
 		return false
 	room.item_acquisition.dismiss()

@@ -7,7 +7,10 @@ const ABDOMEN_CARD := preload("res://assets/loading/abdomen_workshop.png")
 const SPINE_CARD := preload("res://assets/loading/energy_spine.png")
 const THORAX_CARD := preload("res://assets/loading/thorax.png")
 const THORAX_COPY := preload("res://scenes/ui/intro_cutscene/thorax_loading_copy.tscn")
+const CORE_CARD := preload("res://assets/loading/core.png")
+const CORE_COPY := preload("res://scenes/ui/intro_cutscene/core_loading_copy.tscn")
 const LEVEL_CARDS := {
+	"res://scenes/gameplay/core_entry.tscn": CORE_CARD,
 	"res://scenes/gameplay/abdomen_level.tscn": ABDOMEN_CARD,
 	"res://scenes/gameplay/spine_workshop_visit.tscn": ABDOMEN_CARD,
 	"res://scenes/gameplay/spine_level.tscn": SPINE_CARD,
@@ -112,7 +115,7 @@ func _layout_status() -> void:
 	back.scale = Vector2.ONE*scale_factor
 	back.position = status_group.position-Vector2(0,42)*scale_factor
 	if thorax_copy != null and thorax_copy.visible:
-		var image_size := THORAX_CARD.get_size()
+		var image_size := background.texture.get_size()
 		var image_scale := minf(cover.size.x / image_size.x, cover.size.y / image_size.y)
 		var fitted_size := image_size * image_scale
 		thorax_copy.scale = fitted_size / thorax_copy.size
@@ -130,11 +133,11 @@ func begin(path: String, resource: PackedScene = null) -> void:
 		cover.color = Color.TRANSPARENT
 	else:
 		background.texture = LEVEL_CARDS.get(card_scene)
-	if background.texture == THORAX_CARD and thorax_copy == null:
-		thorax_copy = THORAX_COPY.instantiate()
+	if background.texture in [THORAX_CARD, CORE_CARD] and thorax_copy == null:
+		thorax_copy = (CORE_COPY if background.texture == CORE_CARD else THORAX_COPY).instantiate()
 		background.add_child(thorax_copy)
 	if thorax_copy != null:
-		thorax_copy.visible = background.texture == THORAX_CARD
+		thorax_copy.visible = background.texture in [THORAX_CARD, CORE_CARD]
 		_layout_status()
 	previous_pause = get_tree().paused
 	get_tree().paused = true
