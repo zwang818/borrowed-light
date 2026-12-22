@@ -12,7 +12,6 @@ const ARCHIVE := preload("res://scenes/gameplay/journey_archive.gd")
 const CLOCK := preload("res://scenes/gameplay/journey_clock.gd")
 const MENUS := preload("res://scenes/gameplay/game_menus.gd")
 const SUMMARY := preload("res://scenes/gameplay/journey_summary.gd")
-const UI_FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
 # Direct room tests supply their own single file. The game never writes the legacy path.
 @export var game_save_path := ""
 var archive := ARCHIVE.new()
@@ -81,8 +80,16 @@ func _ready() -> void:
 	_init_preferences()
 	_init_bgm()
 	_build_settings()
-	for button in [start_button,restart_button,quit_button]:
-		button.add_theme_font_override("font",preload("res://scenes/gameplay/gameplay_ui_theme.tres").default_font)
+	var menu_font := FontVariation.new()
+	menu_font.base_font = preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf")
+	# Extra Noto Sans SC glyphs for archive and storage messages.
+	menu_font.fallbacks = [
+		preload("res://assets/fonts/noto_sans_sc_achievement_glyphs.ttf"),
+		preload("res://scenes/ui/title_screen/archive_art/archive_glyphs.ttf"),
+		preload("res://assets/fonts/noto_sans_sc_thorax_salvage.ttf"),
+	]
+	for control in [start_button, restart_button, settings_button, quit_button, status_label, archive_button, archive_caption]:
+		control.add_theme_font_override("font", menu_font)
 	_refresh_archive()
 	_setup_button_feedback()
 
@@ -114,8 +121,6 @@ func _refresh_archive() -> void:
 	restart_button.visible = has_save and not _direct()
 	restart_button.disabled = start_scene == null
 	restart_button.text = "新建旅程"
-	restart_button.add_theme_font_override("font", UI_FONT)
-	status_label.add_theme_font_override("font", UI_FONT)
 	status_label.add_theme_font_size_override("font_size", 16)
 	status_label.position.y = 659 if has_save else 612
 	status_label.visible = has_save or start_scene == null
@@ -197,7 +202,6 @@ func _build_settings() -> void:
 	_settings_panel.closed.connect(func():
 		_preferences = _settings_panel.values.duplicate(true)
 		_restore_menu_focus())
-	settings_button.add_theme_font_override("font",preload("res://assets/fonts/noto_sans_sc_settings.ttf"))
 
 func _open_settings() -> void:
 	if _is_starting or _modal_open(): return

@@ -22,26 +22,15 @@
 
 ## 子集化说明（重要）
 
-仓库内两个文楷字体是**裁剪后的子集**（原版各 25MB，裁剪后合计约 180KB），
-仅包含 intro 过场当前用到的 198 个字符 + ASCII + 常用标点。
+常规版保留已有字符和可打印 ASCII，并收录前三关剧情对白、过场和关卡文本。等宽版仍用于系统提示，单独维护。
 
-**改台词时若用到新字，需重新生成子集**，否则新字会显示为空白：
+更新台词后，先将新增的剧情文件加入 Git 跟踪。下载 [霞鹜文楷 Regular 1.530 完整版](https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Regular.ttf) 到仓库外，安装 Python 的 fonttools 后在项目根目录运行以下命令。
 
 ```bash
-python3 -c "
-import re
-src = open('scenes/ui/intro_cutscene/intro_cutscene.gd', encoding='utf-8').read()
-chars = set()
-for t in re.findall(r'\"([^\"]*)\"', src): chars.update(t)
-chars.update(chr(c) for c in range(0x20, 0x7F))
-chars.update('，。！？；：「」『』（）—…、·《》0123456789')
-open('/tmp/intro_chars.txt','w',encoding='utf-8').write(''.join(sorted(chars)))
-"
-pyftsubset assets/fonts/lxgw_wenkai.ttf --text-file=/tmp/intro_chars.txt \
-  --output-file=assets/fonts/lxgw_wenkai.ttf --layout-features='*'
+python3 assets/fonts/build_wenkai.py /path/to/LXGWWenKai-Regular.ttf
 ```
 
-原版完整字体从 https://github.com/lxgw/LxgwWenKai/releases 下载，不进仓库。
+脚本扫描 Git 跟踪的脚本、场景、资源和数据文件，跳过插件和玩法测试目录。缺字时会停止并列出缺失字符。仅提交生成的子集，完整字体留在仓库外。
 
 ## Godot 使用方式
 
