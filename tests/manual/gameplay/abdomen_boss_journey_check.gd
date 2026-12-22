@@ -235,7 +235,9 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	var crossing := level.player.move_and_collide(Vector2(0, 80))
 	assert(crossing != null and crossing.get_collider() == level.boss_gate)
 	enter_exit_room(level)
-	assert(await until(func(): return not boss.chassis.disabled))
+	assert(not level.notify_label.visible and not level.notify_bg.visible)
+	assert(level.monologue._name == "神明" and level.monologue._message.contains("连在一起"))
+	assert(await until(func(): return not boss.chassis.disabled, 480))
 	assert(level.boss_health_hud.health == BOSS.MAX_HP)
 	assert(level.boss_health_hud.max_health == BOSS.MAX_HP and level.boss_health_hud.phase_threshold == BOSS.RAGE_HP)
 	boss.set_physics_process(false)
@@ -269,6 +271,8 @@ func fight_and_save(level: LEVEL) -> Dictionary:
 	boss.set_physics_process(true)
 	assert(await until(func(): return boss.clearance.active))
 	assert(await until(func(): return boss.clearance.clock >= 0.42))
+	assert(level.boss_health_hud.tactical_prompt == "神明：看地面！快躲进绿色的缺口！")
+	assert(not is_instance_valid(level.monologue))
 	assert(not boss.leftover_silk.is_empty() and level.terminal_gate.collision_layer == 1)
 	assert(level._save_journey() == OK)
 	var data := SAVE.read_save(PATH)
@@ -320,7 +324,7 @@ func knock_boss_down(level: LEVEL) -> Dictionary:
 	assert(level.player.global_position.is_equal_approx(INSIDE_BOSS_DOOR))
 	assert(await until(func(): return is_instance_valid(level.boss)))
 	assert(level.boss.health == BOSS.MAX_HP)
-	assert(await until(func(): return level.boss.phase != BOSS.Phase.ASSEMBLE))
+	assert(await until(func(): return level.boss.phase != BOSS.Phase.ASSEMBLE, 480))
 	check_boss_door(level, false)
 
 	var boss := level.boss
@@ -342,11 +346,12 @@ func knock_boss_down(level: LEVEL) -> Dictionary:
 	level.player.set_physics_process(true)
 	TAP.click(level.player, aim)
 	assert(await until(func(): return is_instance_valid(level.unplug_point)))
+	assert(level.monologue._name == "神明" and level.monologue._message.contains("供电插头"))
 	level.player.set_physics_process(false)
 	var fx := level.disconnect_fx
 	assert(hits.size() == 1 and fx.to_global(fx.hit_at).is_equal_approx(hits[0]))
 	assert(boss.phase == BOSS.Phase.AWAITING_UNPLUG and boss.health == 0)
-	assert(level.boss_health_hud.health == 0)
+	assert(level.boss_health_hud.health == 0 and level.boss_health_hud.tactical_prompt.is_empty())
 	assert(not level._is_unplug_floor(boss.global_position + Vector2(58, 4)))
 	assert(level.unplug_point.global_position.x < boss.global_position.x and fx.socket().x < boss.global_position.x)
 	assert(fx.shell.flip_h and fx.fixture.visible and not level.unplug_point.visible)
@@ -401,6 +406,7 @@ func finish_room(level: LEVEL) -> Dictionary:
 	assert(await until(func(): return fx.execution_time >= fx.UNPLUG))
 	assert(not is_instance_valid(fx.tension_audio) and not level.boss_beat)
 	assert(await until(func(): return level.boss_beat))
+	assert(level.monologue._name == "神明" and level.monologue._message.contains("辛苦了"))
 	assert(level.player.controls_enabled and Engine.time_scale == 1.0 and level.shake_left > 0)
 	assert(level.robot_visual.scale.is_equal_approx(rig_scale))
 	assert(level.dead_enemies == enemies_down + 1)
@@ -430,6 +436,7 @@ func finish_room(level: LEVEL) -> Dictionary:
 	for page in level.abdomen_voice._page_count():
 		level.abdomen_voice._advance()
 	assert(await until(func(): return is_instance_valid(level.interaction_sheet._code_input)))
+	assert(level.monologue._message.contains("还差后面两位"))
 	var code_hint := level.interaction_sheet.panel.find_child("TerminalCodeHint", true, false) as Label
 	assert(is_instance_valid(code_hint) and code_hint.is_visible_in_tree())
 	assert(code_hint.text.contains("图纸台") and code_hint.text.contains("小制造室"))

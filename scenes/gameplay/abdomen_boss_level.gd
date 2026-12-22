@@ -2,6 +2,14 @@ extends "res://scenes/gameplay/abdomen_level.gd"
 
 const BOSS_INTRO := preload("res://scenes/gameplay/parallel_cleaner_intro.gd")
 const BOSS_ACTOR := preload("res://scenes/enemies/parallel_cleaner/boss.gd")
+const ATTACK_HINTS := {
+	BOSS_ACTOR.Phase.WEB_SHOT: "小一，往旁边躲！",
+	BOSS_ACTOR.Phase.REEL: "它在把你拉过去！快找掩体！",
+	BOSS_ACTOR.Phase.FLANK: "小一，它从另一边绕过来了！",
+	BOSS_ACTOR.Phase.SWEEP: "快退开！它要横扫了！",
+	BOSS_ACTOR.Phase.SLAM: "小一，离开那里！",
+}
+const HINT_INTERVAL := 6.0
 const BATTLE_AUDIO := preload("res://scenes/enemies/parallel_cleaner/battle_audio.gd")
 const AUDIO_PREFERENCES := preload("res://scenes/ui/user_settings.gd")
 const BOSS_HEALTH_HUD := preload("res://scenes/gameplay/abdomen_boss_health_hud.gd")
@@ -63,6 +71,9 @@ var boss_music_active := false
 var footsteps: FOOTSTEPS
 var boss_intro: BOSS_INTRO
 var boss_intro_seen := false
+var shown_hints := {}
+var next_hint_time := 0.0
+var low_health_pending := false
 var boss: BOSS_ACTOR
 var boss_health_hud: BOSS_HEALTH_HUD
 var boss_beat := false
@@ -84,6 +95,7 @@ var shake_offsets := PackedVector2Array()
 func _ready() -> void:
 	await super._ready()
 	shake_base = camera.offset
+	player.health_changed.connect(_on_battle_health_changed)
 	if _uses_encounter_audio():
 		abdomen_voice.visibility_changed.connect(_update_music_mix)
 		footsteps = FOOTSTEPS.new()
@@ -336,6 +348,10 @@ func _begin_fusion() -> void:
 		boss.clearance.event_reached.connect(battle_audio.on_clearance_event)
 		battle_audio.music_duck_requested.connect(_duck_boss_music)
 	_set_boss_music(true)
+	shown_hints.clear()
+	next_hint_time = 0.0
+	low_health_pending = false
+	boss.phase_changed.connect(_on_boss_phase_changed)
 	boss.combat_started.connect(_show_boss_health)
 	boss.disabled_for_execution.connect(_on_boss_disabled)
 	boss.defeated.connect(_on_fusion_defeated)
@@ -367,13 +383,14 @@ func _begin_fusion() -> void:
 		add_child(cable)
 		recovery_lines.append(cable)
 		cleaner.hide()
-	_show_notification("清扫单元全部离线 · 机体列为高危 · 启动并联处置", 2.45)
+	_display_notification("")
 
 	if not boss_intro_seen and pending_interaction.is_empty():
 		boss_intro_seen = true
 		boss_intro = BOSS_INTRO.new()
 		boss_intro.finished.connect(_close_boss_intro)
 		add_child(boss_intro)
+		_show_monologue("小一，小心……它们已经连在一起了。", 4.2, boss_intro, "神明")
 		get_tree().paused = true
 
 
@@ -415,6 +432,33 @@ func _resume_fusion() -> void:
 	boss_resume.clear()
 
 
+func _battle_hint(message: String, urgent := false) -> void:
+	if player.is_dead or not is_instance_valid(boss_health_hud) or shown_hints.has(message):
+		return
+	if not urgent and boss.encounter_time < next_hint_time:
+		return
+	shown_hints[message] = true
+	next_hint_time = boss.encounter_time + HINT_INTERVAL
+	_clear_monologue()
+	boss_health_hud.set_tactical_prompt("神明：" + message)
+
+
+func _on_boss_phase_changed(previous: int, current: int) -> void:
+	if current == BOSS_ACTOR.Phase.CLEARANCE:
+		_battle_hint("看地面！快躲进绿色的缺口！", true)
+	elif previous == BOSS_ACTOR.Phase.CLEARANCE and current == BOSS_ACTOR.Phase.STALK:
+		# The safe gap takes priority over the speed change at half health.
+		if not low_health_pending:
+			_battle_hint("小一，当心……它的动作变快了。", true)
+	elif ATTACK_HINTS.has(current):
+		# Once caught, the dodge instruction is obsolete.
+		_battle_hint(ATTACK_HINTS[current], current == BOSS_ACTOR.Phase.REEL)
+
+
+func _on_battle_health_changed(current: int, _maximum: int) -> void:
+	low_health_pending = current == 1 and is_instance_valid(boss) and boss.health > 0
+
+
 func _show_boss_health() -> void:
 	boss_health_hud = BOSS_HEALTH_HUD.new()
 	boss_health_hud.name = "ParallelCleanerHealth"
@@ -431,6 +475,8 @@ func _remove_boss_health() -> void:
 
 
 func _on_boss_disabled() -> void:
+	_clear_monologue()
+	low_health_pending = false
 	_silence_encounter()
 	_clear_shake()
 	boss.body_sprite.show()
@@ -484,6 +530,7 @@ func _offer_unplug() -> void:
 	interactables.append(unplug_point)
 	var stand := _unplug_stand_for(player.global_position)
 	_position_unplug(stand if stand.is_finite() else unplug_stands[0])
+	_show_monologue("小一，它还在动！快拔掉它背上的供电插头！", 4.0, null, "神明")
 
 
 func _unplug_stand_for(origin: Vector2) -> Vector2:
@@ -549,6 +596,7 @@ func _request_story(id: StringName) -> void:
 	var step_in := player.global_position - stand
 	player.global_position = stand
 	_remove_unplug_point()
+	_clear_monologue()
 	executing_unplug = true
 	player.controls_enabled = false
 	player.velocity = Vector2.ZERO
@@ -635,6 +683,7 @@ func _on_fusion_defeated() -> void:
 	super._on_enemy_died(&"parallel_cleaner")
 	if notify_label.text == C.t_all_enemies_down:
 		_display_notification("")
+	_show_monologue("辛苦了，小一……你做得很好。", 2.8, null, "神明")
 
 
 func _place_wreck(at: Vector2, mirrored: bool) -> void:
@@ -674,6 +723,7 @@ func _dismiss_victory_title() -> void:
 
 
 func _on_player_died() -> void:
+	_clear_monologue()
 	if (is_instance_valid(boss_gate) and is_instance_valid(boss) and not boss_beat
 			and (_can_begin_fusion_here() or boss.applying_feedback_hit)):
 		retry_at_boss_gate = true
@@ -712,6 +762,9 @@ func _process(delta: float) -> void:
 		abdomen_music.stream_paused = false
 	if not entry_ready or get_tree().paused or not is_instance_valid(boss):
 		return
+	if low_health_pending and boss.phase != BOSS_ACTOR.Phase.CLEARANCE and not boss.clearance_pending:
+		low_health_pending = false
+		_battle_hint("小一……别勉强自己。", true)
 	_advance_shake(delta)
 	robot_visual.visible = not boss.grab_visual.override_player()
 	if executing_unplug:
@@ -732,6 +785,7 @@ func _on_slammed(at: Vector2) -> void:
 	_start_shake(boss.global_position.direction_to(at), SHAKE_AMOUNT, SHAKE_TIME)
 
 func _on_throw_landed(direction: Vector2) -> void:
+	_battle_hint("小一！你还好吗？", true)
 	_start_shake(direction, 2.0, 0.12)
 
 func _on_clearance_shake(offsets: PackedVector2Array) -> void:

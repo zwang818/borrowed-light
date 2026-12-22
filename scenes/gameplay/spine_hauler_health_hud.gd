@@ -194,7 +194,14 @@ func _draw_prompt(y: float, color: Color) -> void:
 	if tactical_prompt.is_empty():
 		_draw_centered_text(prompt, y, 14, color)
 	else:
-		_draw_centered_text(tactical_prompt, y, DIVINE_PROMPT_SIZE, CORE_HOT, DIVINE_PROMPT_OUTLINE)
+		draw_tactical_prompt(self, _prompt_font, tactical_prompt, y)
+
+
+static func draw_tactical_prompt(hud: Control, font: Font, text: String, y: float) -> void:
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, DIVINE_PROMPT_SIZE).x
+	var at := Vector2(-width * 0.5, y)
+	hud.draw_string_outline(font, at + Vector2.DOWN, text, HORIZONTAL_ALIGNMENT_LEFT, -1, DIVINE_PROMPT_SIZE, DIVINE_PROMPT_OUTLINE, INK)
+	hud.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, DIVINE_PROMPT_SIZE, CORE_HOT)
 
 
 func _draw_centered_text(value: String, y: float, font_size: int, color: Color, outline_size := 3) -> void:

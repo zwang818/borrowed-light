@@ -1,5 +1,7 @@
 extends Node2D
+const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_hint.gd")
+const TRANSMISSION := preload("res://scenes/gameplay/thorax_transmission.gd")
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 ## 腹腔关卡运行场景：组装地图、玩家、敌人、交互对象
 ## First-level C flow: blueprint → workbench → combat → terminal → exit
@@ -39,9 +41,6 @@ const WORKSHOP_CUES: Array[AudioStream] = [
 const TERMINAL_INTRO_ART: Array[Texture2D] = [
 	preload("res://assets/backgrounds/abdomen_records/terminal-01.webp"),
 	preload("res://assets/backgrounds/abdomen_records/terminal-02.webp"),
-]
-const TERMINAL_EXIT_ART: Array[Texture2D] = [
-	preload("res://assets/backgrounds/abdomen_records/terminal-03.webp"),
 ]
 const VOICE_POINT := &"abdomen_voice"
 const ARRIVAL_GRIP_RADIUS := 172.0
@@ -121,8 +120,6 @@ const C := {
 	"level_complete_wait": 3.0,
 	"fade_duration": 0.5,
 
-	"t_weapon_get": "脉冲模块已接入",
-	"t_terminal_ok": "小一：门开了。",
 	"t_all_enemies_down": "神明：警报停了……那台终端应该能响应你了。",
 	"t_retry": "房间已重试",
 	"t_level_complete": "样板完成",
@@ -168,6 +165,12 @@ var enemy_baselines: Dictionary = {}
 var door_tweens: Array[Tween] = []
 var notification_revision := 0
 var idle_notification_text := ""
+var monologue: TRANSMISSION
+var first_shot_seen := false
+var first_shot_timer: Tween
+var first_cleaner_hint_seen := false
+var missing_code_hint_seen := false
+var wrong_code_hint_seen := false
 var blueprint_known := false
 var pulse_learned := false:
 	set(value):
@@ -214,7 +217,7 @@ var hud_canvas: CanvasLayer
 var interact_label: Label
 var interact_bg: Panel
 var notify_label: Label
-var notify_bg: Panel
+var notify_bg: HUD_NOTICE
 var inventory_panel: INVENTORY_PANEL
 var blueprint_submission: BLUEPRINT_SUBMISSION
 var item_acquisition: ITEM_ACQUISITION
@@ -288,6 +291,8 @@ func _ready() -> void:
 	compressor.cycle_started.connect(func():
 		_play_mechanical(COMPRESSOR_STROKE_AUDIO, compressor.global_position, -13.0, 200.0))
 	_restore_journey()
+	if not first_level_cleared and not first_shot_seen:
+		player.pulse_gun.shot_fired.connect(_on_first_shot, CONNECT_ONE_SHOT)
 	if not journey_save_path.is_empty():
 		var window_close := preload("res://scenes/gameplay/journey_window_close.gd").new()
 		window_close.save_before_exit = func() -> bool:
@@ -404,6 +409,8 @@ func _capture_room_snapshot() -> Dictionary:
 		if door != pulse_assembly_gate and door.get_meta("is_open", false):
 			open_doors[String(door.get_meta("door_id"))] = door.get_node("FacilityVisual").open_amount
 	snapshot["room"] = {"broken_webs": broken_webs, "open_doors": open_doors,
+		"first_shot_seen": first_shot_seen, "first_cleaner_hint_seen": first_cleaner_hint_seen,
+		"missing_code_hint_seen": missing_code_hint_seen, "wrong_code_hint_seen": wrong_code_hint_seen,
 		"cleaner_intro_seen": cleaner_intro_seen,
 		"terminal_powered": terminal.get_node("FacilityVisual").powered,
 		"terminal_activated": terminal_activated, "exit_encounter_active": exit_encounter_active,
@@ -444,6 +451,10 @@ func _restore_room_snapshot(snapshot: Dictionary) -> void:
 	exit_encounter_active = state.get("exit_encounter_active") == true
 	exit_retry_blocked = state.get("exit_retry_blocked") == true
 	JOURNEY_SAVE.SNAPSHOT.restore(player, enemies, bullets_parent, snapshot, webs)
+	first_shot_seen = state.get("first_shot_seen") == true
+	first_cleaner_hint_seen = state.get("first_cleaner_hint_seen") == true or (is_instance_valid(first_cleaner) and first_cleaner.health <= 0)
+	missing_code_hint_seen = state.get("missing_code_hint_seen") == true
+	wrong_code_hint_seen = state.get("wrong_code_hint_seen") == true
 	room_damage_taken = state.get("room_damage_taken") == true
 	dead_enemies = 0
 	for enemy in enemies:
@@ -608,26 +619,13 @@ func _setup_hud() -> void:
 	interact_label.add_theme_font_size_override("font_size", 15)
 	interact_bg.add_child(interact_label)
 	PROJECTION.new(interact_label, false)
-	notify_bg = Panel.new()
-	notify_bg.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	notify_bg.offset_left = -390
-	notify_bg.offset_right = 390
-	notify_bg.offset_top = 72
-	notify_bg.offset_bottom = 134
-	notify_bg.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	root.add_child(notify_bg)
-	notify_label = Label.new()
-	notify_label.add_theme_font_override("font", preload("res://scenes/gameplay/inventory_theme.tres").default_font)
-	notify_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	notify_label.offset_left = 54
-	notify_label.offset_right = -34
-	notify_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	notify_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notify_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	notify_label.add_theme_font_size_override("font_size", 23)
-	notify_bg.add_child(notify_label)
-	PROJECTION.new(notify_label, true)
-	hud_canvas.add_child(preload("res://scenes/gameplay/journey_objective_hud.gd").new(_current_goal, notify_bg))
+	var notices := HUD_NOTICE.top_stack(hud_canvas)
+	notify_bg = HUD_NOTICE.new()
+	notify_label = notify_bg.label
+	notices.add_child(notify_bg)
+	get_viewport().size_changed.connect(_resize_notice)
+	_resize_notice()
+	hud_canvas.add_child(preload("res://scenes/gameplay/journey_objective_hud.gd").new(_current_goal, notices))
 	blueprint_hint = TextureRect.new()
 	blueprint_hint.name = "WorkbenchBlueprintHint"
 	blueprint_hint.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -646,6 +644,10 @@ func _setup_hud() -> void:
 
 ## ---------- HUD 更新 ----------
 
+func _resize_notice() -> void:
+	notify_bg.custom_minimum_size.x = clampf(get_viewport_rect().size.x - 48.0, 0.0, 560.0)
+
+
 func _current_goal() -> String:
 	if not entry_ready or is_level_complete or player.is_dead or not player.controls_enabled \
 			or not pending_interaction.is_empty() or inventory_panel.visible \
@@ -663,7 +665,7 @@ func _exploration_goal() -> String:
 				return "清除清扫者"
 			if cleaner_intro_seen and is_instance_valid(first_cleaner) and first_cleaner.health > 0:
 				return "清除清扫者"
-			return "继续探索胸腔区域"
+			return "继续探索腹腔区域"
 		Objective.ACTIVATE_TERMINAL: return "激活检修终端"
 		Objective.REACH_EXIT: return "前往腹腔出口"
 	return ""
@@ -720,6 +722,39 @@ func _update_blueprint_response(nearby: bool, delta: float) -> void:
 	blueprint_computer.set_response(blueprint_response_time >= 0.12, blueprint_known)
 
 ## ---------- 通知系统 ----------
+
+func _clear_monologue() -> void:
+	if is_instance_valid(monologue):
+		monologue.hide()
+		monologue.queue_free()
+	monologue = null
+
+func _show_monologue(message: String, seconds := 5.0, overlay: Node = null, speaker := "小一") -> Tween:
+	_clear_monologue()
+	# The terminal and fusion card pause the world. Their lines live on the
+	# corresponding overlay so closing it also removes its caption.
+	monologue = TRANSMISSION.new()
+	var host := overlay if overlay != null else hud_canvas
+	host.add_child(monologue)
+	monologue.process_mode = Node.PROCESS_MODE_ALWAYS if overlay != null else Node.PROCESS_MODE_PAUSABLE
+	monologue.present(speaker, message)
+	monologue.reset_size()
+	monologue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_KEEP_SIZE, 16)
+	var timer := monologue.create_tween()
+	timer.tween_interval(seconds)
+	timer.tween_callback(monologue.queue_free)
+	return timer
+
+func _on_first_shot(_origin: Vector2) -> void:
+	first_shot_seen = true
+	first_shot_timer = _show_monologue("哇！我的手臂真的能发射激光了！", 3.0)
+
+func _show_hit_monologue(message: String) -> void:
+	# The first pulse can also break a web on its launch frame.
+	if first_shot_timer != null and first_shot_timer.is_running():
+		first_shot_timer.finished.connect(_show_monologue.bind(message, 3.5), CONNECT_ONE_SHOT)
+	else:
+		_show_monologue(message, 3.5)
 
 func _show_notification(text: String, duration: float = C.notify_default) -> void:
 	notification_revision += 1
@@ -1122,6 +1157,9 @@ func _present_terminal_input(token: int) -> void:
 		"summary": "POWER: ONLINE\nEXIT LOCK: ENGAGED\nAUTH: ENTER 4-DIGIT ACCESS CODE",
 		"code_hint": "口令前段在图纸台，后段在小制造室的操作台。\n按 Esc 退出终端，可回去查看记录。",
 		"confirm": "Enter", "input_mode": "terminal_code", "center_card": true})
+	if not workshop_seen and not missing_code_hint_seen:
+		missing_code_hint_seen = true
+		_show_monologue("还差后面两位……是不是还有什么记录没找到？", 5.0, interaction_sheet.overlay)
 
 func _submit_terminal_code(token: int, code: String) -> void:
 	if token != interaction_token or pending_interaction != TERMINAL_REQUEST or terminal_activated:
@@ -1131,6 +1169,9 @@ func _submit_terminal_code(token: int, code: String) -> void:
 		return
 	if code.length() != 4 or not code.is_valid_int() or code != TERMINAL_CODE:
 		interaction_sheet.show_code_error(token)
+		if not wrong_code_hint_seen:
+			wrong_code_hint_seen = true
+			_show_monologue("不对吗？让我再想想……", 3.0, interaction_sheet.overlay)
 		return
 	terminal.set_meta("activated", true)
 	terminal_activated = true
@@ -1142,12 +1183,10 @@ func _submit_terminal_code(token: int, code: String) -> void:
 			child.color = Color(0.5, 0.5, 0.5, 0.5)
 	terminal_unlock_audio.play()
 	game_menus.unlock_achievement("first_terminal")
-	_show_notification(C.t_terminal_ok, C.notify_default)
 	current_objective = Objective.REACH_EXIT
-	interaction_sheet.dismiss()
-	var subtitles: Array[String] = ["小一：门开了。"]
-	abdomen_voice.present(token, subtitles, TERMINAL_EXIT_ART, "返回", 13)
-	get_tree().create_timer(2.4).timeout.connect(finish_interaction.bind(token, true))
+	finish_interaction(token, true)
+	_display_notification("")
+	_show_monologue("门开了。", 2.4)
 
 func _open_door(door_id: String, unlock_delay: float = 0.0) -> void:
 	for obj in interactables:
@@ -1190,7 +1229,10 @@ func _on_player_died() -> void:
 	_update_hp_bar()
 	game_menus.show_death(_has_active_checkpoint())
 
-func _on_enemy_died(_entity_id: StringName) -> void:
+func _on_enemy_died(entity_id: StringName) -> void:
+	if not first_cleaner_hint_seen and is_instance_valid(first_cleaner) and entity_id == first_cleaner.entity_id:
+		first_cleaner_hint_seen = true
+		_show_hit_monologue("呼……吓我一跳！还好这只手臂挺管用的。")
 	dead_enemies += 1
 	if _remaining_cleaners() == 0:
 		_open_door("p1_terminal_access_gate")
@@ -1276,6 +1318,7 @@ func _play_mechanical(stream: AudioStream, position: Vector2, volume_db: float =
 	return audio
 
 func _retry_level() -> void:
+	_clear_monologue()
 	player_hurt_audio.stop()
 	terminal_unlock_audio.stop()
 	var retry_after_death: bool = player.is_dead
@@ -1374,7 +1417,10 @@ func _prepare_item_modal() -> void:
 
 func _request_blueprint_submission(item: StringName) -> void:
 	if not _inventory_items().has(item):
-		_show_notification("这台设备似乎还在等待一份图纸。")
+		if item == ITEMS.LASER_BLUEPRINT:
+			_show_monologue("咦？这里好像可以放一张图纸……去附近找找看吧！")
+		else:
+			_show_notification("这台设备似乎还在等待一份图纸。")
 		_show_blueprint_hint(item)
 		return
 	_prepare_item_modal()
@@ -1454,6 +1500,7 @@ func _request_story(id: StringName) -> void:
 
 func _on_blueprint_submitted(item: StringName) -> void:
 	if item == ITEMS.LASER_BLUEPRINT and _inventory_items().has(item) and pending_interaction.is_empty():
+		_clear_monologue()
 		_begin_story_dialogue(&"pulse_workbench")
 
 func _begin_story_dialogue(id: StringName) -> void:
@@ -1626,7 +1673,10 @@ func finish_interaction(token: int, completed: bool) -> void:
 			game_menus.set_achievement_progress("duct_network", unlocked_ducts.size(), ducts.size())
 			if unlocked_ducts.size() == ducts.size():
 				game_menus.unlock_achievement("duct_network")
-			_show_notification("管道已解锁，可与其他已解锁管道联通")
+			if unlocked_ducts.size() == 1:
+				_show_monologue("原来这些管道是连在一起的！以后就能抄近路啦。")
+			else:
+				_show_notification("管道已解锁，可与其他已解锁管道联通")
 	if completed:
 		if TERMINAL_CLUES.has(id):
 			terminal_clues[id] = TERMINAL_CLUES[id]
@@ -1642,8 +1692,9 @@ func finish_interaction(token: int, completed: bool) -> void:
 				_play_mechanical(MODULE_COMPLETE_AUDIO, player.global_position, -3.0, 320.0, true)
 				game_menus.unlock_achievement("first_weapon")
 				current_objective = Objective.ACTIVATE_TERMINAL if _remaining_cleaners() == 0 else Objective.KILL_ENEMIES
-				_show_notification(C.t_weapon_get, 2.5)
 			&"workshop_origin":
+				if not workshop_seen and blueprint_known:
+					_show_monologue("原来是这样……把两段数字拼起来，就是完整的口令了！")
 				workshop_seen = true
 				game_menus.unlock_achievement("workshop_reader")
 	# Finish this event before enabling the world again (prevents input leaking).
@@ -1657,9 +1708,10 @@ func _resume_story(received_item: StringName) -> void:
 		get_tree().paused = false
 		if not received_item.is_empty():
 			if received_item == ITEMS.LASER_BLUEPRINT:
+				_display_notification("")
 				var key := INPUT_BINDINGS.action_label(INPUT_BINDINGS.INVENTORY)
-				var hint := "按 [%s] 打开背包，查看已获得的物品。" % key
-				item_acquisition.dismissed.connect(_show_notification.bind(hint, 4.0), CONNECT_ONE_SHOT)
+				var hint := "制造台就在我醒来的地方！按 [%s] 打开背包就能看图纸啦。" % key
+				item_acquisition.dismissed.connect(_show_monologue.bind(hint, 6.0), CONNECT_ONE_SHOT)
 			item_acquisition.present(received_item)
 
 func _setup_pulse_assembly_gate() -> void:
@@ -1671,6 +1723,7 @@ func _update_pulse_gate_contact() -> void:
 		if player.get_slide_collision(index).get_collider() == pulse_assembly_gate:
 			if not touching_pulse_gate:
 				touching_pulse_gate = true
+				_clear_monologue()
 				_show_notification("请先到制造台装配激光装置。")
 			return
 	touching_pulse_gate = false
@@ -1816,7 +1869,8 @@ func _achievement_health_changed(health: int, _maximum: int) -> void:
 	achievement_last_health = health
 
 func _on_achievement_web_broken(_web: Area2D) -> void:
-	game_menus.unlock_achievement("first_web")
+	if game_menus.unlock_achievement("first_web") and not first_level_cleared:
+		_show_hit_monologue("哇！里面居然还藏着小蜘蛛！")
 	_refresh_web_achievement()
 
 func _refresh_web_achievement(allow_unlock: bool = true) -> void:

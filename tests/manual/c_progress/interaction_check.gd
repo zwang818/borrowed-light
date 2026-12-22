@@ -46,6 +46,11 @@ func click(control: Control) -> void:
 func receive_story(_id: StringName, _payload: Dictionary, token: int) -> void:
 	received_token = token
 
+func check_line(level: Node, fragment: String) -> void:
+	var line = level.monologue
+	check(is_instance_valid(line) and line.is_visible_in_tree() and line._name == "小一"
+		and line._message.contains(fragment), "Xiaoyi monologue: " + fragment)
+
 func run_checks() -> void:
 	create_timer(40.0).timeout.connect(func(): quit(1))
 	var level = load("res://scenes/gameplay/abdomen_level.tscn").instantiate()
@@ -77,6 +82,10 @@ func run_checks() -> void:
 	level.player.velocity = Vector2.ZERO
 	check(level.terminal.get_node("InteractionMarker").cue == duct.cue, "Terminal uses the duct marker")
 	check(not level.notify_bg.visible, "No opening navigation notification")
+	var objective: Control = level.hud_canvas.get_node("JourneyObjective")
+	while not objective.is_visible_in_tree():
+		await process_frame
+	var goal_position := objective.global_position
 	var gate: StaticBody2D = level.pulse_assembly_gate
 	var approach := gate.global_position + Vector2(0, 48)
 	level.player.global_position = approach
@@ -86,10 +95,13 @@ func run_checks() -> void:
 	Input.action_press(&"move_up")
 	await create_timer(0.4).timeout
 	Input.action_release(&"move_up")
-	check(level.notify_bg.visible and level.notify_label.text == "请先到制造台装配激光装置。",
-		"Walking into the locked assembly gate tells the player to assemble the laser")
-	for label in level.hud_canvas.find_children("*", "Label", true, false):
-		check(not label.text.contains("当前目标") and not label.text.contains("前往上方"), "No persistent objective guidance")
+	check(level.notify_bg.visible and level.notify_label.text == "请先到制造台装配激光装置。", "Gate uses system notice")
+	check(level._current_goal() == "探索腹腔区域", "The gate hint preserves the exploration objective")
+	check(is_equal_approx(level.notify_bg.global_position.y, 16.0), "Gate uses the shared top notice position")
+	check(objective.visible and objective.global_position == goal_position, "Gate notice keeps the goal in place")
+	level._display_notification("")
+	await process_frame
+	check(objective.visible and objective.global_position == goal_position, "Hiding the notice keeps the goal in place")
 	check(not level.player.pulse_gun_equipped, "No attack before learning")
 	var hearts = level.health_display
 	check(hearts.heart_count() == 5 and is_equal_approx(hearts.heart_fill(4), 1)
@@ -108,9 +120,9 @@ func run_checks() -> void:
 	await process_frame
 	await interact_at(level, &"pulse_workbench")
 	check(not paused and not level.inventory_panel.visible and not level.blueprint_submission.visible
-		and level.notify_label.text == "这台设备似乎还在等待一份图纸。"
 		and level.blueprint_hint.visible and not level.pulse_learned,
-		"A missing blueprint shows the original notification and reference image in the world")
+		"A missing blueprint shows the reference image in the world")
+	check_line(level, "放一张图纸")
 	var blueprint_point = level.interaction_points[&"pulse_blueprint"]
 	var rack = level.map.get_node("Walls/GunRackBase")
 	check(is_equal_approx(blueprint_point.global_position.x, rack.to_global(rack.size * 0.5).x),
@@ -169,12 +181,9 @@ func run_checks() -> void:
 	check(award.visible and not level.inventory_panel.visible, "The award keeps the backpack closed until acknowledged")
 	click(award._dismiss_surface)
 	check(not paused and not award.visible, "Clicking closes the award and resumes play")
-	var inventory_hint := "按 [Tab] 打开背包，查看已获得的物品。"
-	check(level.notify_bg.visible and level.notify_label.text == inventory_hint,
-		"Closing the first laser blueprint award shows the backpack shortcut in the top banner")
-	var font: Font = level.notify_label.get_theme_font("font")
-	for character in inventory_hint:
-		check(font.has_char(character.unicode_at(0)), "The HUD font covers the backpack hint character " + character)
+	check_line(level, "制造台就在我醒来的地方")
+	check(level.monologue._message.contains("[Tab] 打开背包") and not level.notify_bg.visible,
+		"The backpack shortcut and workbench clue share a single transmission")
 	press_key(KEY_TAB)
 	await process_frame
 	await process_frame
@@ -220,6 +229,7 @@ func run_checks() -> void:
 		level.abdomen_voice._advance()
 	await process_frame
 	check(not paused and level.pulse_learned and level.player.pulse_gun_equipped, "Manufacturing grants pulse ability once")
+	check(not level.first_shot_seen, "Assembly alone does not trigger the first shot")
 	check(level._inventory_items().is_empty(), "Completed assembly consumes the laser blueprint")
 	check(gate.get_meta("is_open") and gate.collision_layer == 0, "Finishing assembly automatically opens the route")
 	check(not level.player.test_move(Transform2D(0, approach), Vector2(0, -72)),
@@ -235,9 +245,38 @@ func run_checks() -> void:
 	check(paused and not level.workshop_seen, "Wrong token cannot advance story")
 	level.finish_interaction(received_token, true)
 	await process_frame
+	check_line(level, "完整的口令")
 	check(level.workshop_seen and not paused, "D completion records story read state")
 	check(level.game_menus.achievements.get("workshop_reader", false), "Completed story request awards reader achievement")
 	level.interaction_requested.disconnect(receive_story)
+	level._request_duct(&"duct_arrival")
+	level.finish_interaction(level.interaction_token, true)
+	await process_frame
+	check_line(level, "抄近路")
+	level._clear_monologue()
+	level._request_duct(&"duct_weapon")
+	level.finish_interaction(level.interaction_token, true)
+	await process_frame
+	check(not is_instance_valid(level.monologue) and level.notify_label.text.contains("管道已解锁"), "Later ducts use the system notice")
+	var gun = level.player.pulse_gun
+	gun.request_fire(Vector2.RIGHT)
+	gun.cancel()
+	check(not level.first_shot_seen, "Cancelling a charge is not a shot")
+	gun.request_fire(Vector2.RIGHT)
+	gun.release_charge(level.player.global_position + Vector2.RIGHT * 180)
+	check_line(level, "发射激光")
+	level.achievement_webs[0].apply_damage(1)
+	check_line(level, "发射激光")
+	await create_timer(3.2).timeout
+	check_line(level, "小蜘蛛")
+	level._clear_monologue()
+	gun.request_fire(Vector2.RIGHT)
+	gun.release_charge(level.player.global_position + Vector2.RIGHT * 180)
+	check(not is_instance_valid(level.monologue), "Later shots do not replay the line")
+	level.achievement_webs[1].apply_damage(1)
+	check(not is_instance_valid(level.monologue), "Only the first web prompts Xiaoyi")
+	level.first_cleaner.apply_damage(level.first_cleaner.health)
+	check_line(level, "手臂挺管用")
 	var player = level.player
 	player.global_position = level.terminal.global_position + Vector2(0, 100)
 	await physics_frame
@@ -289,13 +328,25 @@ func run_checks() -> void:
 		"The screen prompt appears immediately while moving")
 	press_interact()
 	check(paused and level.pending_interaction == level.TERMINAL_REQUEST and not level.terminal_activated, "E opens terminal password entry")
+	for page in level.abdomen_voice._page_count():
+		level.abdomen_voice._advance()
+	await process_frame
 	if not is_instance_valid(level.interaction_sheet._code_input):
 		quit(1)
 		return
+	check(not level.missing_code_hint_seen, "Both clues known, no missing clue hint")
+	level.interaction_sheet._code_input.text = "1234"
+	level.interaction_sheet._advance_or_finish()
+	check_line(level, "让我再想想")
+	check(level.monologue.get_parent() == level.interaction_sheet.overlay and paused, "Hint belongs to the paused console")
 	level.interaction_sheet._code_input.text = level.TERMINAL_CODE
 	level.interaction_sheet._advance_or_finish()
 	check(not marker.visible, "Submitting the correct password hides the interaction marker during success feedback")
-	await create_timer(2.0).timeout
+	await process_frame
+	await process_frame
+	check_line(level, "门开了。")
+	check(not paused and not level.abdomen_voice.visible and not level.notify_bg.visible
+		and level.monologue.get_parent() == level.hud_canvas, "Success returns to play with only Xiaoyi's line")
 	check(level.terminal_activated, "Correct password activates reachable terminal")
 	var exit_door = level.interactables_parent.get_node("Door_p1_door_01")
 	check(exit_door.collision_layer == 0, "Terminal opens exit separately")
