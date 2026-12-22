@@ -43,9 +43,8 @@ var status: NOTICE
 @onready var escort_notice := NOTICE.new()
 var ammo: AMMO
 var arrival_notice_left := 0.0
-var _next_notice := ""
-var _next_notice_speaker := ""
-var _next_notice_seconds := 5.0
+var _chip_followup := false
+var _monologue_voice := AudioStreamPlayer.new()
 var _chip_hint_seen := false
 var _drip_hint_seen := false
 var transfer_pending := false
@@ -231,6 +230,10 @@ func _setup_interface() -> void:
 	notices.add_child(escort_notice)
 	notices.add_child(status)
 	status.add_child(_transmission)
+	_monologue_voice.volume_db = -2.0
+	_monologue_voice.process_mode = Node.PROCESS_MODE_PAUSABLE
+	status.add_child(_monologue_voice)
+	status.hidden.connect(_monologue_voice.stop)
 	$HUD.add_child(preload("res://scenes/gameplay/journey_objective_hud.gd").new(_current_goal, notices))
 	get_viewport().size_changed.connect(_resize_notices)
 	_resize_notices()
@@ -436,9 +439,9 @@ func _advance_right(next: String) -> bool:
 		tank.play_fill()
 	if next == SALVAGE.READY:
 		status.hide()
-		_next_notice = ""
+		_chip_followup = false
 		left_rescue.speak_in_right_chest(left_rescue.MAINFRAME_LINES)
-	else:
+	elif next != SALVAGE.MOVED or not gantry.is_animating():
 		_show_salvage_notice()
 	return true
 
@@ -460,13 +463,11 @@ func _use_objective() -> void:
 		SALVAGE.PARTS_COLLECTED:
 			if not _chip_hint_seen:
 				_chip_hint_seen = true
-				_show_notice("这台装置好像需要一枚启动芯片……", 2.5, "小一")
-				_next_notice = "对了，从回流清运机残骸里拆下的那枚，插进去试试吧。"
-				_next_notice_speaker = "小一"
-				_next_notice_seconds = 4.0
+				_show_monologue("这台装置好像需要一枚启动芯片……", preload("res://assets/audio/voices/xiaoyi/x46.wav"), 2.5)
+				_chip_followup = true
 				return
 			arrival_notice_left = 0.0
-			_next_notice = ""
+			_chip_followup = false
 			status.hide()
 			switch_prompt.hide()
 			_request_submission(ITEMS.STARTUP_CHIP)
@@ -483,7 +484,7 @@ func _use_objective() -> void:
 			if player.pressure == 0 and not _drip_hint_seen:
 				_drip_hint_seen = true
 				arrival_notice_left = 0.0
-				_next_notice = ""
+				_chip_followup = false
 				status.hide()
 				left_rescue.speak_in_right_chest(left_rescue.EMERGENCY_DRIP_LINES)
 				return
@@ -625,8 +626,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		switch_prompt.hide()
 	arrival_notice_left = maxf(0.0, arrival_notice_left - delta)
-	if arrival_notice_left == 0.0 and not _next_notice.is_empty():
-		_show_notice(_next_notice, _next_notice_seconds, _next_notice_speaker)
+	if arrival_notice_left == 0.0 and _chip_followup and not player.is_dead:
+		_show_monologue("对了，从回流清运机残骸里拆下的那枚，插进去试试吧。", preload("res://assets/audio/voices/xiaoyi/x47.wav"), 4.0)
 	status.visible = arrival_notice_left > 0.0 and not player.is_dead and not escort_cover
 
 
@@ -753,8 +754,8 @@ func _reset_breaker() -> void:
 
 
 func _show_notice(message: String, seconds := 3.0, speaker := "") -> void:
-	_next_notice = ""
-	_next_notice_speaker = ""
+	_monologue_voice.stop()
+	_chip_followup = false
 	status.label.text = message
 	status.label.visible = speaker.is_empty()
 	if speaker.is_empty():
@@ -777,7 +778,7 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		item_acquisition.present(ITEMS.LEFT_BRIDGE)
 	if phase == left_rescue.Phase.COMPLETE:
 		_refresh_salvage_points()
-		_show_monologue("好啦，左边已经接通了！接下来去右边找找另一块桥片吧。")
+		_show_monologue("好啦，左边已经接通了！接下来去右边找找另一块桥片吧。", preload("res://assets/audio/voices/xiaoyi/x45.wav"))
 		return
 	var hint: String = left_rescue.story_hint()
 	if not hint.is_empty() and phase in [
@@ -789,29 +790,31 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		_show_notice(hint)
 
 
-func _show_monologue(message: String) -> void:
-	_show_notice(message, 5.0, "小一")
+func _show_monologue(message: String, voice: AudioStream, seconds := 5.0) -> void:
+	_show_notice(message, maxf(seconds, voice.get_length() + 0.2), "小一")
+	_monologue_voice.stream = voice
+	_monologue_voice.play()
 
 
 func _show_salvage_notice() -> void:
 	match SALVAGE.phase(save_data):
 		SALVAGE.PARTS_COLLECTED:
 			_show_notice("右胸控制电已接通。前往右上方吊臂工作台插入启动芯片。")
-		SALVAGE.UNLOCKED: _show_monologue("机械锁解开了！不过好像还没有电……去看看右边的发电罐吧。")
-		SALVAGE.SEEK_MODULE: _show_monologue("还缺一个热工模块……下面那台热能交换器里会不会有？")
-		SALVAGE.COOLING: _show_monologue("好烫！得先让它冷却下来……试试左边的双罐装置吧。")
-		SALVAGE.COOLED: _show_monologue("温度降下来了！现在应该能把热工模块取出来了。")
+		SALVAGE.UNLOCKED: _show_monologue("机械锁解开了！不过好像还没有电……去看看右边的发电罐吧。", preload("res://assets/audio/voices/xiaoyi/x48.wav"))
+		SALVAGE.SEEK_MODULE: _show_monologue("还缺一个热工模块……下面那台热能交换器里会不会有？", preload("res://assets/audio/voices/xiaoyi/x49.wav"))
+		SALVAGE.COOLING: _show_monologue("好烫！得先让它冷却下来……试试左边的双罐装置吧。", preload("res://assets/audio/voices/xiaoyi/x50.wav"))
+		SALVAGE.COOLED: _show_monologue("温度降下来了！现在应该能把热工模块取出来了。", preload("res://assets/audio/voices/xiaoyi/x51.wav"))
 		SALVAGE.MODULE:
 			if player.pressure == 0:
-				_show_monologue("糟了，脊液已经用完了……先回发电罐那边看看吧。")
+				_show_monologue("糟了，脊液已经用完了……先回发电罐那边看看吧。", preload("res://assets/audio/voices/xiaoyi/x53.wav"))
 			else:
-				_show_monologue("模块到手！再往发电罐里注入一点脊液就行了吧。")
-		SALVAGE.FILLED: _show_monologue("注满啦！接下来就用刚拿到的热工模块点火吧。")
-		SALVAGE.RUNNING: _show_monologue("动起来了！这下应该可以操纵吊臂了吧。")
-		SALVAGE.MOVED: _show_monologue("终于移开了！右桥片就在吊臂左边！")
-		SALVAGE.CARRYING: _show_monologue("找到啦！快回生命之门，把它插进检修台的下杆吧。")
-		SALVAGE.READY: _show_monologue("好……准备好了，就去检修台启动维护总机吧。")
-		SALVAGE.OPEN: _show_monologue(SALVAGE.OPEN_LINE)
+				_show_monologue("模块到手！再往发电罐里注入一点脊液就行了吧。", preload("res://assets/audio/voices/xiaoyi/x52.wav"))
+		SALVAGE.FILLED: _show_monologue("注满啦！接下来就用刚拿到的热工模块点火吧。", preload("res://assets/audio/voices/xiaoyi/x54.wav"))
+		SALVAGE.RUNNING: _show_monologue("动起来了！这下应该可以操纵吊臂了吧。", preload("res://assets/audio/voices/xiaoyi/x55.wav"))
+		SALVAGE.MOVED: _show_monologue("终于移开了！右桥片就在吊臂左边！", preload("res://assets/audio/voices/xiaoyi/x56.wav"))
+		SALVAGE.CARRYING: _show_monologue("找到啦！快回生命之门，把它插进检修台的下杆吧。", preload("res://assets/audio/voices/xiaoyi/x57.wav"))
+		SALVAGE.READY: _show_monologue("好……准备好了，就去检修台启动维护总机吧。", preload("res://assets/audio/voices/xiaoyi/x58.wav"))
+		SALVAGE.OPEN: _show_monologue(SALVAGE.OPEN_LINE, SALVAGE.OPEN_VOICE)
 
 
 func flow_transfer_cancelled() -> void:

@@ -14,7 +14,8 @@ const MOVED := "moved"
 const CARRYING := "carrying"
 const READY := "ready"
 const OPEN := "open"
-const OPEN_LINE := "门开了……神明，等着我，我马上就到了。"
+const OPEN_LINE := "门开了……等着我，我马上就到了。"
+const OPEN_VOICE := preload("res://assets/audio/voices/xiaoyi/x59.wav")
 const ORDER := [PARTS_COLLECTED, UNLOCKED, SEEK_MODULE, COOLING, COOLED, MODULE,
 	FILLED, RUNNING, MOVED, CARRYING, READY, OPEN]
 
