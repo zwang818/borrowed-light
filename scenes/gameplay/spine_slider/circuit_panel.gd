@@ -23,16 +23,26 @@ var mistakes := 0
 var wrong := -1
 var warning := 0.0
 var success := 0.0
-var font := FontVariation.new()
+var font := _terminal_font(preload("res://assets/fonts/noto_sans_sc_spine_flow.ttf"))
 var mechanism := preload("patrol_terminal.gd").new()
 var _owns_pause := false
+
+static func _terminal_font(source: FontFile) -> FontVariation:
+	var face := FontVariation.new()
+	face.base_font = source
+	face.variation_embolden = 0.43
+	return face
 
 func setup(path: Array) -> void:
 	route = path
 	process_mode = PROCESS_MODE_WHEN_PAUSED
 	texture_filter = TEXTURE_FILTER_LINEAR
-	font.base_font = preload("res://scenes/gameplay/spine_flow_theme.tres").default_font
-	font.variation_embolden = 0.43
+	# Godot does not propagate emboldening to fallback glyphs.
+	font.fallbacks = [
+		_terminal_font(preload("res://assets/fonts/noto_sans_sc_protocol_glyphs.ttf")),
+		_terminal_font(preload("res://assets/fonts/noto_sans_sc_gameplay_ui.ttf")),
+		_terminal_font(preload("res://assets/fonts/noto_sans_sc_thorax_salvage.ttf")),
+	]
 	name = "MaintenanceDialog"
 	size = PANEL_SIZE
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())

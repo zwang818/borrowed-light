@@ -586,8 +586,7 @@ func _build_rim(perimeter: PackedVector2Array, cladding: Node2D) -> void:
 				_stroke(skirts, PackedVector2Array([shoulder, heel]), 1.0, Color("8e5b50"))
 				_stroke(skirts, PackedVector2Array([lower_a, lower_b]), 3.0, Color("2f2028"))
 				_stroke(skirts, PackedVector2Array([a.lerp(lower_a, 0.89), b.lerp(lower_b, 0.89)]), 2.0, Color("996b59"))
-			_shape(rims, PackedVector2Array([a, b, b + lip, a + lip]), Color("957064"), 1)
-			_stroke(rims, PackedVector2Array([a + inside, b + inside]), 2.0, Color("c59b7d"))
+			_shape(rims, PackedVector2Array([a, b, b + lip, a + lip]), Color("74574e"), 1)
 			if length > 24.0:
 				for along in [0.17, 0.81]:
 					var center := a.lerp(b, along) + inside * 3.0
@@ -631,7 +630,6 @@ func _build_fittings() -> void:
 	_add_checkpoint_skin(fixtures, &"PatrolApproach")
 	_add_checkpoint_skin(fixtures, &"BlueprintApproach")
 	_build_spinal_fluid_tap(marks)
-	_build_upper_lane_edges(spawn)
 	_build_thorax_receiver(marks)
 	_build_collars(spawn, exit)
 	_build_route_paint(paint, "MainRoute", BRASS)
@@ -662,14 +660,6 @@ func _build_spinal_fluid_tap(marks: Node) -> void:
 		var stripe := operator + FORWARD * side * 21.0
 		_stroke(dressing, PackedVector2Array([stripe - DOWN * 8.0, stripe + DOWN * 8.0]),
 			2.0, Color("b19779"))
-
-func _build_upper_lane_edges(spawn: Vector2) -> void:
-	var paint := _group("UpperLaneEdges", 1)
-	for side: float in [-1.0, 1.0]:
-		for distance: float in [8860.0, 9170.0, 9450.0, 9750.0, 10020.0, 10310.0]:
-			var at := spawn + FORWARD * (distance - 96.0) + DOWN * side * 166.0
-			_stroke(paint, PackedVector2Array([at, at + FORWARD * 150.0]), 3, Color("594344"))
-			_stroke(paint, PackedVector2Array([at, at + FORWARD * 112.0]), 1.5, Color("a4866f"))
 
 func _build_thorax_receiver(marks: Node) -> void:
 	var body := _group("ThoraxReceiver", -8)
@@ -756,10 +746,10 @@ func _build_protocol_dressing(marks: Node) -> void:
 	var screen: Polygon2D = map.get_node("Covers/ProtocolBayScreen/Volume/Top")
 	var rail_start := (screen.polygon[0] + screen.polygon[3]) * 0.5
 	var rail_end := (screen.polygon[1] + screen.polygon[2]) * 0.5
-	var glass := _interaction_fixture(hardware, &"observation", rail_start.lerp(rail_end, 0.59),
-		FORWARD.angle(), Vector2(192, 20))
+	var glass := _interaction_fixture(hardware, &"observation", (rail_start + rail_end) * 0.5,
+		FORWARD.angle(), Vector2(rail_start.distance_to(rail_end), 18))
 	glass.name = "ObservationWindow"
-	_stroke(hardware, screen.polygon, 2, Color("94766b"))
+	cover_blockouts.append(screen.get_parent())
 
 	var paint := _group("ProtocolFloorMarks", 1)
 	for label in ["ProtocolYieldRear", "ProtocolYieldFront"]:
@@ -777,9 +767,14 @@ func _build_entry_defense(spawn: Vector2) -> void:
 	var fixtures := _group("EntranceFittings", 2)
 	var feeds := _group("DefenseFeeds", -8)
 	var shield: Polygon2D = map.get_node("Covers/DefenseBayShield/Volume/Top")
-	var shield_edge := shield.polygon.duplicate()
-	shield_edge.append(shield_edge[0])
-	_stroke(fixtures, shield_edge, 2, Color("ae8069"))
+	# The outside corner belongs to both legs of the L-shaped cover.
+	var corner := (shield.polygon[1] + shield.polygon[4]) * 0.5
+	for pair in [[0, 5], [2, 3]]:
+		var tip := (shield.polygon[pair[0]] + shield.polygon[pair[1]]) * 0.5
+		var thickness := shield.polygon[pair[0]].distance_to(shield.polygon[pair[1]])
+		_interaction_fixture(fixtures, &"shield", (tip + corner) * 0.5,
+			tip.direction_to(corner).angle(), Vector2(tip.distance_to(corner), thickness))
+	cover_blockouts.append(shield.get_parent())
 	var marks := map.get_node("Markers")
 	# The new service deck and its anchors use the same 25-degree axis as the spine.
 	var at := func(distance: float, offset: float) -> Vector2:
@@ -820,7 +815,7 @@ func _build_entry_defense(spawn: Vector2) -> void:
 			_stroke(deck_lead, lead, 3, Color("b77854"))
 
 	var shutter: Node2D = marks.get_node("IsolationGate")
-	_fixture(fixtures, "isolation_gate", shutter.position, shutter.rotation, shutter.footprint).name = shutter.name
+	_interaction_fixture(fixtures, &"isolation_gate", shutter.position, shutter.rotation, shutter.footprint).name = shutter.name
 	_build_service_passage(at, fixtures)
 
 	var warnings := _group("DefenseWarningPaint", 1)
@@ -943,15 +938,10 @@ func _build_collars(start: Vector2, end: Vector2) -> void:
 		_stroke(depth_fittings, outline, 3.0, Color("33222a"))
 		_stroke(depth_fittings, PackedVector2Array([front + FORWARD * width * 0.45,
 			front_foot + FORWARD * width * 0.30, front_foot - FORWARD * width * 0.30]), 2.0, Color("ac806a"))
-		var band := _quad(center + DOWN * (span.y - span.x) * 0.5, FORWARD,
-			Vector2(width, span.x + span.y - 12))
-		_shape(shell, band, Color("8b6a5d"), 1)
-		_stroke(shell, PackedVector2Array([band[0], band[3]]), 2.0, Color("ad826f"))
-		_stroke(shell, PackedVector2Array([band[1], band[2]]), 2.0, Color("583943"))
-		for side: int in [-1, 1]:
-			var shoulder := rear + DOWN * 13.0 if side < 0 else front - DOWN * 13.0
-			_shape(shell, _quad(shoulder, FORWARD, Vector2(width - 11, 5)), Color("322e32"))
-			_shape(shell, _quad(shoulder, FORWARD, Vector2(width - 18, 2)), Color("a48059"))
+		# Recess the expansion joint into the floor, with clamps at the two edges.
+		var reach := rear.distance_to(front) - 12.0
+		_interaction_fixture(shell, &"deck_joint", (rear + front) * 0.5,
+			FORWARD.angle(), Vector2(width, reach))
 
 func make_door_skin(door: Node2D, authorized: bool) -> Node2D:
 	var skin := authorization_skin if authorized else exit_gate_skin

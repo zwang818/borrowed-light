@@ -88,12 +88,14 @@ func _draw() -> void:
 		&"gate_cover": _draw_gate_cover()
 		&"service_cover", &"service_threshold", &"service_hint": _draw_service()
 		&"checkpoint": _draw_checkpoint()
+		&"shield": _draw_shield()
+		&"deck_joint": _draw_deck_joint()
 		&"observation": _draw_observation()
 		&"protocol_console": _draw_protocol_console()
 		&"demo_reader": _draw_demo_reader()
 		&"gate_reader": _draw_gate_reader()
 		&"fluid": _draw_fluid()
-		&"authorization_gate", &"exit_gate": _draw_gate()
+		&"isolation_gate", &"authorization_gate", &"exit_gate": _draw_gate()
 		&"receiver_latch": _draw_receiver_latch()
 		&"receiver_bulkhead": _draw_receiver_bulkhead()
 
@@ -414,6 +416,32 @@ func _draw_checkpoint() -> void:
 	draw_arc(Vector2(0,-27), 3, PI, TAU, 7, Color("9b7260"), 1)
 	_lamp(Rect2(-2, -25, 4, 2), signal_color)
 	draw_set_transform(Vector2.ZERO)
+
+func _draw_shield() -> void:
+	var half := span * 0.5
+	_armor(Rect2(-half, span), STEEL, 3, 6)
+	_armor(Rect2(-half + Vector2(2, 2), span - Vector2(4, 4)), RUST, 2, 1)
+	draw_rect(Rect2(-half.x + 5, -3, span.x - 10, 6), SIDE)
+	draw_rect(Rect2(-half.x + 5, -2, span.x - 10, 2), COPPER)
+	for x in range(18, int(span.x) - 12, 32):
+		_armor(Rect2(x - half.x, -9, 7, 18), STEEL, 1, 2)
+		_bolt(Vector2(x - half.x + 3, 0))
+	_armor(Rect2(half.x - 9, -9, 18, 18), RUST, 3, 4)
+	_bolt(Vector2(half.x, 0))
+
+func _draw_deck_joint() -> void:
+	var half := span.y * 0.5
+	var width := span.x - 10
+	draw_rect(Rect2(-3, -half, 6, span.y), Color("513b39"))
+	draw_rect(Rect2(-2, -half, 2, span.y), Color("957463"))
+	for y in range(18, int(span.y) - 12, 24):
+		draw_rect(Rect2(-3, y - half, 6, 3), STEEL)
+	for side in [-1, 1]:
+		var at := Vector2(0, (half - 6) * side)
+		_armor(Rect2(at - Vector2(width * 0.5, 6), Vector2(width, 12)), STEEL, 2, 2)
+		draw_rect(Rect2(at - Vector2(5, 1), Vector2(10, 2)), BRASS)
+		for dx in [-1, 1]:
+			_bolt(at + Vector2((width * 0.5 - 4) * dx, 0))
 
 func _draw_observation() -> void:
 	var length := span.x
