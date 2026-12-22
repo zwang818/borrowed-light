@@ -5,6 +5,7 @@ signal finished(token: int, completed: bool)
 signal destination_selected(token: int, destination: StringName)
 signal code_submitted(token: int, code: String)
 const UI_THEME := preload("res://scenes/gameplay/gameplay_ui_theme.tres")
+const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const PULSE_XIAOYI_SHEET := preload("res://tests/manual/b_combat/art/xiaoyi/xiaoyi_laser_8dir.png")
 const FRAME_CLEANUP := preload("res://tests/manual/b_combat/sprite_frame_cleanup.gd")
@@ -73,10 +74,14 @@ func present(request_token: int, payload: Dictionary) -> void:
 	add_child(overlay)
 	overlay.set_meta("card_width", payload.get("card_width", 660.0))
 	overlay.set_meta("disable_confirm", payload.get("disable_confirm", false))
-	var shade := ColorRect.new()
-	shade.color = Color(0.015, 0.025, 0.035, payload.get("backdrop_alpha", 0.65))
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(shade)
+	var duct: bool = payload.get("category", "") == "维护管道"
+	if duct:
+		OPTICAL.backdrop(overlay)
+	else:
+		var shade := ColorRect.new()
+		shade.color = Color(0.015, 0.025, 0.035, payload.get("backdrop_alpha", 0.65))
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		overlay.add_child(shade)
 	var margins := MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margins.add_theme_constant_override("margin_left", 20)
@@ -88,7 +93,6 @@ func present(request_token: int, payload: Dictionary) -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margins.add_child(column)
-	var duct: bool = payload.get("category", "") == "维护管道"
 	if duct or payload.get("center_card", false):
 		column.alignment = BoxContainer.ALIGNMENT_CENTER
 	else:
@@ -228,24 +232,23 @@ func _present_duct(row: HBoxContainer, payload: Dictionary) -> void:
 	card.name = "InteractionCard"
 	card.configure(PROJECTION.Kind.DUCT)
 	row.add_child(card)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 18)
-	card.add_child(content)
+	overlay.set_meta("card_width", 820.0)
+	var content := OPTICAL.station(card)
+	var scope := content.get_parent().get_node("Scope") as Control
+	var unlocked: bool = payload.badge == "已解锁"
+	scope.draw.connect(_draw_hatch.bind(scope, unlocked))
 	var header := HBoxContainer.new()
 	content.add_child(header)
-	var category := _label(payload.category, 15, PROJECTION.GOLD)
+	var category := _label(payload.category, 16, OPTICAL.LIGHT)
 	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(category)
-	header.add_child(_label(payload.badge, 15, PROJECTION.CYAN))
-	var title := _label(payload.title, 28, PROJECTION.GOLD)
-	content.add_child(title)
-	card.decorate_title(title)
-	var summary := _label(payload.summary, 17, Color("c1d4d5"))
+	header.add_child(_label(payload.badge, 16, OPTICAL.LIGHT if unlocked else PROJECTION.GOLD))
+	content.add_child(_label(payload.title, 30, OPTICAL.WHITE))
+	var summary := _label(str(payload.summary).replace("后，可", "后，\n可"), 18, OPTICAL.MUTED)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(summary)
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 10)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
 	content.add_child(actions)
 	var choices: Array = payload.get("choices", [])
 	if choices.is_empty():
@@ -266,12 +269,31 @@ func _present_duct(row: HBoxContainer, payload: Dictionary) -> void:
 	var first: Button
 	for button: Button in actions.get_children():
 		button.custom_minimum_size = Vector2(110, 44)
-		if button != cancel:
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.decorate_button(button)
+		OPTICAL.action(button, "back" if button == cancel else "play")
 		if not first and not button.disabled:
 			first = button
 	first.grab_focus()
+
+
+func _draw_hatch(scope: Control, unlocked: bool) -> void:
+	var center := scope.size * 0.5
+	var tint := OPTICAL.LIGHT if unlocked else PROJECTION.GOLD
+	scope.draw_circle(center, 82, Color("041b28"))
+	scope.draw_arc(center, 82, 0, TAU, 96, Color(tint, 0.35), 2, true)
+	for i in 8:
+		var angle := i * TAU / 8
+		scope.draw_arc(center, 75, angle + 0.04, angle + 0.74, 20, tint, 3, true)
+		scope.draw_circle(center + Vector2.from_angle(angle) * 64, 2, tint)
+	scope.draw_arc(center, 54, 0, TAU, 96, Color(tint, 0.5), 1, true)
+	var shackle := center + Vector2(12 if unlocked else 0, -9)
+	scope.draw_arc(shackle, 13, PI, TAU, 32, tint, 4, true)
+	for side in [-1, 1]:
+		var end := shackle + Vector2(13 * side, 0)
+		scope.draw_line(end, end + Vector2(0, 9), tint, 4)
+	var body := Rect2(center - Vector2(22, 3), Vector2(44, 30))
+	scope.draw_rect(body, tint)
+	scope.draw_circle(center + Vector2(0, 9), 5, Color("041b28"))
+	scope.draw_rect(Rect2(center + Vector2(-2, 9), Vector2(4, 10)), Color("041b28"))
 
 
 func _build_console_input(content: VBoxContainer, console_font: Font, code_hint: String) -> void:
