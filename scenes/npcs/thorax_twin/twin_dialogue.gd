@@ -6,6 +6,8 @@ signal choice_selected(index: int)
 
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const XIAOYI_LINES := {
+	"脊液已经耗尽了……怎么办？": preload("res://assets/audio/voices/xiaoyi/x60.wav"),
+	"呼……还好留了一手。": preload("res://assets/audio/voices/xiaoyi/x61.wav"),
 	"我到了。为什么门还关着？": preload("res://assets/audio/voices/xiaoyi/x21.wav"),
 	"怎么了？": preload("res://assets/audio/voices/xiaoyi/x41.wav"),
 	"放心，我现在已经有武器了！": preload("res://assets/audio/voices/xiaoyi/x42.wav"),

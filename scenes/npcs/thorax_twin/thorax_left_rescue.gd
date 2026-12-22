@@ -51,8 +51,8 @@ const GATE_LINES := [
 ]
 const EMERGENCY_DRIP_LINES := [
 	[&"xiaoyi", "脊液已经耗尽了……怎么办？"],
-	[&"god", "发电罐里还有少量应急储液。"],
-	[&"god", "启动应急滴注，应该足够完成一次点火。"],
+	[&"god", "发电罐里还有少量应急储液。", preload("res://assets/audio/voices/deity/a32.wav")],
+	[&"god", "启动应急滴注，应该足够完成一次点火。", preload("res://assets/audio/voices/deity/a33.wav")],
 	[&"xiaoyi", "呼……还好留了一手。"],
 ]
 const MAINFRAME_LINES := [

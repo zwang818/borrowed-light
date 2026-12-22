@@ -41,11 +41,11 @@ func show_intro_line(message: String, seconds := 2.4) -> void:
 	if not changed:
 		return
 	_deity_radio.stop()
-	var cue: AudioStream = DEITY_CUES.get(message)
+	var cue: AudioStream = FLOW.OPEN_VOICE if message == FLOW.OPEN_LINE else DEITY_CUES.get(message)
 	if cue == null:
 		return
 	_deity_radio.stream = cue
-	_deity_radio.volume_db = -2.0 if message == LIGHT_LINE else (-4.0 if cue == ALERT else -6.0)
+	_deity_radio.volume_db = -2.0 if message in [LIGHT_LINE, FLOW.OPEN_LINE] else (-4.0 if cue == ALERT else -6.0)
 	_deity_radio.play()
 
 
