@@ -155,6 +155,7 @@ var nearest_interactable: Node = null
 enum Objective { GET_WEAPON, KILL_ENEMIES, ACTIVATE_TERMINAL, REACH_EXIT, CRAFT_ARM }
 var current_objective: int = Objective.GET_WEAPON
 var total_enemies: int = 0
+var first_cleaner: CharacterBody2D
 var dead_enemies: int = 0
 var terminal_activated := false
 var weapon_pickup: Node = null
@@ -403,6 +404,7 @@ func _capture_room_snapshot() -> Dictionary:
 		if door != pulse_assembly_gate and door.get_meta("is_open", false):
 			open_doors[String(door.get_meta("door_id"))] = door.get_node("FacilityVisual").open_amount
 	snapshot["room"] = {"broken_webs": broken_webs, "open_doors": open_doors,
+		"cleaner_intro_seen": cleaner_intro_seen,
 		"terminal_powered": terminal.get_node("FacilityVisual").powered,
 		"terminal_activated": terminal_activated, "exit_encounter_active": exit_encounter_active,
 		"room_damage_taken": room_damage_taken, "exit_retry_blocked": exit_retry_blocked}
@@ -410,6 +412,7 @@ func _capture_room_snapshot() -> Dictionary:
 
 func _restore_room_snapshot(snapshot: Dictionary) -> void:
 	var state: Dictionary = snapshot.room
+	cleaner_intro_seen = state.get("cleaner_intro_seen", false) == true
 	var webs: Array = map.get_node("Environment").webs
 	var broken_webs = state.get("broken_webs")
 	if broken_webs is Dictionary:
@@ -507,6 +510,8 @@ func _update_automatic_interactions() -> void:
 
 func _show_cleaner_intro() -> void:
 	cleaner_intro_seen = true
+	if current_objective == Objective.KILL_ENEMIES:
+		hud_canvas.get_node("JourneyObjective").clear_goal()
 	interaction_token += 1
 	var token := interaction_token
 	pending_interaction = CLEANER_INTRO_ID
@@ -622,6 +627,7 @@ func _setup_hud() -> void:
 	notify_label.add_theme_font_size_override("font_size", 23)
 	notify_bg.add_child(notify_label)
 	PROJECTION.new(notify_label, true)
+	hud_canvas.add_child(preload("res://scenes/gameplay/journey_objective_hud.gd").new(_current_goal, notify_bg))
 	blueprint_hint = TextureRect.new()
 	blueprint_hint.name = "WorkbenchBlueprintHint"
 	blueprint_hint.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -639,6 +645,29 @@ func _setup_hud() -> void:
 		control.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 ## ---------- HUD 更新 ----------
+
+func _current_goal() -> String:
+	if not entry_ready or is_level_complete or player.is_dead or not player.controls_enabled \
+			or not pending_interaction.is_empty() or inventory_panel.visible \
+			or blueprint_submission.visible or item_acquisition.visible:
+		return ""
+	return _exploration_goal()
+
+
+func _exploration_goal() -> String:
+	match current_objective:
+		Objective.GET_WEAPON: return "探索腹腔区域"
+		Objective.CRAFT_ARM: return "返回制造台装配激光模块"
+		Objective.KILL_ENEMIES:
+			if exit_encounter_active:
+				return "清除清扫者"
+			if cleaner_intro_seen and is_instance_valid(first_cleaner) and first_cleaner.health > 0:
+				return "清除清扫者"
+			return "继续探索胸腔区域"
+		Objective.ACTIVATE_TERMINAL: return "激活检修终端"
+		Objective.REACH_EXIT: return "前往腹腔出口"
+	return ""
+
 
 func _update_hud(delta := 0.0) -> void:
 	_update_hp_bar()
@@ -771,6 +800,8 @@ func _match_marker(marker: Marker2D) -> void:
 			cleaner_model.show()
 			marker.hide()
 			enemies.append(cleaner)
+			if id == &"abdomen_cleaner_01":
+				first_cleaner = cleaner
 			if cleaner is EXIT_CLEANER:
 				exit_cleaners.append(cleaner)
 			total_enemies += 1

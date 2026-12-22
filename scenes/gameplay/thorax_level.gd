@@ -229,6 +229,7 @@ func _setup_interface() -> void:
 	notices.add_child(escort_notice)
 	notices.add_child(status)
 	status.add_child(_transmission)
+	$HUD.add_child(preload("res://scenes/gameplay/journey_objective_hud.gd").new(_current_goal, notices))
 	get_viewport().size_changed.connect(_resize_notices)
 	_resize_notices()
 	$HUD.add_child(switch_prompt)
@@ -366,6 +367,39 @@ func _restore_safe_deck() -> void:
 		$Map/CoreGateBlocker/Occluder.hide()
 		$Map/Art/CoreGate.hide()
 		$Map/Art/CoreBeacon.hide()
+
+
+func _current_goal() -> String:
+	if not entry_ready or transfer_pending or player.is_dead or not player.controls_enabled \
+			or calibrator.is_open() or gantry_session.active or cooling.visible \
+			or item_acquisition.visible or item_submission.visible or inventory.visible:
+		return ""
+	# Keep milestones stable across local interactions and escort interruptions.
+	if not right_control_powered:
+		match left_rescue.phase:
+			left_rescue.Phase.GATE: return "循着灯光前进"
+			left_rescue.Phase.UNCOVER, left_rescue.Phase.INSPECT: return "探索左胸区域"
+			left_rescue.Phase.CALIBRATE: return "接通管路"
+			left_rescue.Phase.WAKING, left_rescue.Phase.CLIMB:
+				return "启动升降装置"
+			left_rescue.Phase.TALK_READY: return "与孪生机交谈"
+			left_rescue.Phase.JOIN, left_rescue.Phase.SYNC: return "协同启动双罐装置"
+			left_rescue.Phase.ESCORT, left_rescue.Phase.MEET_AT_CHAMBER:
+				return "护送孪生机前往隔离舱"
+			left_rescue.Phase.ENTER_CHAMBER, left_rescue.Phase.SEAL, left_rescue.Phase.SEALING:
+				return "关闭隔离舱"
+			left_rescue.Phase.TAKE_BRIDGE, left_rescue.Phase.SEAT_BRIDGE:
+				return "取出并插入左桥片"
+		return ""
+	match SALVAGE.phase(save_data):
+		SALVAGE.PARTS_COLLECTED, SALVAGE.UNLOCKED: return "探索右胸区域"
+		SALVAGE.SEEK_MODULE, SALVAGE.COOLING, SALVAGE.COOLED: return "取得热工模块"
+		SALVAGE.MODULE, SALVAGE.FILLED: return "启动发电罐"
+		SALVAGE.RUNNING: return "操控吊臂移开挡板"
+		SALVAGE.MOVED, SALVAGE.CARRYING: return "取出并插入右桥片"
+		SALVAGE.READY: return "启动维护总机"
+		SALVAGE.OPEN: return "进入核心"
+	return ""
 
 
 func _objective_label() -> String:
@@ -707,7 +741,7 @@ func _reset_breaker() -> void:
 	calibrator.reset_panel()
 
 
-func _show_notice(message: String, seconds := 4.0, speaker := "") -> void:
+func _show_notice(message: String, seconds := 3.0, speaker := "") -> void:
 	_next_notice = ""
 	status.label.text = message
 	status.label.visible = speaker.is_empty()
@@ -724,7 +758,7 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		door_checked = true
 		door_check.hide()
 	if phase in [left_rescue.Phase.UNCOVER, left_rescue.Phase.INSPECT, left_rescue.Phase.CLIMB, left_rescue.Phase.CALIBRATE, left_rescue.Phase.SYNC]:
-		_show_notice(left_rescue.story_hint(), 7.0)
+		_show_notice(left_rescue.story_hint(), 5.0)
 		return
 	if phase == left_rescue.Phase.SEAT_BRIDGE:
 		player.pulse_gun.cancel()
@@ -750,9 +784,9 @@ func _show_salvage_notice() -> void:
 		SALVAGE.PARTS_COLLECTED:
 			_show_notice("右胸控制电已接通。前往右上方吊臂工作台插入启动芯片。")
 		SALVAGE.UNLOCKED: _show_notice("机械锁已解除。检查右侧的发电罐。")
-		SALVAGE.SEEK_MODULE: _show_notice("发电罐需要热工模块才能点火。去下方的热能交换器找找。", 7.0)
-		SALVAGE.COOLING: _show_notice("热工模块过热。到左侧的双罐装置启动冷却循环。", 7.0)
-		SALVAGE.COOLED: _show_notice("冷却完成。回到热能交换器取出热工模块。", 7.0)
+		SALVAGE.SEEK_MODULE: _show_notice("发电罐需要热工模块才能点火。去下方的热能交换器找找。", 5.0)
+		SALVAGE.COOLING: _show_notice("热工模块过热。到左侧的双罐装置启动冷却循环。", 5.0)
+		SALVAGE.COOLED: _show_notice("冷却完成。回到热能交换器取出热工模块。", 5.0)
 		SALVAGE.MODULE: _show_notice("到吊臂工作台右侧的发电罐注入脊液。")
 		SALVAGE.FILLED: _show_notice("发电罐已注满。在罐前使用热工模块点火。")
 		SALVAGE.RUNNING: _show_notice("供能正常。返回控制台操纵吊臂，移开封锁板。")
@@ -879,7 +913,7 @@ func on_entry_revealed() -> void:
 	elif right_control_powered:
 		_show_salvage_notice()
 	else:
-		_show_notice(left_rescue.story_hint(), 7.0)
+		_show_notice(left_rescue.story_hint(), 5.0)
 
 
 func finish_flow_transfer(_payload: Dictionary) -> bool:

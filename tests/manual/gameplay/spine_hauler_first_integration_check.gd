@@ -92,12 +92,14 @@ func enter_fight() -> bool:
 func armor_hud(remaining: int) -> bool:
 	var adapter = room.hauler_first
 	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == remaining \
+		and room._current_goal() == ("引导回流清运机撞向墙壁" if remaining > 0 else "击退回流清运机") \
 		and not adapter.combat.health_bar.visible
 
 
 func body_hud(health: int) -> bool:
 	var adapter = room.hauler_first
 	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == -1 \
+		and room._current_goal() == "击退回流清运机" \
 		and adapter.health_hud.health == health and adapter.health_hud.tactical_prompt.is_empty() \
 		and not adapter.combat.health_bar.visible
 
@@ -315,6 +317,8 @@ func run() -> void:
 	print("SPINE_HAULER_FIRST_RETRY_PASS armor=", boss.first_charge.armor_remaining(),
 		" exposed_cap=", boss.first_fight.combat_health)
 	if not await defeat_hauler():
+		return
+	if not expect(room._current_goal() == "继续探索脊柱区域", "Retreat should restore the exploration objective"):
 		return
 	var saved := SAVE.read_save(save_path)
 	if not expect(saved.get("spine_flow", {}).get("hauler_first_cleared") == true,
