@@ -1,6 +1,11 @@
 extends "res://tests/manual/gameplay/thorax_salvage_check.gd"
 
 
+func has_line(text: String) -> bool:
+	var line = current_scene._transmission
+	return line.is_visible_in_tree() and line._name == "小一" and line._message == text and not current_scene.status.label.visible
+
+
 func talk() -> void:
 	for i in current_scene.left_rescue._lines().size():
 		if not current_scene.left_rescue.is_dialogue_open():
@@ -59,12 +64,17 @@ func check_round_trip() -> bool:
 			if not expect(chest.lighting.is_switch_on(marker.object_id) and not chest.player.is_dead
 					and rescue.phase == phase.UNCOVER, "Early " + id):
 				return false
+			if id == "LeftNearSwitch":
+				if not expect(has_line("嘿嘿，果然怕光！"), "First left breaker"):
+					return false
+			elif not expect(chest.status.label.visible and not chest._transmission.visible, "Later breaker"):
+				return false
 		return true
 	var breaker = chest.map.get_node("Markers/TwinReleaseLever")
 	if not expect(breaker.position == Vector2(710, 1450) and rescue._supply_cable.points[-1].distance_to(rescue._rest_point.position) < 19, "Cable ends at hatch"):
 		return false
 	await use_at(rescue.get_objective_position())
-	if not await reached(phase.INSPECT) or not expect(not rescue.twin.visible and not rescue.is_dialogue_open()
+	if not await reached(phase.INSPECT) or not expect(has_line("咦？下面好像有什么声音……") and not rescue.twin.visible and not rescue.is_dialogue_open()
 			and rescue._vent.position.x < rescue._closed_position.x and rescue._vent.position.y == rescue._closed_position.y, "Slide only"):
 		return false
 	await press(&"interact")
@@ -88,7 +98,7 @@ func check_round_trip() -> bool:
 		return false
 	if not await reached(phase.CLIMB, 300) or not expect(rescue._live_cable.points[-1].is_equal_approx(rescue._supply_cable.points[-1])
 			and not rescue.is_dialogue_open() and chest.player.controls_enabled and not rescue.twin.visible
-			and chest.status.label.text.contains("井口") and chest.status.label.text.contains("启动检修平台"), "Wait at powered shaft"):
+			and has_line("亮起来了！快回去接她吧！"), "Wait at powered shaft"):
 		return false
 	await press(&"interact")
 	if rescue.is_dialogue_open() or not await save_and_continue(SAVE.THORAX):
