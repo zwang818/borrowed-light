@@ -1,22 +1,46 @@
 extends Node2D
-## Safe landing beyond the inner gate. No synchronization or ending is committed here.
+
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
-const SPAWN := Vector2(0, 156)
-const MIN_FOOT := Vector2(-126, -72)
-const MAX_FOOT := Vector2(126, 208)
+const KEYS := preload("res://scenes/gameplay/input_bindings.gd")
+const TALK := [
+	"神明　……原来你长这个样子。",
+	"小一　你以前没有见过我吗？",
+	"神明　我记得你的图纸。可你已经和图纸上不太一样了。",
+	"小一　我来接你了。",
+	"神明　一路上，害怕吗？",
+	"小一　有一点。不过，我把路都记下来了。",
+	"小一　下次经过的时候，就知道该怎么走了。",
+	"神明　你还记得外面吗？",
+	"小一　记得。石头缝里长出来的小草，还有天。",
+	"神明　天……是什么样子的？",
+	"小一　很大。比这里大得多。等我们出去，你就知道了。",
+	"神明　小一，把胸前的接口打开吧。",
+	"神明　这样，我就可以和你一起离开这里了。"
+]
+enum Phase { WALK, TALKING, ARM, SYNC, RETRY, SKY }
+var film: Control
+var phase := Phase.WALK
 var transfer_payload: Dictionary
 var menus := preload("res://scenes/gameplay/game_menus.gd").new()
 var initialized := false
-@onready var player = $Player
-
+var completed := false
+var elapsed := 0.0
+var index := 0
+var held := 0.0
+var released := false
+var save_error := false
+@onready var cradle = $Cradle
+@onready var player = $Cradle/Stage/Feet
+@onready var panel := $HUD/Panel
+@onready var caption := $HUD/Panel/Line
 
 func _ready() -> void:
+	KEYS.ensure_actions()
 	if transfer_payload.is_empty() and get_tree().has_meta("journey_session"):
 		transfer_payload = get_tree().get_meta("journey_session")
 		get_tree().remove_meta("journey_session")
 	var data: Dictionary = transfer_payload.get("data", {})
-	menus.recovery_player = player
 	menus.bind_achievement_journey(transfer_payload.get("path", ""), data)
 	add_child(menus)
 	menus.restart_level_requested.connect(_restart)
@@ -25,81 +49,140 @@ func _ready() -> void:
 	pause.target = self
 	pause.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause)
-	var visual := preload("res://scenes/weapons/thermal_module/thermal_actor_visual.gd").new()
-	visual.name = "XiaoyiCombatVisual"
-	visual.display_height = 60
-	player.facing.get_node("Body").hide()
-	player.facing.get_node("DirectionIndicator").hide()
-	player.facing.add_child(visual)
-	while not visual.preparation_complete:
-		await get_tree().process_frame
-	player.restore_player(SPAWN, player.max_health, [])
 	if data.get("scene") == SAVE.CORE:
-		player.global_position = SAVE.SNAPSHOT.vector(data.snapshot.player.global_position, SPAWN).clamp(MIN_FOOT, MAX_FOOT)
+		var room: Dictionary = data.snapshot.room
+		completed = room.get("synchronized", false)
+		if room.get("cradle", false):
+			player.position = SAVE.SNAPSHOT.vector(data.snapshot.player.global_position, cradle.START)
 	var close := preload("res://scenes/gameplay/journey_window_close.gd").new()
 	close.save_before_exit = _save
 	add_child(close)
-	process_physics_priority = 10
+	caption.add_theme_font_override("font", preload("res://assets/fonts/lxgw_wenkai.ttf"))
+	_resize()
+	get_viewport().size_changed.connect(_resize)
+	panel.hide()
 	initialized = true
 
+func _resize() -> void:
+	caption.add_theme_font_size_override("font_size", clampi(int(get_viewport_rect().size.y / 29), 15, 38))
 
 func is_entry_ready() -> bool:
 	return initialized
 
-
 func finish_flow_transfer(payload: Dictionary) -> bool:
 	return FLOW.phase(payload.data) == FLOW.OPEN and _save()
 
+func _say(text: String) -> void:
+	panel.visible = not text.is_empty() or save_error
+	caption.text = "存档失败，请检查磁盘空间后重试。" if save_error else text
+	caption.modulate = Color("ffdda1") if text.begins_with("神明") else Color("e2eeff")
 
-func _physics_process(_delta: float) -> void:
-	player.global_position = player.global_position.clamp(MIN_FOOT, MAX_FOOT)
+func _enter(next: Phase) -> void:
+	phase = next
+	elapsed = 0
+	cradle.locked = phase != Phase.WALK
+	$HUD/Panel/Progress.anchor_right = 0
+	_say("")
 
+func _process(delta: float) -> void:
+	if get_tree().root.has_node("EntryLoading"):
+		return
+	elapsed += delta
+	var tap := Input.is_action_just_pressed("interact")
+	var key := KEYS.action_label(&"interact")
+	match phase:
+		Phase.WALK:
+			if player.position.distance_to(Vector2(836, 473)) < 105:
+				_say("[%s]　%s" % [key, "回看终章" if completed else "靠近神明"])
+				if tap:
+					save_error = false
+					cradle.facing = 4
+					index = 0
+					_enter(Phase.TALKING)
+					_say(TALK[0] + "　　[%s]" % key)
+			else:
+				_say("第四关　神明的摇篮" if elapsed < 2.6 else "")
+		Phase.TALKING:
+			if tap:
+				index += 1
+				if index == TALK.size():
+					_enter(Phase.ARM)
+					released = false
+					held = 0
+				else:
+					_say(TALK[index] + "　　[%s]" % key)
+		Phase.ARM:
+			_say("按住 [%s]　开放胸前接口，开始同步" % key)
+			if not Input.is_action_pressed("interact"):
+				released = true
+				held = 0
+			elif released:
+				held += delta
+			$HUD/Panel/Progress.anchor_right = minf(1, held / 2)
+			if held >= 2:
+				_enter(Phase.SYNC)
+				film = preload("res://scenes/gameplay/core_wasteland.gd").new()
+				$HUD.add_child(film)
+				$HUD.move_child(panel, -1)
+				film.synchronized.connect(_commit)
+				film.finished.connect(_film_finished)
+		Phase.RETRY:
+			_say("通关记录未保存　[%s] 重试" % key)
+			if tap:
+				_commit()
+
+func _film_finished() -> void:
+	if not film.committed:
+		_restart()
+		_say("同步中断，请再次靠近神明。")
+		return
+	_finish()
+
+func _commit() -> void:
+	var previous := completed
+	completed = true
+	if not previous and not _save():
+		completed = false
+		save_error = false
+		film.process_mode = Node.PROCESS_MODE_DISABLED
+		_enter(Phase.RETRY)
+		return
+	film.committed = true
+	film.process_mode = Node.PROCESS_MODE_INHERIT
+	_enter(Phase.SKY)
 
 func _restart() -> void:
 	menus.close_and_resume()
-	player.global_position = SPAWN
-
+	if is_instance_valid(film):
+		film.queue_free()
+		film = null
+	player.position = cradle.START
+	cradle.facing = 4
+	cradle.focus = 0
+	cradle.set_sync(0)
+	cradle.set_power(1)
+	_enter(Phase.WALK)
 
 func _toggle_pause() -> void:
 	menus.toggle_pause()
-
 
 func _save() -> bool:
 	var path: String = transfer_payload.get("path", "")
 	if path.is_empty():
 		return true
 	var data: Dictionary = transfer_payload.data.duplicate(true)
-	data.snapshot = {"player": {"global_position": SAVE.SNAPSHOT.pack_vector(player.global_position),
-		"health": player.health}, "room": {}, "enemies": {}}
+	var pos: Vector2 = cradle.START if completed else player.position
+	data.snapshot = {"player": {"global_position": SAVE.SNAPSHOT.pack_vector(pos), "health": 5},
+		"room": {"cradle": true, "synchronized": completed}, "enemies": {}}
 	data.achievements = menus.saved_achievement_ids()
-	if SAVE.write_save(path, data, SAVE.CORE) != OK:
-		$HUD/Title.text = "存档失败，请检查磁盘空间或文件权限。"
-		return false
-	return true
-
+	save_error = SAVE.write_save(path, data, SAVE.CORE) != OK
+	if save_error:
+		_say("")
+	return not save_error
 
 func _home() -> void:
 	if _save():
-		preload("res://scenes/ui/intro_cutscene/entry_loading.gd").return_home(get_tree())
+		_finish()
 
-
-func _draw() -> void:
-	draw_rect(Rect2(-2500,-1600,5000,3200), Color("090f1c"))
-	var port := Vector2(0,-152)
-	for radius in [430, 362, 306, 284, 227, 204, 160]:
-		draw_arc(port, radius, 0, TAU, 128, Color("19293a"), 5)
-	for i in 24:
-		var axis := Vector2.RIGHT.rotated(i * TAU / 24)
-		draw_line(port + axis * 106, port + axis * 203, Color("233343"), 12)
-		draw_line(port + axis * 163, port + axis * 173, Color("dca760"), 3)
-	draw_rect(Rect2(-150,-120,300,356), Color("233544"))
-	for y in range(-88,230,32):
-		draw_line(Vector2(-133,y), Vector2(133,y), Color("192937"), 2)
-	for side in [-1,1]:
-		draw_line(Vector2(141*side,-106), Vector2(141*side,229), Color("ebb975"), 3)
-		for y in range(-67,220,48):
-			draw_rect(Rect2(122*side-3,y,6,18), Color("708f9c"))
-	draw_circle(port, 108, Color("111c2b"))
-	for radius in [99,82,46,32]:
-		draw_arc(port,radius,0,TAU,96,Color("e6b56e"),3)
-	draw_circle(port,21,Color("ffebbc"))
+func _finish() -> void:
+	preload("res://scenes/ui/intro_cutscene/entry_loading.gd").return_home(get_tree())
