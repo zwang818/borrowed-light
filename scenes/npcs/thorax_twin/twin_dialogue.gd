@@ -6,7 +6,11 @@ signal choice_selected(index: int)
 
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const XIAOYI_LINES := {
-	"神明，我到了。为什么门还关着？": preload("res://assets/audio/voices/xiaoyi/x21.wav"),
+	"我到了。为什么门还关着？": preload("res://assets/audio/voices/xiaoyi/x21.wav"),
+	"怎么了？": preload("res://assets/audio/voices/xiaoyi/x41.wav"),
+	"放心，我现在已经有武器了！": preload("res://assets/audio/voices/xiaoyi/x42.wav"),
+	"啊？那我要怎么过去？": preload("res://assets/audio/voices/xiaoyi/x43.wav"),
+	"明白了，这次要借助光的力量！": preload("res://assets/audio/voices/xiaoyi/x44.wav"),
 	"我看见你的灯了！你能爬上来吗？": preload("res://assets/audio/voices/xiaoyi/x22.wav"),
 	"你坐稳了。等井口的灯亮起来，我就回来接你。": preload("res://assets/audio/voices/xiaoyi/x23.wav"),
 	"我回来了！坐稳，我要启动平台了。": preload("res://assets/audio/voices/xiaoyi/x24.wav"),
