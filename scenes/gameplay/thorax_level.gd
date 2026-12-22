@@ -740,7 +740,7 @@ func _commit_breaker() -> void:
 			_calibrated.append(circuit)
 		_locked_reels.erase(circuit)
 		if first_left:
-			_show_notice("嘿嘿，果然怕光！", 2.5, "小一")
+			_show_monologue("嘿嘿，果然怕光！", preload("res://assets/audio/voices/xiaoyi/x80.wav"), 2.5)
 		else:
 			_show_notice("区域灯已亮，清扫者即将撤离。", 2.5)
 		_save_journey()
@@ -777,9 +777,9 @@ func _show_notice(message: String, seconds := 3.0, speaker := "") -> void:
 func _show_rescue_hint() -> void:
 	match left_rescue.phase:
 		left_rescue.Phase.INSPECT:
-			_show_notice("咦？下面好像有什么声音……", 5.0, "小一")
+			_show_monologue("咦？下面好像有什么声音……", preload("res://assets/audio/voices/xiaoyi/x81.wav"), 5.0)
 		left_rescue.Phase.CLIMB:
-			_show_notice("亮起来了！快回去接她吧！", 5.0, "小一")
+			_show_monologue("亮起来了！快回去接她吧！", preload("res://assets/audio/voices/xiaoyi/x82.wav"), 5.0)
 		_:
 			_show_notice(left_rescue.story_hint(), 5.0)
 

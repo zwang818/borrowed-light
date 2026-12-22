@@ -167,7 +167,7 @@ var notification_revision := 0
 var idle_notification_text := ""
 var monologue: TRANSMISSION
 var first_shot_seen := false
-var first_shot_timer: Tween
+var _combat_line_timer: Tween
 var first_cleaner_hint_seen := false
 var missing_code_hint_seen := false
 var wrong_code_hint_seen := false
@@ -724,12 +724,13 @@ func _update_blueprint_response(nearby: bool, delta: float) -> void:
 ## ---------- 通知系统 ----------
 
 func _clear_monologue() -> void:
+	_combat_line_timer = null
 	if is_instance_valid(monologue):
 		monologue.hide()
 		monologue.queue_free()
 	monologue = null
 
-func _show_monologue(message: String, seconds := 5.0, overlay: Node = null, speaker := "小一") -> Tween:
+func _show_monologue(message: String, voice: AudioStream, seconds := 5.0, overlay: Node = null, speaker := "小一") -> Tween:
 	_clear_monologue()
 	# The terminal and fusion card pause the world. Their lines live on the
 	# corresponding overlay so closing it also removes its caption.
@@ -740,21 +741,28 @@ func _show_monologue(message: String, seconds := 5.0, overlay: Node = null, spea
 	monologue.present(speaker, message)
 	monologue.reset_size()
 	monologue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_KEEP_SIZE, 16)
+	var speech := AudioStreamPlayer.new()
+	speech.name = "Speech"
+	speech.stream = voice
+	speech.volume_db = -2.0
+	monologue.add_child(speech)
+	monologue.hidden.connect(speech.stop)
+	speech.play()
 	var timer := monologue.create_tween()
-	timer.tween_interval(seconds)
+	timer.tween_interval(maxf(seconds, voice.get_length() + 0.2))
 	timer.tween_callback(monologue.queue_free)
 	return timer
 
 func _on_first_shot(_origin: Vector2) -> void:
 	first_shot_seen = true
-	first_shot_timer = _show_monologue("哇！我的手臂真的能发射激光了！", 3.0)
+	_combat_line_timer = _show_monologue("哇！我的手臂真的能发射激光了！", preload("res://assets/audio/voices/xiaoyi/x70.wav"), 3.0)
 
-func _show_hit_monologue(message: String) -> void:
-	# The first pulse can also break a web on its launch frame.
-	if first_shot_timer != null and first_shot_timer.is_running():
-		first_shot_timer.finished.connect(_show_monologue.bind(message, 3.5), CONNECT_ONE_SHOT)
-	else:
-		_show_monologue(message, 3.5)
+func _show_hit_monologue(message: String, voice: AudioStream) -> void:
+	# A single shot can trigger both the web and cleaner reactions.
+	while _combat_line_timer != null and _combat_line_timer.is_running():
+		await _combat_line_timer.finished
+	_combat_line_timer = _show_monologue(message, voice, 3.5)
+
 
 func _show_notification(text: String, duration: float = C.notify_default) -> void:
 	notification_revision += 1
@@ -1160,7 +1168,7 @@ func _present_terminal_input(token: int) -> void:
 		"confirm": "Enter", "input_mode": "terminal_code", "center_card": true})
 	if not workshop_seen and not missing_code_hint_seen:
 		missing_code_hint_seen = true
-		_show_monologue("还差后面两位……是不是还有什么记录没找到？", 5.0, interaction_sheet.overlay)
+		_show_monologue("还差后面两位……是不是还有什么记录没找到？", preload("res://assets/audio/voices/xiaoyi/x71.wav"), 5.0, interaction_sheet.overlay)
 
 func _submit_terminal_code(token: int, code: String) -> void:
 	if token != interaction_token or pending_interaction != TERMINAL_REQUEST or terminal_activated:
@@ -1172,7 +1180,7 @@ func _submit_terminal_code(token: int, code: String) -> void:
 		interaction_sheet.show_code_error(token)
 		if not wrong_code_hint_seen:
 			wrong_code_hint_seen = true
-			_show_monologue("不对吗？让我再想想……", 3.0, interaction_sheet.overlay)
+			_show_monologue("不对吗？让我再想想……", preload("res://assets/audio/voices/xiaoyi/x72.wav"), 3.0, interaction_sheet.overlay)
 		return
 	terminal.set_meta("activated", true)
 	terminal_activated = true
@@ -1187,7 +1195,7 @@ func _submit_terminal_code(token: int, code: String) -> void:
 	current_objective = Objective.REACH_EXIT
 	finish_interaction(token, true)
 	_display_notification("")
-	_show_monologue("门开了。", 2.4)
+	_show_monologue("门开了。", preload("res://assets/audio/voices/xiaoyi/x73.wav"), 2.4)
 
 func _open_door(door_id: String, unlock_delay: float = 0.0) -> void:
 	for obj in interactables:
@@ -1233,7 +1241,7 @@ func _on_player_died() -> void:
 func _on_enemy_died(entity_id: StringName) -> void:
 	if not first_cleaner_hint_seen and is_instance_valid(first_cleaner) and entity_id == first_cleaner.entity_id:
 		first_cleaner_hint_seen = true
-		_show_hit_monologue("呼……吓我一跳！还好这只手臂挺管用的。")
+		_show_hit_monologue("呼……吓我一跳！还好这只手臂挺管用的。", preload("res://assets/audio/voices/xiaoyi/x74.wav"))
 	dead_enemies += 1
 	if _remaining_cleaners() == 0:
 		_open_door("p1_terminal_access_gate")
@@ -1245,6 +1253,8 @@ func _on_enemy_died(entity_id: StringName) -> void:
 	if remaining <= 0 and current_objective == Objective.KILL_ENEMIES:
 		current_objective = Objective.ACTIVATE_TERMINAL
 		_show_notification(C.t_all_enemies_down, 2.5)
+		if entity_id == &"parallel_cleaner": # Boss victory has a full voiced line.
+			return
 		var signal_tone := AudioStreamPlayer.new()
 		signal_tone.stream = preload("res://assets/audio/voices/deity/calm.wav")
 		signal_tone.volume_db = -6.0
@@ -1419,7 +1429,7 @@ func _prepare_item_modal() -> void:
 func _request_blueprint_submission(item: StringName) -> void:
 	if not _inventory_items().has(item):
 		if item == ITEMS.LASER_BLUEPRINT:
-			_show_monologue("咦？这里好像可以放一张图纸……去附近找找看吧！")
+			_show_monologue("咦？这里好像可以放一张图纸……去附近找找看吧！", preload("res://assets/audio/voices/xiaoyi/x75.wav"))
 		else:
 			_show_notification("这台设备似乎还在等待一份图纸。")
 		_show_blueprint_hint(item)
@@ -1675,7 +1685,7 @@ func finish_interaction(token: int, completed: bool) -> void:
 			if unlocked_ducts.size() == ducts.size():
 				game_menus.unlock_achievement("duct_network")
 			if unlocked_ducts.size() == 1:
-				_show_monologue("原来这些管道是连在一起的！以后就能抄近路啦。")
+				_show_monologue("原来这些管道是连在一起的！以后就能抄近路啦。", preload("res://assets/audio/voices/xiaoyi/x76.wav"))
 			else:
 				_show_notification("管道已解锁，可与其他已解锁管道联通")
 	if completed:
@@ -1695,7 +1705,7 @@ func finish_interaction(token: int, completed: bool) -> void:
 				current_objective = Objective.ACTIVATE_TERMINAL if _remaining_cleaners() == 0 else Objective.KILL_ENEMIES
 			&"workshop_origin":
 				if not workshop_seen and blueprint_known:
-					_show_monologue("原来是这样……把两段数字拼起来，就是完整的口令了！")
+					_show_monologue("原来是这样……把两段数字拼起来，就是完整的口令了！", preload("res://assets/audio/voices/xiaoyi/x77.wav"))
 				workshop_seen = true
 				game_menus.unlock_achievement("workshop_reader")
 	# Finish this event before enabling the world again (prevents input leaking).
@@ -1712,7 +1722,7 @@ func _resume_story(received_item: StringName) -> void:
 				_display_notification("")
 				var key := INPUT_BINDINGS.action_label(INPUT_BINDINGS.INVENTORY)
 				var hint := "制造台就在我醒来的地方！按 [%s] 打开背包就能看图纸啦。" % key
-				item_acquisition.dismissed.connect(_show_monologue.bind(hint, 6.0), CONNECT_ONE_SHOT)
+				item_acquisition.dismissed.connect(_show_monologue.bind(hint, preload("res://assets/audio/voices/xiaoyi/x79.wav"), 6.0), CONNECT_ONE_SHOT)
 			item_acquisition.present(received_item)
 
 func _setup_pulse_assembly_gate() -> void:
@@ -1871,7 +1881,7 @@ func _achievement_health_changed(health: int, _maximum: int) -> void:
 
 func _on_achievement_web_broken(_web: Area2D) -> void:
 	if game_menus.unlock_achievement("first_web") and not first_level_cleared:
-		_show_hit_monologue("哇！里面居然还藏着小蜘蛛！")
+		_show_hit_monologue("哇！里面居然还藏着小蜘蛛！", preload("res://assets/audio/voices/xiaoyi/x78.wav"))
 	_refresh_web_achievement()
 
 func _refresh_web_achievement(allow_unlock: bool = true) -> void:

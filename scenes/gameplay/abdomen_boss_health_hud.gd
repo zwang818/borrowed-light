@@ -26,6 +26,7 @@ var bold := FontVariation.new()
 var tactical_prompt := ""
 var _prompt_font := FontVariation.new()
 var _prompt_timer: Tween
+var _speech := AudioStreamPlayer.new()
 
 
 func configure(starting_health: int, capacity: int, threshold: int) -> void:
@@ -36,6 +37,10 @@ func configure(starting_health: int, capacity: int, threshold: int) -> void:
 
 
 func _ready() -> void:
+	_speech.volume_db = -2.0
+	_speech.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(_speech)
+	hidden.connect(_speech.stop)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_font.base_font = SPINE_HUD.FONT
 	_prompt_font.fallbacks = [SPINE_HUD.SPINE_THEME.default_font, preload("res://assets/fonts/lxgw_wenkai.ttf")]
@@ -48,14 +53,20 @@ func _ready() -> void:
 	visibility_tween.tween_property(self, "modulate:a", 1.0, 0.18)
 
 
-func set_tactical_prompt(text: String) -> void:
+func set_tactical_prompt(text: String, voice: AudioStream = null) -> void:
+	_speech.stop()
 	if is_instance_valid(_prompt_timer):
 		_prompt_timer.kill()
 	tactical_prompt = text
 	queue_redraw()
 	if not text.is_empty():
+		var duration := 2.8
+		if voice != null:
+			_speech.stream = voice
+			_speech.play()
+			duration = maxf(duration, voice.get_length() + 0.2)
 		_prompt_timer = create_tween()
-		_prompt_timer.tween_interval(2.8)
+		_prompt_timer.tween_interval(duration)
 		_prompt_timer.tween_callback(set_tactical_prompt.bind(""))
 
 

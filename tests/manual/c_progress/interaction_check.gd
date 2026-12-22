@@ -267,8 +267,11 @@ func run_checks() -> void:
 	check_line(level, "发射激光")
 	level.achievement_webs[0].apply_damage(1)
 	check_line(level, "发射激光")
-	await create_timer(3.2).timeout
+	var shot_voice := level.monologue.get_node("Speech") as AudioStreamPlayer
+	check(shot_voice.playing and shot_voice.stream.resource_path.ends_with("/x70.wav"), "First shot voice")
+	await create_timer(maxf(3.0, shot_voice.stream.get_length() + 0.2) + 0.2).timeout
 	check_line(level, "小蜘蛛")
+	check(level.monologue.get_node("Speech").stream.resource_path.ends_with("/x78.wav"), "Web voice follows first shot")
 	level._clear_monologue()
 	gun.request_fire(Vector2.RIGHT)
 	gun.release_charge(level.player.global_position + Vector2.RIGHT * 180)
