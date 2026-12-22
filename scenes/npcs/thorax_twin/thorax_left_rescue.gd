@@ -37,13 +37,23 @@ const GATE_LINES := [
 	[&"god", "先去左胸找左桥片吧。", preload("res://assets/audio/voices/deity/a26.wav")],
 	[&"god", "等等，小一……还有一件事。", preload("res://assets/audio/voices/deity/a27.wav")],
 	[&"xiaoyi", "怎么了？"],
-	[&"god", "胸腔里还徘徊着一些巡逻的家伙。", preload("res://assets/audio/voices/deity/a28.wav")],
-	[&"xiaoyi", "放心，我现在已经有武器了！"],
-	[&"god", "恐怕你组装的那些武器，伤不了它们。", preload("res://assets/audio/voices/deity/a29.wav")],
+	[&"god", "离开脊柱区域后，这里已经没有脊液可以补充了。"],
+	[&"xiaoyi", "那我的散弹岂不是用一发少一发？"],
+	[&"god", "没错。剩下的弹药省着点用，接下来尽量使用激光吧。"],
+	[&"xiaoyi", "嘿嘿，还好我把它也带上了！"],
+	[&"god", "不过，胸腔里还徘徊着一些巡逻的家伙。"],
+	[&"xiaoyi", "放心，我现在可是有两种武器了！"],
+	[&"god", "恐怕……无论是激光还是散弹，都伤不了它们。"],
 	[&"xiaoyi", "啊？那我要怎么过去？"],
 	[&"god", "留意附近的电闸，恢复供电产生的强光能驱散它们。", preload("res://assets/audio/voices/deity/a30.wav")],
 	[&"xiaoyi", "明白了，这次要借助光的力量！"],
 	[&"god", "嗯……小心些。", preload("res://assets/audio/voices/deity/a31.wav")],
+]
+const EMERGENCY_DRIP_LINES := [
+	[&"xiaoyi", "脊液已经耗尽了……怎么办？"],
+	[&"god", "发电罐里还有少量应急储液。"],
+	[&"god", "启动应急滴注，应该足够完成一次点火。"],
+	[&"xiaoyi", "呼……还好留了一手。"],
 ]
 const MAINFRAME_LINES := [
 	[&"xiaoyi", "两道光都亮了。咦？门没开……里面有什么在响。"],
@@ -136,6 +146,7 @@ var _cover_origin: Vector2
 var _cover_target: Vector2
 var _cover_clearance := CircleShape2D.new()
 var _talk_line := 0
+var _right_chest_lines: Array = []
 var _farewell_finished := false
 var _farewell_confirmed := false
 var _shutdown_finished := false
@@ -456,8 +467,9 @@ func _on_synced() -> void:
 	_begin_dialogue()
 
 
-func warn_about_mainframe() -> void:
-	if phase == Phase.COMPLETE and not is_dialogue_open():
+func speak_in_right_chest(lines: Array) -> void:
+	if phase == Phase.COMPLETE and not is_dialogue_open() and not lines.is_empty():
+		_right_chest_lines = lines
 		_begin_dialogue()
 
 
@@ -681,7 +693,7 @@ func _show_dialogue_line() -> void:
 func _lines() -> Array:
 	match phase:
 		Phase.GATE: return GATE_LINES
-		Phase.COMPLETE: return MAINFRAME_LINES
+		Phase.COMPLETE: return _right_chest_lines
 		Phase.INSPECT: return HELP_LINES
 		Phase.CLIMB: return CLIMB_LINES
 		Phase.TALK: return RESCUE_LINES

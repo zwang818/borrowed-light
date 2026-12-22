@@ -489,7 +489,7 @@ func advance_to(next: int, message: String, reach := 44.0) -> bool:
 func finish_conversation() -> bool:
 	if not rescue.is_dialogue_open():
 		return false
-	for i in 12:
+	for i in rescue._lines().size():
 		if not rescue.is_dialogue_open():
 			return true
 		await press(&"interact")

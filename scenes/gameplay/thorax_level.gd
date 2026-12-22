@@ -44,8 +44,10 @@ var status: NOTICE
 var ammo: AMMO
 var arrival_notice_left := 0.0
 var _next_notice := ""
+var _next_notice_speaker := ""
 var _next_notice_seconds := 5.0
 var _chip_hint_seen := false
+var _drip_hint_seen := false
 var transfer_pending := false
 var breaker_points: Dictionary[Marker2D, INTERACTION_POINT] = {}
 var baffle: INTERACTION_POINT
@@ -394,7 +396,8 @@ func _current_goal() -> String:
 	match SALVAGE.phase(save_data):
 		SALVAGE.PARTS_COLLECTED, SALVAGE.UNLOCKED: return "探索右胸区域"
 		SALVAGE.SEEK_MODULE, SALVAGE.COOLING, SALVAGE.COOLED: return "取得热工模块"
-		SALVAGE.MODULE, SALVAGE.FILLED: return "启动发电罐"
+		SALVAGE.MODULE: return "启动应急滴注" if player.pressure == 0 else "启动发电罐"
+		SALVAGE.FILLED: return "启动发电罐"
 		SALVAGE.RUNNING: return "操控吊臂移开挡板"
 		SALVAGE.MOVED, SALVAGE.CARRYING: return "取出并插入右桥片"
 		SALVAGE.READY: return "启动维护总机"
@@ -409,7 +412,7 @@ func _objective_label() -> String:
 		SALVAGE.SEEK_MODULE: return "检查热能交换器"
 		SALVAGE.COOLING: return "启动双罐冷却循环"
 		SALVAGE.COOLED: return "取出热工模块"
-		SALVAGE.MODULE: return "注入一格脊液" if player.pressure > 0 else "使用应急滴注"
+		SALVAGE.MODULE: return "注入一格脊液" if player.pressure > 0 else ("启动应急滴注" if _drip_hint_seen else "检查发电罐")
 		SALVAGE.FILLED: return "热工模块点火"
 		SALVAGE.RUNNING: return "操纵检修吊臂"
 		SALVAGE.MOVED: return "取出右桥片"
@@ -434,7 +437,7 @@ func _advance_right(next: String) -> bool:
 	if next == SALVAGE.READY:
 		status.hide()
 		_next_notice = ""
-		left_rescue.warn_about_mainframe()
+		left_rescue.speak_in_right_chest(left_rescue.MAINFRAME_LINES)
 	else:
 		_show_salvage_notice()
 	return true
@@ -457,8 +460,9 @@ func _use_objective() -> void:
 		SALVAGE.PARTS_COLLECTED:
 			if not _chip_hint_seen:
 				_chip_hint_seen = true
-				_show_notice("这台装置好像需要一枚启动芯片……", 2.5)
+				_show_notice("这台装置好像需要一枚启动芯片……", 2.5, "小一")
 				_next_notice = "对了，从回流清运机残骸里拆下的那枚，插进去试试吧。"
+				_next_notice_speaker = "小一"
 				_next_notice_seconds = 4.0
 				return
 			arrival_notice_left = 0.0
@@ -476,6 +480,13 @@ func _use_objective() -> void:
 			if _advance_right(SALVAGE.MODULE):
 				item_acquisition.present(ITEMS.THERMAL_MODULE)
 		SALVAGE.MODULE:
+			if player.pressure == 0 and not _drip_hint_seen:
+				_drip_hint_seen = true
+				arrival_notice_left = 0.0
+				_next_notice = ""
+				status.hide()
+				left_rescue.speak_in_right_chest(left_rescue.EMERGENCY_DRIP_LINES)
+				return
 			var before: int = player.pressure
 			player.pressure = maxi(0, before - 1)
 			if not _advance_right(SALVAGE.FILLED):
@@ -615,7 +626,7 @@ func _physics_process(delta: float) -> void:
 		switch_prompt.hide()
 	arrival_notice_left = maxf(0.0, arrival_notice_left - delta)
 	if arrival_notice_left == 0.0 and not _next_notice.is_empty():
-		_show_notice(_next_notice, _next_notice_seconds)
+		_show_notice(_next_notice, _next_notice_seconds, _next_notice_speaker)
 	status.visible = arrival_notice_left > 0.0 and not player.is_dead and not escort_cover
 
 
@@ -743,6 +754,7 @@ func _reset_breaker() -> void:
 
 func _show_notice(message: String, seconds := 3.0, speaker := "") -> void:
 	_next_notice = ""
+	_next_notice_speaker = ""
 	status.label.text = message
 	status.label.visible = speaker.is_empty()
 	if speaker.is_empty():
@@ -787,7 +799,11 @@ func _show_salvage_notice() -> void:
 		SALVAGE.SEEK_MODULE: _show_notice("发电罐需要热工模块才能点火。去下方的热能交换器找找。", 5.0)
 		SALVAGE.COOLING: _show_notice("热工模块过热。到左侧的双罐装置启动冷却循环。", 5.0)
 		SALVAGE.COOLED: _show_notice("冷却完成。回到热能交换器取出热工模块。", 5.0)
-		SALVAGE.MODULE: _show_notice("到吊臂工作台右侧的发电罐注入脊液。")
+		SALVAGE.MODULE:
+			if player.pressure == 0:
+				_show_notice("到吊臂工作台右侧的发电罐启动应急滴注。")
+			else:
+				_show_notice("到吊臂工作台右侧的发电罐注入脊液。")
 		SALVAGE.FILLED: _show_notice("发电罐已注满。在罐前使用热工模块点火。")
 		SALVAGE.RUNNING: _show_notice("供能正常。返回控制台操纵吊臂，移开封锁板。")
 		SALVAGE.MOVED: _show_notice("挡板已移开。到吊臂左侧取右桥片。")
