@@ -26,6 +26,10 @@ func run() -> void:
 			await process_frame
 			var ok: bool = story.visible and story.label.text == entry[1] and story.speaker.text.ends_with("：")
 			ok = ok and story.panel.position.x >= 0 and story.panel.get_rect().end.x < story.next_button.position.x
+			if chapter == 2:
+				story._process(0.7)
+				var clip := ["twin_switch", "twin_lift", "twin_joint", "twin_grip"][index] as String
+				ok = ok and story.motion_sound.playing and story.motion_sound.stream.resource_path.ends_with(clip + ".wav")
 			if chapter in [2, 6]:
 				ok = ok and story.shot.texture != null and not story.sequence.visible
 			else:
@@ -44,7 +48,7 @@ func run() -> void:
 					quit(1)
 					return
 		view.close_dialogue()
-		if view.is_open() or story.sequence.tex != null or story.shot.texture != null:
+		if view.is_open() or story.motion_sound.playing or story.sequence.tex != null or story.shot.texture != null:
 			quit(1)
 			return
 	var inset := CLIP.new()

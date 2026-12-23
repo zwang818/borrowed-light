@@ -50,8 +50,26 @@ func check_bridge(pickup: Vector2, item: StringName) -> bool:
 	await press(&"interact")
 	if item == ITEMS.LEFT_BRIDGE:
 		var rescue = chest.left_rescue
+		var dark_tick := -1
+		var flashed := false
 		for tick in 400:
+			if rescue.twin._flash > 0.0:
+				flashed = true
+			if rescue.core_extinguished and dark_tick < 0:
+				dark_tick = tick
+				if not expect(rescue._chamber.is_door_closed() and not rescue._cabinet.is_unlocked(), "Lock before power loss"):
+					return false
+				paused = true
+				var elapsed: float = rescue._seal_elapsed
+				for frame in 6:
+					await physics_frame
+				paused = false
+				if not expect(rescue._seal_elapsed == elapsed, "Pause holds the shutdown"):
+					return false
 			if rescue.phase == rescue.Phase.TAKE_BRIDGE:
+				if not expect(flashed and dark_tick >= 0 and tick - dark_tick >= 2 * Engine.physics_ticks_per_second
+						and not rescue._motor.playing and chest.player.controls_enabled, "Final pulse and silence before release"):
+					return false
 				break
 			await physics_frame
 		if not expect(rescue.phase == rescue.Phase.TAKE_BRIDGE and not rescue.has_left_bridge and not paused, "Seal only opens cabinet"):

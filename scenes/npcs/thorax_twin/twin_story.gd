@@ -15,10 +15,19 @@ var panel := PanelContainer.new()
 var speaker := Label.new()
 var label := Label.new()
 var next_button := Button.new()
+var motion_sound := AudioStreamPlayer.new()
+# Page-local time in seconds, matching the lever, lift, reaching arms and grip.
+const MOTION := [
+	[0.66, preload("res://assets/audio/journey_mechanics/twin_switch.wav"), -17.0],
+	[0.20, preload("res://assets/audio/journey_mechanics/twin_lift.wav"), -13.0],
+	[0.28, preload("res://assets/audio/journey_mechanics/twin_joint.wav"), -12.0],
+	[0.04, preload("res://assets/audio/journey_mechanics/twin_grip.wav"), -9.0],
+]
 
 
 func _ready() -> void:
 	color = Color("040710")
+	add_child(motion_sound)
 	add_child(stage)
 	stage.size = FRAME
 	stage.clip_contents = true
@@ -83,6 +92,7 @@ func _center() -> void:
 
 
 func stop() -> void:
+	motion_sound.stop()
 	sequence.stop()
 	hide()
 	set_process(false)
@@ -92,7 +102,14 @@ func stop() -> void:
 
 
 func _process(delta: float) -> void:
+	var previous := shot.t
 	shot.t = minf(shot.t + delta, DURATIONS[shot.page])
+	if shot.page < MOTION.size():
+		var cue: Array = MOTION[shot.page]
+		if previous < cue[0] and shot.t >= cue[0]:
+			motion_sound.stream = cue[1]
+			motion_sound.volume_db = cue[2]
+			motion_sound.play()
 	shot.queue_redraw()
 	if shot.t >= DURATIONS[shot.page]:
 		set_process(false)
