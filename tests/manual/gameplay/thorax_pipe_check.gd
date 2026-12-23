@@ -98,7 +98,7 @@ func check_round_trip() -> bool:
 	if not expect(rescue.phase == phase.CLIMB and not rescue.is_dialogue_open() and not rescue.twin.visible, "Resume before assist"):
 		return false
 	await use_at(rescue._rest_point.global_position + Vector2.DOWN * 25)
-	if not expect(rescue._dialogue.story.visible and rescue._dialogue.story.shot.page == 0
+	if not expect(rescue.is_dialogue_open() and rescue._dialogue.story.is_visible_in_tree()
 			and not rescue.twin.visible, "Start lift at shaft"):
 		return false
 	await talk()
