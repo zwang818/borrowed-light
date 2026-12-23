@@ -68,7 +68,11 @@ func check_round_trip() -> bool:
 					and rescue.phase == phase.UNCOVER, "Early " + id):
 				return false
 			if id == "LeftNearSwitch":
-				if not expect(has_line("嘿嘿，果然怕光！", "x80"), "First left breaker"):
+				if not expect(not chest._left_retreat_seen and not has_line("嘿嘿，果然怕光！", "x80"), "Switch alone must not trigger the line"):
+					return false
+				var cleaner = chest.night_encounter.cleaner
+				if not expect(await PANEL_INPUTS.wait_until(self, func(): return cleaner.get_encounter_state() == cleaner.RETREAT, 300)
+						and has_line("嘿嘿，果然怕光！", "x80"), "First actual left retreat triggers the line"):
 					return false
 			elif not expect(chest.status.label.visible and not chest._transmission.visible, "Later breaker"):
 				return false
@@ -111,7 +115,7 @@ func check_round_trip() -> bool:
 	if not expect(rescue.phase == phase.CLIMB and not rescue.is_dialogue_open() and not rescue.twin.visible, "Resume before assist"):
 		return false
 	await use_at(rescue._rest_point.global_position + Vector2.DOWN * 25)
-	if not expect(rescue._dialogue.illustration.visible and rescue._dialogue.illustration.powered
+	if not expect(rescue.is_dialogue_open() and rescue._dialogue.story.is_visible_in_tree()
 			and not rescue.twin.visible, "Start lift at shaft"):
 		return false
 	await talk()
@@ -129,8 +133,8 @@ func check_round_trip() -> bool:
 			return false
 		rescue.restore_snapshot({"phase": "ESCORT"})
 		await use_at(breaker.global_position)
-		return expect(chest.lighting.is_switch_on("p3_left_near_switch") and breaker.get_node("Breaker/PowerWindow").visible
-			and not chest.lighting.can_pull_switch("p3_left_near_switch"), "Independent switch shares west lighting")
+		return expect(chest.lighting.is_switch_on(breaker.object_id) and breaker.get_node("Breaker/PowerWindow").visible
+			and chest.lighting.can_pull_switch("p3_left_near_switch"), "Backup leaves the near handle ready")
 	if not await save_and_continue(SAVE.THORAX):
 		return false
 	chest = current_scene

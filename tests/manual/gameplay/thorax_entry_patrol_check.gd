@@ -43,6 +43,26 @@ func check_patrol(room: Node2D) -> bool:
 			return false
 	if room.left_rescue.phase != room.left_rescue.Phase.GATE:
 		return false
+	# The upper patrol follows the player down to the middle breaker.
+	var upper = encounter.blocker
+	var middle = room.map.get_node("Markers/LeftNearSwitch")
+	upper.global_position = middle.global_position + Vector2(-48, 40)
+	if not encounter.clock.pull(middle.object_id):
+		return false
+	for tick in roundi(1.3 * Engine.physics_ticks_per_second):
+		await physics_frame
+	if upper.get_encounter_state() != upper.RETREAT:
+		push_error("Middle lamps did not repel the upper cleaner")
+		return false
+	for tick in 4 * Engine.physics_ticks_per_second:
+		await physics_frame
+	if upper.get_encounter_state() != upper.WAITING:
+		push_error("Upper cleaner did not stay sheltered under middle lamps")
+		return false
+	print("MIDDLE_BREAKER_UPPER_RETREAT_PASS")
+	room.lighting.reset_timed_switches()
+	for tick in 3 * Engine.physics_ticks_per_second:
+		await physics_frame
 	for circuit in actors:
 		if not encounter.clock.pull(circuit):
 			push_error("Could not switch on %s" % circuit)

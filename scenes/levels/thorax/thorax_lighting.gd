@@ -107,9 +107,9 @@ func switch_near(world_position: Vector2) -> Marker2D:
 			return null
 	return chosen
 
-# Two handles on the west deck share one light circuit and cooldown.
+# A handle owns its timer. Its optional circuit metadata identifies the shared lamp zone.
 func circuit_id(marker: Marker2D) -> String:
-	return marker.get_meta("circuit", marker.object_id)
+	return marker.object_id
 
 func pull_switch(world_position: Vector2) -> bool:
 	var marker := switch_near(world_position)
@@ -136,12 +136,14 @@ func register_timed_switch(switch_id: String) -> void:
 	if _timed_switches.has(switch_id):
 		return
 	for marker in _switches:
-		if marker.object_id == switch_id:
-			_timed_switches[switch_id] = marker
-			timed_clock.register(StringName(switch_id))
-			if _active.has(switch_id):
-				timed_clock.pull(StringName(switch_id))
-			return
+		if marker.get_meta("circuit", marker.object_id) != switch_id:
+			continue
+		var id: String = marker.object_id
+		_timed_switches[id] = marker
+		timed_clock.register(id, switch_id)
+		if _active.has(id):
+			timed_clock.pull(id)
+
 
 func reset_timed_switches() -> void:
 	timed_clock.reset()
@@ -151,12 +153,10 @@ func reset_timed_switches() -> void:
 
 
 func _set_warning_flash(marker: Marker2D, brightness: float) -> void:
-	var window: Polygon2D = marker.get_node("Breaker/PowerWindow")
-	if is_equal_approx(window.self_modulate.a, brightness):
+	marker.get_node("Breaker/PowerWindow").self_modulate.a = brightness
+	var zone := StringName(marker.get_meta("circuit", marker.object_id))
+	if timed_clock.light_source(zone) != marker.object_id:
 		return
-	for handle in _switches:
-		if circuit_id(handle) == marker.object_id:
-			handle.get_node("Breaker/PowerWindow").self_modulate.a = brightness
 	for fixture in _circuits[marker.linked_ids[0]]:
 		fixture.set_warning_brightness(brightness)
 
@@ -168,16 +168,36 @@ func _on_timed_phase_changed(switch_id: StringName, phase: int) -> void:
 	else:
 		_active.erase(id)
 	_refresh()
-	switch_timing_changed.emit(switch_id, phase)
+	var zone := StringName(_timed_switches[id].get_meta("circuit", id))
+	var source := timed_clock.light_source(zone)
+	if source == switch_id or not is_switch_on(source):
+		switch_timing_changed.emit(zone, timed_clock.phase(source))
 
 func is_switch_on(switch_id: String) -> bool:
 	return _active.has(switch_id)
 
 
 func circuit_covers(switch_id: StringName, foot: Vector2) -> bool:
+	if _zone_covers(switch_id, foot):
+		return true
+	return switch_id == &"p3_left_far_switch" and _zone_covers(&"p3_left_near_switch", foot)
+
+
+# The upper cleaner can chase into the middle lamps. Keep its pipe warning
+# tied to the last light that will go out over the mouth.
+func pipe_light_source(zone: StringName, mouth: Vector2) -> StringName:
+	var source := timed_clock.light_source(zone)
+	if zone == &"p3_left_far_switch" and _zone_covers(&"p3_left_near_switch", mouth):
+		var other := timed_clock.light_source(&"p3_left_near_switch")
+		if not is_switch_on(source) or timed_clock.seconds_remaining(other) > timed_clock.seconds_remaining(source):
+			return other
+	return source
+
+
+func _zone_covers(switch_id: StringName, foot: Vector2) -> bool:
 	# Only live breaker-fed lamp footprints count, never player or decorative lights.
 	var id := String(switch_id)
-	if not is_switch_on(id) or not _timed_switches.has(id):
+	if not is_switch_on(timed_clock.light_source(switch_id)) or not _timed_switches.has(id):
 		return false
 	var marker: Marker2D = _timed_switches[id]
 	for lamp in _circuits[marker.linked_ids[0]]:
@@ -208,8 +228,13 @@ func _refresh() -> void:
 	_ambient.color = ambient
 	_beacon_material.set_shader_parameter("ambient_steel", Vector3(ambient.r, ambient.g, ambient.b))
 	for marker in _switches:
-		var on := is_switch_on(circuit_id(marker))
+		var on := is_switch_on(marker.object_id)
 		if not marker.has_meta("circuit"):
+			var lit := is_switch_on(timed_clock.light_source(marker.object_id))
+			if not _timed_switches.has(marker.object_id):
+				for handle in _switches:
+					if handle.get_meta("circuit", "") == marker.object_id and is_switch_on(handle.object_id):
+						lit = true
 			for fixture in _circuits[marker.linked_ids[0]]:
-				fixture.set_powered(on, not _inspection)
+				fixture.set_powered(lit, not _inspection)
 		marker.get_node("Breaker").set_powered(on)

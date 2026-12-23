@@ -24,6 +24,7 @@ var frame := 0
 var _clock: CLOCK
 var _circuit: StringName
 var _resident: Node2D
+var _source_at: Callable
 var _muted := false
 var _audio := AudioStreamPlayer2D.new()
 var _overlay := Sprite2D.new()
@@ -49,10 +50,11 @@ func _ready() -> void:
 	_overlay.texture = _sheet
 
 
-func bind_circuit(clock: CLOCK, circuit: StringName, actor: Node2D = null) -> void:
+func bind_circuit(clock: CLOCK, circuit: StringName, actor: Node2D, source_at: Callable) -> void:
 	_clock = clock
 	_circuit = circuit
 	_resident = actor
+	_source_at = source_at
 	reset_warning()
 	_muted = false
 
@@ -63,7 +65,7 @@ func reset_warning() -> void:
 	_shake = 0
 	clip = &""
 	frame = 0
-	_muted = _clock != null and _clock.phase(_circuit) in [CLOCK.Phase.LIT,CLOCK.Phase.WARNING]
+	_muted = _clock != null and _clock.phase(_source_at.call(_circuit, global_position)) in [CLOCK.Phase.LIT,CLOCK.Phase.WARNING]
 	_overlay.hide()
 	_audio.stop()
 	queue_redraw()
@@ -80,13 +82,14 @@ func set_warning(active: bool) -> void:
 func _physics_process(delta: float) -> void:
 	if _clock == null:
 		return
-	var phase := _clock.phase(_circuit)
+	var source: StringName = _source_at.call(_circuit, global_position)
+	var phase := _clock.phase(source)
 	if phase in [CLOCK.Phase.READY,CLOCK.Phase.COOLDOWN]:
 		_muted = false
 	var occupied: bool = _resident == null or _resident.get_encounter_state() == &"waiting"
 	if phase == CLOCK.Phase.WARNING and not _muted and occupied:
 		# Sample the real circuit, including a partial warning restored from a save.
-		var time := clampf(CLOCK.WARNING_SECONDS - _clock.seconds_remaining(_circuit) + 0.00001,0.0,2.99999)
+		var time := clampf(CLOCK.WARNING_SECONDS - _clock.seconds_remaining(source) + 0.00001,0.0,2.99999)
 		var stage := floori(time)
 		var next: StringName = [&"pipe_red_eyes",&"pipe_warning",&"pipe_ready"][stage]
 		_present(next, time - stage)
