@@ -77,7 +77,7 @@ func check_unassembled_approach() -> bool:
 	var along := line.global_transform.x.normalized()
 	stand(line.to_global(Vector2(-60.0, 0.0)))
 	await physics_frame
-	if not expect(story.status_label.text != story.SCATTER_GATE_HINT,
+	if not expect(not story.transmission.visible,
 			"The assembly hint must wait until the player touches the red line"):
 		return false
 	Input.action_press(MOVE_ACTIONS[0], along.x)
@@ -91,11 +91,11 @@ func check_unassembled_approach() -> bool:
 			and hero.is_on_wall(), "Owning the blueprint without assembling it must leave a physical barrier at the red line"):
 		return false
 	await process_frame
-	if not expect(story.status_notice.visible and story.status_label.text == story.SCATTER_GATE_HINT and not paused,
+	if not expect(story.transmission.visible and story.transmission._message == story.SCATTER_GATE_HINT and not paused,
 			"Contact with the red line must show the assembly hint without pausing"):
 		return false
 	stand(line.to_global(Vector2(-60.0, 0.0)))
-	if not expect(await until(func(): return not story.status_notice.visible, 270),
+	if not expect(await until(func(): return not story.transmission.visible, 270),
 			"The assembly hint must clear after the player leaves the red line"):
 		return false
 	# Recreate a journey saved beyond the red line before it had a barrier.
@@ -117,6 +117,10 @@ func enter_encounter() -> bool:
 	var marker: Marker2D = encounter.get_node("Second/Spawn")
 	var along: Vector2 = encounter.second.global_transform.x.normalized()
 	var camera: Camera2D = story.get_node("Camera2D")
+	stand(story.checkpoint_beacons[FLOW.BLUEPRINT_CHECKPOINT].global_position + along * 30.0)
+	if not expect(await until(func(): return story.transmission.visible and story.transmission._message == story.DECK_GUIDE[0], 360)
+			and not encounter.story_active, "Warn about towers at the checkpoint before combat"):
+		return false
 	stand(marker.global_position - along * 120.0)
 	await physics_frame
 	await physics_frame
@@ -152,9 +156,8 @@ func enter_encounter() -> bool:
 			"The camera must follow without jumping backward while the player walks across the boundary"):
 		return false
 	await process_frame
-	if not expect(not encounter.panel.visible and story.status_notice.visible
-			and story.status_label.text == "清理甲板哨机 · 剩余 5",
-			"Formal Valve2 encounter must render its prompt in the shared top-center notice instead of the top-left debug panel"):
+	if not expect(not encounter.panel.visible and not story.status_notice.visible and story.transmission.visible,
+			"The framed briefing continues across the deck boundary without a sentry counter"):
 		return false
 	return expect(encounter.map == story.map and encounter.hero == hero
 		and hero.health == 2 and hero.pressure == 2 and hero.selected_mode == hero.AttackMode.SCATTER,
@@ -186,10 +189,37 @@ func take_shelter() -> bool:
 	return expect(false, "No live Valve2 cover offered a walkable spot during suction")
 
 
+func wait_for_arrival_line(speaker: String, message: String) -> bool:
+	var panel = story.transmission
+	return expect(await until(func(): return panel.visible and panel._name == speaker and panel._message == message, 900)
+		and not story.status_notice.visible and not story.boss_intro.visible and not encounter.barrage_health_bar.visible,
+		"Expected only the arrival dialogue: " + message)
+
+
 func clear_sentries_and_watch_entry() -> bool:
 	var sentries := deck_sentries()
 	if not expect(sentries.size() == SENTRY_IDS.size() and encounter.live_ids.size() == SENTRY_IDS.size(),
 			"The encounter must own five live upper-deck sentries"):
+		return false
+	for index in [1, 2]:
+		if not expect(await until(func(): return story.transmission._message == story.DECK_GUIDE[index], 300)
+				and story.transmission.visible and story.transmission._name == "神明"
+				and not story.status_notice.visible and hero.controls_enabled, "Deck advice plays in order during combat"):
+			return false
+	if not expect(await until(func(): return not story.transmission.visible, 330), "The deck briefing ends"):
+		return false
+	hero.pressure = 0
+	await process_frame
+	await process_frame
+	if not expect(not story.transmission.visible and not story.boss_intro.visible, "Empty ammo must not repeat the briefing"):
+		return false
+	var offset: Vector2 = hero.get_node("CollisionShape2D").global_position - hero.global_position
+	stand(encounter.scatter_stations[1].global_position - offset)
+	if not expect(await until(func(): return story.status_label.text.begins_with("补压 "), 24)
+			and not story.transmission.visible, "Deck refill progress must replace the guide"):
+		return false
+	if not expect(await until(func(): return hero.pressure == encounter.starting_pressure, 120),
+			"The deck station should refill the empty arm"):
 		return false
 	for id in SENTRY_IDS:
 		var sentry = sentries[id]
@@ -204,13 +234,28 @@ func clear_sentries_and_watch_entry() -> bool:
 		return false
 	if not take_shelter():
 		return false
+	if not await wait_for_arrival_line("小一", "嗯？甲板下面有什么声音……"):
+		return false
+	if not await wait_for_arrival_line("神明", "小一，快躲到阀体后面！别被吸进去！"):
+		return false
 	if not expect(await until(func(): return encounter.stage == encounter.Stage.CLIMB, 590),
 			"Hiding behind a valve did not let the player survive suction"):
 		return false
 	if not expect(encounter.sentry_wreck_intake.remaining_count() == 0 and not encounter.barrage_health_bar.visible,
 			"Entry must consume the sentry wrecks before showing Boss health"):
 		return false
-	return expect(await until(assembled, 2100) and barrage.health == 30 and barrage.maximum_health == 30
+	if not await wait_for_arrival_line("小一", "诶？是之前那个大家伙！"):
+		return false
+	if not await wait_for_arrival_line("神明", "小心，它这次的样子有些不对劲。"):
+		return false
+	if not await wait_for_arrival_line("小一", "嗯！我会小心的！"):
+		return false
+	if not expect(await until(assembled, 2100), "The health bar should follow the reply"):
+		return false
+	await process_frame
+	await process_frame
+	return expect(not story.transmission.visible and encounter.chase_health_hud.tactical_prompt == story.RADIO.BARRAGE
+		and barrage.health == 30 and barrage.maximum_health == 30
 		and story._current_goal() == "击败回流清运机"
 		and barrage.pattern == &"sweep" and hero.controls_enabled and not story.exit_gate.is_open
 		and chase_valves_restored()
@@ -239,17 +284,22 @@ func break_first_valve() -> bool:
 	await process_frame
 	await process_frame
 	if not expect(locked_on_valve and encounter.chase_health_hud.visible
-			and encounter.chase_health_hud.tactical_prompt == "神明：小一，退到下一段。"
-			and not story.status_notice.visible, "The valve warning appears only in the Boss HUD prompt slot"):
+			and encounter.chase_health_hud.tactical_prompt in ["", story.RADIO.BARRAGE]
+			and not story.status_notice.visible, "The valve warning does not add a retreat call"):
 		return false
 	var fired_at_valve := await until(func(): return barrage.demolishing and barrage.state == &"head_attack", 120)
 	await process_frame
 	await process_frame
-	if not expect(fired_at_valve and encounter.chase_health_hud.tactical_prompt == "神明：小一，退到下一段。",
-			"The valve warning keeps the same line through the launch"):
+	if not expect(fired_at_valve and encounter.chase_health_hud.tactical_prompt in ["", story.RADIO.BARRAGE],
+			"The launch does not add a retreat call"):
+		return false
+	if not expect(await until(func(): return barrage.state == &"advance_warning", 2700)
+			and await check_caption(story.RADIO.RETREAT[0]), "The first advance warns the player before movement"):
 		return false
 	var advanced := await until(func(): return barrage.chase_segment == 1 and barrage.state == &"rest", 2700)
 	encounter.chase_valve_hit.disconnect(count_hit)
+	if not await check_caption(""):
+		return false
 	return expect(advanced and damage_steps == [1, 0] and encounter.chase_valve_health(0) == 0
 		and not encounter.cover_is_live(encounter.chase_valves[0]) and not hero.is_dead,
 		"Two real fireball impacts must break the first live valve and advance the row once; got %s" % [damage_steps])
@@ -406,8 +456,9 @@ func check_scatter_refill_hint() -> bool:
 		return false
 	await process_frame
 	await process_frame
-	if not expect(hud.refill_status == encounter.EMPTY_SCATTER_HINT and not hud.tactical_prompt.is_empty(),
-			"Running out of scatter immediately adds the refill guidance beside active combat advice"):
+	if not expect(hud.refill_status.is_empty() and not hud.tactical_prompt.contains("补给")
+			and not story.transmission.visible,
+			"Running out during the boss must not repeat the deck refill guide"):
 		return false
 	var foot_offset: Vector2 = hero.get_node("CollisionShape2D").global_position - hero.global_position
 	stand(encounter.scatter_stations[1].global_position - foot_offset)
@@ -492,6 +543,12 @@ func clear_the_advance() -> bool:
 	return false
 
 
+func check_caption(line: String, ticks := 5) -> bool:
+	var hud = encounter.chase_health_hud
+	return expect(await until(func(): return hud.tactical_prompt == line, ticks)
+		and hud.visible and not story.transmission.visible, "Missing barrage caption: " + line)
+
+
 func defeat_barrage() -> bool:
 	# Shorten the damage grind using the same hit interface as pulse and scatter.
 	# The real Boss timers, copper targeting and completion signals still run.
@@ -503,15 +560,21 @@ func defeat_barrage() -> bool:
 				"Could not reach %s rest: state=%s form=%s hp=%d player_dead=%s segment=%d" %
 				[form, barrage.state, barrage.pattern, barrage.health, hero.is_dead, barrage.chase_segment]):
 			return false
+		if index > 0 and not await check_caption([story.RADIO.LOCKS, story.RADIO.LASER][index - 1], 160):
+			return false
 		if not expect(damage_body_to(floor_hp) and not barrage.has_live_core() and not story.exit_gate.is_open
 				and hud_progress(floor_hp, index, -1),
 				"%s must keep copper and the exit closed when the body first reaches %d HP" % [form, floor_hp]):
+			return false
+		if index == 2 and not await check_caption(story.RADIO.LAST_CORE):
 			return false
 		if not expect(await wait_for_barrage(func(): return barrage.has_live_core(), 1800)
 				and barrage.pattern == form and barrage.state == &"open" and barrage.chase_core_health == 2
 				and hud_progress(floor_hp, index, index),
 				"%s must expose a separate 2 HP copper core after firing; got %s player_dead=%s" %
 				[form, barrage.state, hero.is_dead]):
+			return false
+		if index < 2 and not await check_caption([story.RADIO.CORE, story.RADIO.SECOND_CORE][index]):
 			return false
 		var bank: int = barrage.active_core
 		var point: Vector2 = barrage.bank_points[bank]
@@ -534,6 +597,10 @@ func defeat_barrage() -> bool:
 		if not expect(barrage.hit_bank(bank, true, 1, 0, point, Vector2.UP) == 1
 				and hud_progress(floor_hp, index + 1, -1),
 				"The second hit did not destroy the %s copper core" % form):
+			return false
+		if index == 0 and not await check_caption(story.RADIO.BROKEN):
+			return false
+		if index == 2 and not await check_caption(story.RADIO.FINISH):
 			return false
 		print("SPINE_HAULER_SECOND_COPPER_PASS form=%s body=%d copper=2->1->0 exit=%s" %
 			[form, floor_hp, story.exit_gate.is_open])
@@ -596,6 +663,14 @@ func finish_barrage() -> bool:
 
 
 func check_saved_exit() -> bool:
+	if not expect(story.transmission.visible and story.transmission._name == "神明"
+			and story.transmission._message.contains("启动芯片"), "Victory should lead to the wreck"):
+		return false
+	story._interact("HaulerSalvage")
+	story.item_acquisition.dismiss()
+	if not expect(story.transmission.visible and story.transmission._name == "小一"
+			and story.transmission._message == "找到了！先收好，说不定后面能派上用场。", "Picking up the chip should not imply it opens the chest gate"):
+		return false
 	var wreck_at: Vector2 = story.anchor("HaulerSalvage")
 	var saved := SAVE.read_save(save_path)
 	var valve_count: int = story.state.hauler_second_valves

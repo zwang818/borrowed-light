@@ -741,15 +741,17 @@ func _show_monologue(message: String, voice: AudioStream, seconds := 5.0, overla
 	monologue.present(speaker, message)
 	monologue.reset_size()
 	monologue.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_KEEP_SIZE, 16)
-	var speech := AudioStreamPlayer.new()
-	speech.name = "Speech"
-	speech.stream = voice
-	speech.volume_db = -2.0
-	monologue.add_child(speech)
-	monologue.hidden.connect(speech.stop)
-	speech.play()
+	if voice != null:
+		var speech := AudioStreamPlayer.new()
+		speech.name = "Speech"
+		speech.stream = voice
+		speech.volume_db = -2.0
+		monologue.add_child(speech)
+		monologue.hidden.connect(speech.stop)
+		speech.play()
+		seconds = maxf(seconds, voice.get_length() + 0.2)
 	var timer := monologue.create_tween()
-	timer.tween_interval(maxf(seconds, voice.get_length() + 0.2))
+	timer.tween_interval(seconds)
 	timer.tween_callback(monologue.queue_free)
 	return timer
 

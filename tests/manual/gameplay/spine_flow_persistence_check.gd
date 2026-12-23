@@ -83,15 +83,15 @@ func run() -> void:
 			"Cancelling assembly leaves the arm locked")
 		workshop.flow_path = PATH + "/journey.json"
 		submit_blueprint(workshop)
-		workshop.interaction_sheet._advance_or_finish()
-		workshop.interaction_sheet._advance_or_finish()
+		for page in 3:
+			workshop.craft_dialogue._advance()
 		check(not paused and not workshop.flow_state.assembled and not workshop.player.scatter_unlocked,
 			"A failed save leaves assembly available to retry")
 		check(not workshop.game_menus.achievements.has("spine_scatter_assembled"), "Cancelled or rolled back assembly grants no achievement")
 		workshop.flow_path = PATH
 		submit_blueprint(workshop)
-		workshop.interaction_sheet._advance_or_finish()
-		workshop.interaction_sheet._advance_or_finish()
+		for page in 3:
+			workshop.craft_dialogue._advance()
 		check(not paused and workshop.flow_state.assembled and workshop.player.scatter_unlocked
 			and workshop.player.selected_mode == workshop.player.AttackMode.SCATTER
 			and workshop.player.inspection_remaining > 0.0 and workshop.player.pressure == 0,
@@ -107,11 +107,12 @@ func run() -> void:
 		check(is_equal_approx(visual.arm_nodes[0].rotation, left_angle)
 			and absf(angle_difference(visual.arm_nodes[1].rotation, right_angle)) > 0.5,
 			"The inspection animation lifts the scatter arm")
-		check(workshop.notify_bg.visible and workshop.notify_label.text == "按 [R] 切换攻击手臂。",
-			"The top notice first explains how to switch attack arms")
-		var font: Font = workshop.notify_label.get_theme_font("font")
-		for character in str(workshop.notify_label.text):
-			check(font.has_char(character.unicode_at(0)), "The HUD font covers the switch reminder character " + character)
+		var guide = workshop.monologue
+		check(not workshop.notify_bg.visible and guide.visible and guide._name == "小一"
+			and guide._message == "可以按[R]切换手臂",
+			"Xiaoyi explains switching arms")
+		for character in str(guide._message):
+			check(guide.FONT.has_char(character.unicode_at(0)), "Missing guide glyph " + character)
 		var assembled := SAVE.read_save(PATH)
 		check(assembled.get("scatter_unlocked", false) and assembled.get("spine_flow", {}).get("assembled", false),
 			"Assembly writes the unlock without a shot")
@@ -127,19 +128,24 @@ func run() -> void:
 		var original_scale := Engine.time_scale
 		Engine.time_scale = 5.0
 		await create_timer(4.2).timeout
-		check(workshop.notify_bg.visible and workshop.notify_label.text == "散弹装置有弹量限制，补充弹量需要前往脊液补能处。",
-			"The limited-ammo and refill reminder follows the switch reminder")
-		for character in str(workshop.notify_label.text):
-			check(font.has_char(character.unicode_at(0)), "The HUD font covers the refill reminder character " + character)
+		var reply = workshop.monologue
+		check(not is_instance_valid(guide) and not workshop.notify_bg.visible
+			and is_instance_valid(reply) and reply.visible and reply._name == "神明"
+			and reply._message == "还记得脊柱里流动的那些液体吗？那就是你右臂的弹药。",
+			"The deity explains the cost of each shot")
 		await create_timer(5.1).timeout
-		check(workshop.notify_bg.visible and workshop.notify_label.text == "请通过管道返回",
-			"The persistent return reminder follows the two assembly notices")
+		var reminder = workshop.monologue
+		check(not is_instance_valid(reply) and not workshop.notify_bg.visible
+			and is_instance_valid(reminder) and reminder.visible and reminder._name == "神明"
+			and reminder._message == workshop.REFILL_GUIDE,
+			"The deity follows with the return and refill reminder")
+		await create_timer(4.1).timeout
+		check(not is_instance_valid(reminder) and workshop.notify_bg.visible and workshop.notify_label.text == "请通过管道返回",
+			"The return banner follows the deity's transmission")
 		await create_timer(11.0).timeout
 		Engine.time_scale = original_scale
 		check(workshop.notify_bg.visible and workshop.notify_label.text == "请通过管道返回",
-			"The return reminder remains after the normal notification lifetime")
-		for character in str(workshop.notify_label.text):
-			check(font.has_char(character.unicode_at(0)), "The HUD font covers the return reminder character " + character)
+			"The return banner does not time out")
 		workshop.player.global_position = workshop._duct_landing(&"duct_arrival")
 		workshop.player.health = 2
 		paused = true
@@ -169,7 +175,7 @@ func run() -> void:
 		check(current_scene.pressure_panel.visible and current_scene.pressure_panel.value_label.text == "0 / 5",
 			"Workshop continue restores the ammo display")
 		check(current_scene.notify_bg.visible and current_scene.notify_label.text == "请通过管道返回",
-			"Continuing an assembled workshop save immediately restores the return reminder")
+			"Continuing at the duct keeps the banner until interaction")
 	current_scene.queue_free()
 	await process_frame
 	SAVE.erase(PATH)

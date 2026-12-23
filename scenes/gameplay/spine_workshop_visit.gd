@@ -2,8 +2,10 @@ extends "res://scenes/gameplay/abdomen_level.gd"
 ## Revisit the actual abdomen map/workbench. First-level combat is already finished.
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const AMMO_DISPLAY := preload("res://scenes/gameplay/scatter_ammo_display.gd")
-const SCATTER_REFILL_NOTICE := "散弹装置有弹量限制，补充弹量需要前往脊液补能处。"
+const ASSEMBLY_GUIDE := "可以按[%s]切换手臂"
 const RETURN_NOTICE := "请通过管道返回"
+const AMMO_GUIDE := "还记得脊柱里流动的那些液体吗？那就是你右臂的弹药。"
+const REFILL_GUIDE := "先从管道回去，给右臂补充些脊液吧。"
 var transfer_payload: Dictionary = {}
 var flow_state := FLOW.fresh()
 var flow_data: Dictionary = {}
@@ -112,8 +114,7 @@ func _ready() -> void:
 		camera.reset_smoothing()
 	_update_pressure_display()
 	if flow_state.assembled:
-		idle_notification_text = RETURN_NOTICE
-		_display_notification(idle_notification_text)
+		_show_return_notice()
 	visit_ready = true
 	entry_ready = true
 	if not get_tree().root.has_node("EntryLoading"):
@@ -209,15 +210,22 @@ func _finish_craft_dialogue(token: int, completed: bool) -> void:
 	game_menus.unlock_achievement("spine_scatter_assembled")
 	_update_pressure_display()
 	_play_mechanical(MODULE_COMPLETE_AUDIO, player.global_position, -3.0, 320.0, true)
-	_show_assembly_notices()
-
-func _show_assembly_notices() -> void:
-	idle_notification_text = RETURN_NOTICE
+	notification_revision += 1
+	_display_notification("")
 	var key := INPUT_BINDINGS.action_label(INPUT_BINDINGS.SWITCH_ARM)
-	var switch_revision := notification_revision + 1
-	await _show_notification("按 [%s] 切换攻击手臂。" % key, 4.0)
-	if is_inside_tree() and notification_revision == switch_revision:
-		_show_notification(SCATTER_REFILL_NOTICE, 5.0)
+	await _show_monologue(ASSEMBLY_GUIDE % key, null, 3.0).finished
+	if not is_inside_tree() or visit_busy:
+		return
+	await _show_monologue(AMMO_GUIDE, null, 5.0, null, "神明").finished
+	if not is_inside_tree() or visit_busy:
+		return
+	await _show_monologue(REFILL_GUIDE, null, 4.0, null, "神明").finished
+	if is_inside_tree() and not visit_busy:
+		_show_return_notice()
+
+func _show_return_notice() -> void:
+	idle_notification_text = RETURN_NOTICE
+	_display_notification(idle_notification_text)
 
 func _on_floor(point: Vector2) -> bool:
 	for floor_node in map.get_node("Floors").get_children():
@@ -275,6 +283,9 @@ func _return_to_title() -> void:
 
 func _return_spine() -> void:
 	visit_busy = true
+	_clear_monologue()
+	idle_notification_text = ""
+	_display_notification("")
 	player.pulse_gun.cancel()
 	var loader = preload("res://scenes/gameplay/spine_flow_loading.gd").new()
 	loader.name = "EntryLoading"
@@ -287,4 +298,6 @@ func finish_flow_transfer(_payload: Dictionary) -> bool:
 	if not _on_floor(player.global_position): return false
 	return _save_journey()==OK
 
-func flow_transfer_cancelled() -> void: visit_busy = false
+func flow_transfer_cancelled() -> void:
+	visit_busy = false
+	_show_return_notice()

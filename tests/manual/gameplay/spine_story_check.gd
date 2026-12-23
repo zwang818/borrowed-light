@@ -233,8 +233,8 @@ func check_patrol_preview(capture_name: String) -> void:
 	check(level.patrol_intro_seen and not player.controls_enabled and player.global_position.is_equal_approx(stopped_at)
 		and camera.get_screen_center_position().is_equal_approx(level.patrol_camera_bounds.get_center()),
 		"The " + capture_name + " pauses movement and pans onto the patrol")
-	var message: Label = level.patrol_notice.get_child(0)
-	check(level.patrol_notice.is_visible_in_tree() and message.text == "前方清扫者集结，正面交战危险！"
+	var message = level.patrol_notice
+	check(level.patrol_notice.is_visible_in_tree() and message._name == "神明" and message._message == "小一，先别过去……这里的清扫者太多了。"
 		and message.get_global_rect().get_center().y < root.get_visible_rect().size.y * 0.3
 		and not level.patrol_guide.is_visible_in_tree(), "The patrol camera shows only the warning at the top of the screen")
 	if level.status_notice.visible:
@@ -248,12 +248,20 @@ func check_patrol_preview(capture_name: String) -> void:
 	await process_frame
 	check(player.controls_enabled and not level.patrol_notice.visible and is_equal_approx(camera.zoom.x, level.follow_zoom),
 		"The camera and controls return automatically without replaying while standing in the trigger")
-	var guidance: Label = level.patrol_guide.get_child(0)
-	check(level.patrol_guide.is_visible_in_tree() and guidance.text.contains("维护协议") and guidance.text.contains("检修台")
+	var guidance = level.patrol_guide
+	check(level.patrol_guide.is_visible_in_tree() and guidance._name == "神明" and guidance._message == "不过，只要接入维护协议，它们就看不见你了。"
 		and guidance.get_global_rect().get_center().y < root.get_visible_rect().size.y * 0.3,
 		"The remaining guidance appears at the top after the camera returns")
 	await capture(capture_name + "_guide")
-	await wait_game(6.5)
+	await wait_game(4.2)
+	check(guidance.visible and guidance._message == "记住那只清扫者的巡逻路线和停下的位置。"
+		and not level.transmission.visible, "The route hint follows the stealth explanation without overlap")
+	if capture_name == "patrol_intro":
+		player.global_position = level.interaction_points[level.CIRCUIT].global_position
+	await wait_game(5.0)
+	if capture_name == "patrol_intro":
+		check(level.transmission.visible and level.transmission._message == "在检修台上还原它，就可以接入维护协议。",
+			"Approaching early defers the terminal instruction until the patrol guide ends")
 	check(not level.patrol_guide.visible and player.controls_enabled, "The top guidance clears without interrupting movement")
 func run() -> void:
 	create_timer(180,true,false,true).timeout.connect(func(): printerr("FAIL: watchdog timeout"); quit(1))
@@ -467,8 +475,12 @@ func run() -> void:
 		check(level._current_goal() == "穿过清扫者群", "Protocol activation guides the player through the patrol")
 		check(level.menus.achievements.has("spine_receipt"), "Circuit unlocks the receipt achievement")
 		check(not terminal.visible, "Learning the route clears the terminal marker")
+		check(not level.status_notice.visible and level.transmission.visible
+			and level.transmission._message == "好了，现在它们发现不了你了。",
+			"The protocol banner waits for the deity to finish")
+		await wait_game(level.transmission_left + 0.5)
 		var success_at: Vector2 = level.status_notice.get_global_rect().get_center()
-		check(level.status_notice.visible and level.status_label.text.begins_with("维护协议已启用\n隐身已接通")
+		check(level.status_notice.visible and level.status_label.text == "维护协议已启用" and not level.transmission.visible
 			and is_equal_approx(success_at.x, root.get_visible_rect().get_center().x)
 			and success_at.y < root.get_visible_rect().size.y * 0.3,
 			"Solving the route displays a confirmation banner at the top center")
@@ -588,8 +600,8 @@ func run() -> void:
 			"The first completed dialogue shows the scatter schematic and its purpose")
 		await capture("scatter_blueprint_acquired")
 		await press("pause")
-		check(level.status_notice.visible and level.status_label.text == "请通过返程井前往制造台",
-			"Closing the award shows the return-duct instruction in the top banner")
+		check(level.transmission.visible and level.transmission._message == level.BLUEPRINT_GUIDE,
+			"Closing the award shows the scatter blueprint reaction")
 		await capture("scatter_blueprint_hint")
 		var original_room = level
 		var before_baseline: Dictionary = level.state.baseline.duplicate(true)
@@ -608,6 +620,7 @@ func run() -> void:
 		level.hero().global_position = level.anchor("ReturnDuct")+Vector2(0,32)
 		await physics_frame
 		await press("interact")
+		await dialogue()
 		check(await wait_scene("res://scenes/gameplay/spine_workshop_visit.tscn"),"Actual loading reaches the original abdomen map and workbench")
 		if current_scene.scene_file_path != "res://scenes/gameplay/spine_workshop_visit.tscn":
 			print("SPINE STORY CHECK: ",failures)
@@ -624,8 +637,9 @@ func run() -> void:
 			and level.player.inspection_remaining > 0.0 and level.player.selected_mode == level.player.AttackMode.SCATTER,
 			"Completing assembly grants the scatter arm and plays its inspection pose")
 		check(level.game_menus.achievements.has("spine_scatter_assembled"), "Assembly unlocks the achievement at the workshop")
-		check(level.notify_bg.visible and level.notify_label.text.ends_with("切换攻击手臂。") and level.player.pressure == 0,
-			"Assembly first explains arm switching and starts with empty pressure")
+		check(not level.notify_bg.visible and level.monologue.visible and level.monologue._name == "小一"
+			and level.monologue._message == level.ASSEMBLY_GUIDE % "R" and level.player.pressure == 0,
+			"Assembly shows the arm-switching guide and starts with empty pressure")
 		await capture("workshop")
 		if level.flow_state.assembled:
 			level.player.global_position = level.ducts[&"duct_arrival"].point.global_position+Vector2(0,36)
@@ -643,7 +657,7 @@ func run() -> void:
 				and level._can_stand_at(arrival, 1), "The workshop return lands safely on the return duct cover")
 			check(level.JOURNEY.SNAPSHOT.vector(level.save_data.snapshot.player.global_position).is_equal_approx(arrival),
 				"The return saves the actual landing position")
-			check(level.status_notice.visible and level.status_label.text == "请前往脊液补能处补能",
+			check(level.transmission.visible and level.transmission._message == level.REFILL_HINT,
 				"Returning successfully from the workshop shows the refill instruction")
 			await capture("workshop_return_hint")
 			await walk_to(level.interaction_points["ScatterEvolution"].global_position, 4.0)
@@ -653,7 +667,7 @@ func run() -> void:
 			check(not paused and not level.item_acquisition.visible
 				and level.state.scatter_blueprint and level.hero().scatter_unlocked
 				and level._inventory_items().is_empty()
-				and not level.status_label.text.contains("请通过返程井前往制造台"),
+				and level.transmission._message != level.BLUEPRINT_GUIDE,
 				"Rereading the blueprint after manufacture does not repeat the workshop instruction")
 			level.hero().global_position = level.interaction_points["SpinalFluidTapUse"].global_position
 			await physics_frame
@@ -675,8 +689,8 @@ func run() -> void:
 			await wait_game(1.5)
 			check(level.hero().pressure == 5, "Real refill interaction loads all five scatter rounds")
 			check(level.menus.achievements.has("spine_refill"), "Completing the refill unlocks its achievement")
-			check(level.status_notice.visible and level.status_label.text == "脊液补能完成",
-				"Finishing refill shows the refill confirmation in the top banner")
+			check(level.transmission.visible and level.transmission._message == "充满了！感觉右臂都变得有劲了！",
+				"The first refill shows the new arm reaction")
 			await capture("refill_complete")
 			level.hero().set_attack_mode(level.hero().AttackMode.SCATTER)
 			level.hero().holster_remaining=2
@@ -690,7 +704,7 @@ func run() -> void:
 			level.hero().pressure = 0
 			await wait_game(0.8)
 			await press("shoot")
-			check(level.status_notice.visible and level.status_label.text == "请前往脊液补能处补能"
+			check(level.transmission.visible and level.transmission._message == level.EMPTY_HINT
 				and level.hero().pressure == 0 and is_zero_approx(level.hero().scatter_remaining),
 				"The shooting input with empty scatter pressure shows the refill instruction without firing")
 			await capture("scatter_empty_hint")

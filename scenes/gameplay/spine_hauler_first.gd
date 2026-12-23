@@ -84,7 +84,7 @@ func _process(_delta: float) -> void:
 		health_hud.show_body(combat.health)
 	elif combat.state in [combat.Step.ARMORED, combat.Step.BREAK]:
 		var charge := boss.first_charge
-		health_hud.show_armor(charge.armor_remaining(), charge.locked)
+		health_hud.show_armor(charge.armor_remaining())
 	else:
 		health_hud.hide()
 
@@ -111,9 +111,9 @@ func apply_camera(camera: Camera2D, delta: float) -> void:
 
 func status_text() -> String:
 	if boss.phase == boss.Phase.ENTER:
-		return "管道深处传来机械声"
+		return "" if encounter.gripped else "嗯？管道里好像有什么东西过来了……"
 	if boss.phase == boss.Phase.WITHDRAW or combat.retreat_requested or combat.state == combat.Step.RETREAT:
-		return "回流清运机正在撤出甲板"
+		return "跑掉了……还会再回来吗？"
 	return ""
 
 
