@@ -3,17 +3,15 @@ extends "res://tests/manual/b_combat/thorax_mainframe/combat_art/art_room.gd"
 const JOURNEY := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
 const LOADING := preload("res://scenes/gameplay/spine_flow_loading.gd")
-const LIGHT_LINE := "小一，最后这点光，借给你。"
-const ALERT := preload("res://assets/audio/voices/deity/alert.wav")
-const DEITY_CUES := {
-	LIGHT_LINE: preload("res://assets/audio/voices/deity/c01.wav"),
-	"它们现形了！小一，趁现在！": ALERT,
-	"它们在联手！击倒任意一台，切断电场。": ALERT,
-	"抢修开始！打掉金色锁扣，阻止手臂重启。": preload("res://assets/audio/voices/deity/guide.wav"),
-	"双臂重启！躲过合击，趁过热反击。": ALERT,
-}
+const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
+const DIALOGUE := preload("res://scenes/gameplay/thorax_boss_dialogue.gd")
+const VOICES := {2: preload("res://assets/audio/voices/deity/c01.wav"), 16: FLOW.OPEN_VOICE}
+var _dialogue := DIALOGUE.new()
+var _door_saved := false
 var _transmission := preload("res://scenes/gameplay/thorax_transmission.gd").new()
 var _deity_radio := AudioStreamPlayer.new()
+var _system_voice: AudioStreamPlayer
+var _pending_system: AudioStreamPlayer
 var transfer_payload: Dictionary
 const MENUS := preload("res://scenes/gameplay/game_menus.gd")
 var menus: MENUS
@@ -28,30 +26,86 @@ func _setup_practice_tools() -> void:
 	pass
 
 
+# Keep the original machine announcements independent of caption changes.
+func play_system_voice(voice: AudioStreamPlayer) -> void:
+	_pending_system = voice
+	_flush_system_voice()
+
+
+func _can_overlap_protocol(id: int, voice: AudioStreamPlayer) -> bool:
+	return id == DIALOGUE.REPAIR_START and voice == boss.service._voice
+
+
+func _flush_system_voice() -> void:
+	if _pending_system == null or (_system_voice and _system_voice.playing):
+		return
+	if _deity_radio.playing and not _can_overlap_protocol(_dialogue.current, _pending_system):
+		return
+	_system_voice = _pending_system
+	_pending_system = null
+	super.play_system_voice(_system_voice)
+
+
 func show_intro_line(message: String, seconds := 2.4) -> void:
-	var changed := message != _caption.text
-	super.show_intro_line(message, seconds)
-	_caption.visible = message != LIGHT_LINE and message != FLOW.OPEN_LINE
-	if message == FLOW.OPEN_LINE:
-		_transmission.present("小一", message)
-	elif message == LIGHT_LINE:
-		_transmission.present("神明", message, 22)
+	# The shared practice arena also sends mechanical captions and clears them
+	# when a repair opens. Only the journey's own expiry/reset may clear a line.
+	if not message.is_empty() or (_dialogue.current and _encounter_started and not player.is_dead):
+		return
+	_transmission.hide()
+	_deity_radio.stop()
+	super.show_intro_line("", seconds)
+
+
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if not entry_ready or not _encounter_started or player.is_dead or _intro_line_left > 0.0:
+		return
+	_flush_system_voice()
+	var id := _dialogue.advance(boss, delta, _deity_radio.playing, _door_saved)
+	if id == DIALOGUE.CLEAR:
+		show_intro_line("")
+	elif id > 0:
+		_present_line(id)
+
+
+func _present_line(id: int) -> void:
+	var text: String = DIALOGUE.LINES[id]
+	var framed := id in [2, 16]
+	super.show_intro_line(text, 0.0)
+	controls.hide()
+	_caption.visible = not framed
+	if framed:
+		var parts := text.split("：", true, 1)
+		_transmission.present(parts[0], parts[1], 22 if id == 2 else 18)
 	else:
 		_transmission.hide()
-	if not changed:
-		return
+		var banner := _caption.get_parent() as Control
+		banner.anchor_top = 0.0
+		banner.anchor_bottom = 0.0
+		_caption.add_theme_font_size_override("font_size", 18)
+		_caption.add_theme_color_override("font_color", Color("fff0ce"))
+		_caption.add_theme_color_override("font_outline_color", Color("20181b"))
+		_caption.add_theme_constant_override("outline_size", 4)
+		_place_overhead_caption()
 	_deity_radio.stop()
-	var cue: AudioStream = FLOW.OPEN_VOICE if message == FLOW.OPEN_LINE else DEITY_CUES.get(message)
-	if cue == null:
-		return
-	_deity_radio.stream = cue
-	_deity_radio.volume_db = -2.0 if message in [LIGHT_LINE, FLOW.OPEN_LINE] else (-4.0 if cue == ALERT else -6.0)
-	_deity_radio.play()
+	var blocked := _system_voice != null and _system_voice.playing and not _can_overlap_protocol(id, _system_voice)
+	if VOICES.has(id) and not blocked and DisplayServer.get_name() != "headless":
+		_deity_radio.stream = VOICES[id]
+		_deity_radio.volume_db = -2.0
+		_deity_radio.play()
+
+
+func _show_error(message: String) -> void:
+	_transmission.hide()
+	_deity_radio.stop()
+	_caption.show()
+	super.show_intro_line(message)
 
 
 func _ready() -> void:
+	_caption.add_theme_font_override("font", preload("res://scenes/gameplay/thorax_story_font.tres"))
 	add_child(_deity_radio)
-	_caption.get_parent().add_child(_transmission)
+	HUD_NOTICE.top_stack($HUD).add_child(_transmission)
 	var data: Dictionary = transfer_payload.get("data", {})
 	checkpoint_ammo = data.get("spine_flow", {}).get("ammo", 0)
 	left_bridge_ready = data.get("snapshot", {}).get("room", {}).get("thorax_twin", {}).get("phase") == "COMPLETE"
@@ -120,6 +174,11 @@ func on_entry_revealed() -> void:
 
 
 func reset_playtest() -> void:
+	_pending_system = null
+	_system_voice = null
+	_door_saved = false
+	_dialogue = DIALOGUE.new()
+	_intro_line_left = 0.0
 	super.reset_playtest()
 	player.pressure = checkpoint_ammo
 	player.pressure_changed.emit(player.pressure)
@@ -132,6 +191,8 @@ func _pressure_capacity() -> int:
 
 func _refresh_player_hud() -> void:
 	super._refresh_player_hud()
+	if _encounter_started:
+		controls.hide()
 	if console_cue.is_inside_tree():
 		console_cue.visible = not _encounter_started and not player.is_dead and has_required_bridges()
 		console_cue.set_focused(console_cue.visible and _near_console())
@@ -160,8 +221,7 @@ func _retry() -> void:
 
 
 func _on_passage_opened() -> void:
-	if _save_shutdown():
-		show_intro_line(FLOW.OPEN_LINE, 5.0)
+	_door_saved = _save_shutdown()
 
 
 func _save_shutdown() -> bool:
@@ -176,7 +236,7 @@ func _save_shutdown() -> bool:
 			checkpoint.snapshot.room.mainframe_engaged = _encounter_started
 			checkpoint.achievements = menus.saved_achievement_ids()
 			if JOURNEY.write_save(checkpoint_path, checkpoint, JOURNEY.THORAX) != OK:
-				show_intro_line("存档失败，请检查磁盘空间或文件权限。")
+				_show_error("存档失败，请检查磁盘空间或文件权限。")
 				return false
 		return true
 	var data: Dictionary = transfer_payload.data
@@ -191,7 +251,7 @@ func _save_shutdown() -> bool:
 	var path: String = transfer_payload.path
 	if path.is_empty() or JOURNEY.write_save(path, data, JOURNEY.THORAX) == OK:
 		return true
-	show_intro_line("存档失败，请检查磁盘空间或文件权限。")
+	_show_error("存档失败，请检查磁盘空间或文件权限。")
 	return false
 
 
@@ -215,4 +275,4 @@ func _enter_core() -> void:
 func flow_transfer_cancelled() -> void:
 	completed = false
 	player.global_position = _console.global_position
-	show_intro_line("核心载入失败。请重新进入核心门。")
+	_show_error("核心载入失败。请重新进入核心门。")

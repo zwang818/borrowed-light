@@ -28,6 +28,7 @@ var sides: Array[Dictionary] = []
 var boss
 var clock := 0.0
 var active := false
+const PAIR_RELEASE_TIME := 3.2
 var _voice := AudioStreamPlayer.new()
 var _screen := Node2D.new()
 var _wiring := Node2D.new()
@@ -115,8 +116,7 @@ func begin() -> void:
 	boss.room.left_seat.capture_wrist()
 	boss.room.right_seat.capture_wrist()
 	boss.room.show_intro_line("双臂失效。申请维护权限。", 2.2)
-	if DisplayServer.get_name() != "headless":
-		_voice.play()
+	boss.room.play_system_voice(_voice)
 	art.present(0, -1, sides)
 	art.burst("blast", boss.rig.anchor(&"right_muzzle"), 1.2)
 	boss.effects.sound(&"burst", 1.08, -14)
@@ -143,7 +143,7 @@ func transition(before: float, now: float) -> void:
 	if before < 2.27 and now >= 2.27:
 		boss.room.show_intro_line("授权通过。开始抢修。", 2.1)
 		boss.effects.sound(&"unlock", 0.86, -15)
-	if before < 3.2 and now >= 3.2:
+	if before < PAIR_RELEASE_TIME and now >= PAIR_RELEASE_TIME:
 		pair.release_pair()
 		fx.z_index = 12
 		_screen.show()

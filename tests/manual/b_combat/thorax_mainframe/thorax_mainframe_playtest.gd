@@ -253,6 +253,11 @@ func mark_intro_seen() -> void:
 	intro_seen = true
 
 
+func play_system_voice(voice: AudioStreamPlayer) -> void:
+	if DisplayServer.get_name() != "headless":
+		voice.play()
+
+
 func show_intro_line(message: String, seconds := 2.4) -> void:
 	_caption.text = message
 	_caption.get_parent().visible = not message.is_empty()
