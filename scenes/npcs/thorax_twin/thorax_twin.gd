@@ -36,6 +36,7 @@ func reset_actor(foot_global: Vector2) -> void:
 	if is_node_ready():
 		reset_physics_interpolation()
 		_sprite.flip_h = false
+		_sprite.rotation = 0.0
 		_set_pose(IDLE_POSE, IDLE_FRAME)
 
 
@@ -86,9 +87,10 @@ func move_toward_point(target_global: Vector2, delta: float) -> bool:
 
 
 func face_toward(target_global: Vector2) -> void:
+	# One asymmetric pose: turn slightly toward the target without swapping shoulders.
 	var horizontal := target_global.x - global_position.x
 	if not is_zero_approx(horizontal):
-		_sprite.flip_h = horizontal < 0.0
+		_sprite.rotation = deg_to_rad(-4.0) if horizontal < 0.0 else 0.0
 
 
 func _set_pose(action: StringName, frame: int) -> void:

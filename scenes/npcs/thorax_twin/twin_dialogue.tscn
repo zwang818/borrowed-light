@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scenes/npcs/thorax_twin/twin_dialogue.gd" id="1_dialogue"]
 [ext_resource type="FontVariation" path="res://scenes/gameplay/thorax_story_font.tres" id="2_font"]
 [ext_resource type="Texture2D" path="res://scenes/npcs/thorax_twin/art/xiaoyi_portrait_source.png" id="3_xiaoyi"]
-[ext_resource type="Texture2D" path="res://scenes/npcs/thorax_twin/art/twin_single_arm_atlas.png" id="4_twin"]
+[ext_resource type="Texture2D" path="res://scenes/npcs/thorax_twin/art/twin_dialogue_portrait.png" id="4_twin"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_xiaoyi"]
 atlas = ExtResource("3_xiaoyi")
@@ -12,7 +12,7 @@ filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_twin"]
 atlas = ExtResource("4_twin")
-region = Rect2(22, 424, 53, 64)
+region = Rect2(180, 96, 648, 792)
 filter_clip = true
 
 [sub_resource type="StyleBoxEmpty" id="StyleBox_frame"]
@@ -127,4 +127,3 @@ mouse_filter = 2
 texture = SubResource("AtlasTexture_twin")
 expand_mode = 1
 stretch_mode = 5
-flip_h = true

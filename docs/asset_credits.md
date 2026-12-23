@@ -91,7 +91,7 @@ Noto Sans SC 的许可副本：`assets/fonts/OFL-NotoSansSC.txt`。
 
 ## 左胸孪生机与暗夜清扫者
 
-孪生机的 `scenes/npcs/thorax_twin/art/twin_single_arm_atlas.png` 和 `twin_escort_cover.png` 使用内置 ImageGen 参考本项目角色和胸腔美术生成。场景动作与孪生机头像共用单臂图集，小一头像取自项目已有角色图。双头像对话继续使用仓库所附的霞鹜文楷。隔离舱、配电闸、桥片柜和检修台复用胸腔环境部件。 [字体与许可记录](../assets/fonts/README_项目字体.md)
+孪生机的 `scenes/npcs/thorax_twin/art/twin_single_arm_atlas.png` 和 `twin_escort_cover.png` 使用内置 ImageGen 参考本项目角色和胸腔美术生成。孪生机的场景动作使用单臂图集，对话头像使用独立的 `twin_dialogue_portrait.png`。小一头像取自项目已有角色图。双头像对话继续使用仓库所附的霞鹜文楷。隔离舱、配电闸、桥片柜和检修台复用胸腔环境部件。 [字体与许可记录](../assets/fonts/README_项目字体.md)
 
 `scenes/enemies/night_cleaner/art/` 中的清扫者基础图集、追击者短冲和截路者横扫图集以项目角色为参考，经内置 ImageGen 制作。地弧图集与麻痹粒子使用 PixelFX，地弧帧表和 [MIT 许可](../scenes/enemies/night_cleaner/art/PIXELFX-LICENSE.txt) 随素材保留。运行粒子沿用仓库的 [PixelFX 依赖与许可](../addons/pixelfx_particles/LICENSE)。
 
