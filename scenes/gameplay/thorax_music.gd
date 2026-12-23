@@ -48,3 +48,23 @@ func _switch(active: bool) -> void:
 	fade.tween_property(battle, "volume_linear", db_to_linear(BATTLE_DB) if active else 0.0, seconds)
 	if not active:
 		fade.chain().tween_callback(battle.stop)
+
+
+func begin_seal() -> void:
+	if fade:
+		fade.kill()
+	fade = create_tween()
+	fade.tween_property(self, "volume_linear", 0.0, 0.85)
+
+
+func end_seal(immediate: bool) -> void:
+	if fighting:
+		return
+	if fade:
+		fade.kill()
+	if immediate:
+		volume_db = EXPLORE_DB
+		return
+	fade = create_tween()
+	fade.tween_interval(0.85)
+	fade.tween_property(self, "volume_linear", db_to_linear(EXPLORE_DB), 2.4)

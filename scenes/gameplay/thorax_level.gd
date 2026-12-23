@@ -200,6 +200,10 @@ func _ready() -> void:
 
 
 func _on_dialogue_changed(open: bool) -> void:
+	if open and left_rescue.phase in [left_rescue.Phase.INSPECT, left_rescue.Phase.CLIMB]:
+		arrival_notice_left = 0.0
+		status.hide()
+		_monologue_voice.stop()
 	_sync_rescue_hud()
 	if not open and SALVAGE.phase(save_data) == SALVAGE.READY:
 		_show_salvage_notice()
