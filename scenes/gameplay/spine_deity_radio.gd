@@ -19,19 +19,26 @@ const RETREAT := [
 	"小一：已经没有退路了……只能在这里解决它了！",
 ]
 const DISPLAY_SECONDS := 4.5
-const START_INTERVAL := 6.0
-const CALL := preload("res://assets/audio/voices/deity/call.wav")
-const GUIDE := preload("res://assets/audio/voices/deity/guide.wav")
-const ALERT := preload("res://assets/audio/voices/deity/alert.wav")
 const CUES := {
-	OPENING: CALL, LURE: GUIDE, EXPOSED: ALERT,
-	BARRAGE: GUIDE, CORE: GUIDE, LOCKS: GUIDE, SECOND_CORE: GUIDE,
-	LASER: ALERT, LAST_CORE: ALERT, FINISH: GUIDE,
+	OPENING: preload("res://assets/audio/voices/deity/a61.wav"),
+	LURE: preload("res://assets/audio/voices/deity/a62.wav"),
+	EXPOSED: preload("res://assets/audio/voices/deity/a63.wav"),
+	BARRAGE: preload("res://assets/audio/voices/deity/a79.wav"),
+	CORE: preload("res://assets/audio/voices/deity/a80.wav"),
+	BROKEN: preload("res://assets/audio/voices/xiaoyi/x99.wav"),
+	LOCKS: preload("res://assets/audio/voices/deity/a81.wav"),
+	SECOND_CORE: preload("res://assets/audio/voices/deity/a82.wav"),
+	LASER: preload("res://assets/audio/voices/deity/a83.wav"),
+	LAST_CORE: preload("res://assets/audio/voices/deity/a84.wav"),
+	RETREAT[0]: preload("res://assets/audio/voices/deity/a85.wav"),
+	RETREAT[1]: preload("res://assets/audio/voices/xiaoyi/x100.wav"),
+	RETREAT[2]: preload("res://assets/audio/voices/deity/a86.wav"),
+	RETREAT[3]: preload("res://assets/audio/voices/xiaoyi/x101.wav"),
+	FINISH: preload("res://assets/audio/voices/deity/a87.wav"),
 }
 
 var current := ""
 var _seen := {}
-var _elapsed := START_INTERVAL
 var _caption_age := 0.0
 
 
@@ -41,28 +48,25 @@ func clear() -> void:
 	current = ""
 	_caption_age = 0.0
 	_seen.clear()
-	_elapsed = START_INTERVAL
 
 
 func advance_barrage(delta: float, hud: Control, pattern: StringName, state: StringName, segment: int) -> void:
-	_elapsed += delta
 	_caption_age += delta
-	if _caption_age >= DISPLAY_SECONDS:
+	if _caption_age >= DISPLAY_SECONDS and not playing:
 		current = ""
 	var line := ""
 	if state in [&"advance_warning", &"advance", &"advance_lock"] and segment >= 1 and segment <= RETREAT.size():
 		line = RETREAT[segment - 1]
 	else:
 		if current in RETREAT:
-			current = ""
+			clear_current()
 		line = _barrage_line(hud, pattern)
 	if line.is_empty() or _seen.has(line):
 		return
 	current = line
 	_caption_age = 0.0
 	_seen[line] = true
-	if CUES.has(line) and _elapsed >= START_INTERVAL and not playing:
-		_play_cue(line)
+	_play_cue(line)
 
 
 func _barrage_line(hud: Control, pattern: StringName) -> String:
@@ -75,7 +79,7 @@ func _barrage_line(hud: Control, pattern: StringName) -> String:
 	# The first core can break and start the weapon swap in the same tick.
 	if hud.completed_cores == 1 and not _seen.has(BROKEN):
 		return BROKEN
-	if current == BROKEN and _caption_age < 2.0:
+	if current == BROKEN and _caption_age < CUES[BROKEN].get_length():
 		return ""
 	if pattern == &"lock":
 		return SECOND_CORE if hud.open_core == 1 else LOCKS
@@ -83,22 +87,29 @@ func _barrage_line(hud: Control, pattern: StringName) -> String:
 
 
 func advance(delta: float) -> void:
-	_elapsed += delta
-	if _elapsed >= DISPLAY_SECONDS:
+	_caption_age += delta
+	if _caption_age >= DISPLAY_SECONDS and not playing:
 		current = ""
 
 
-# Re-evaluate live opportunities rather than queueing warnings that may expire.
+func clear_current() -> void:
+	stop()
+	current = ""
+
+
 func offer(line: String) -> void:
-	if _elapsed < START_INTERVAL or playing or _seen.has(line):
+	if _seen.has(line):
+		return
+	# Finish the landing warning before the armor tutorial. Do not delay a weak point.
+	if line == LURE and current == OPENING and playing:
 		return
 	_seen[line] = true
 	current = line
+	_caption_age = 0.0
 	_play_cue(line)
 
 
 func _play_cue(line: String) -> void:
-	_elapsed = 0.0
 	stream = CUES[line]
-	volume_db = -4.0 if stream == ALERT else -6.0
+	volume_db = -2.0
 	play()

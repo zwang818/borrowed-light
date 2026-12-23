@@ -213,13 +213,13 @@ func _finish_craft_dialogue(token: int, completed: bool) -> void:
 	notification_revision += 1
 	_display_notification("")
 	var key := INPUT_BINDINGS.action_label(INPUT_BINDINGS.SWITCH_ARM)
-	await _show_monologue(ASSEMBLY_GUIDE % key, null, 3.0).finished
+	await _show_monologue(ASSEMBLY_GUIDE % key, preload("res://assets/audio/voices/xiaoyi/x94.wav"), 3.0).finished
 	if not is_inside_tree() or visit_busy:
 		return
-	await _show_monologue(AMMO_GUIDE, null, 5.0, null, "神明").finished
+	await _show_monologue(AMMO_GUIDE, preload("res://assets/audio/voices/deity/a70.wav"), 5.0, null, "神明").finished
 	if not is_inside_tree() or visit_busy:
 		return
-	await _show_monologue(REFILL_GUIDE, null, 4.0, null, "神明").finished
+	await _show_monologue(REFILL_GUIDE, preload("res://assets/audio/voices/deity/a71.wav"), 4.0, null, "神明").finished
 	if is_inside_tree() and not visit_busy:
 		_show_return_notice()
 

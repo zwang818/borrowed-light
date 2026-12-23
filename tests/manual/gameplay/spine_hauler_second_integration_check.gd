@@ -95,7 +95,8 @@ func check_unassembled_approach() -> bool:
 			"Contact with the red line must show the assembly hint without pausing"):
 		return false
 	stand(line.to_global(Vector2(-60.0, 0.0)))
-	if not expect(await until(func(): return not story.transmission.visible, 270),
+	var hint_ticks := ceili(story.transmission_left * Engine.physics_ticks_per_second) + 5
+	if not expect(await until(func(): return not story.transmission.visible, hint_ticks),
 			"The assembly hint must clear after the player leaves the red line"):
 		return false
 	# Recreate a journey saved beyond the red line before it had a barrier.
@@ -202,11 +203,13 @@ func clear_sentries_and_watch_entry() -> bool:
 			"The encounter must own five live upper-deck sentries"):
 		return false
 	for index in [1, 2]:
-		if not expect(await until(func(): return story.transmission._message == story.DECK_GUIDE[index], 300)
+		var ticks := ceili(story.DECK_VOICES[index - 1].get_length() * Engine.physics_ticks_per_second) + 15
+		if not expect(await until(func(): return story.transmission._message == story.DECK_GUIDE[index], ticks)
 				and story.transmission.visible and story.transmission._name == "神明"
 				and not story.status_notice.visible and hero.controls_enabled, "Deck advice plays in order during combat"):
 			return false
-	if not expect(await until(func(): return not story.transmission.visible, 330), "The deck briefing ends"):
+	var last_ticks := ceili(story.DECK_VOICES[2].get_length() * Engine.physics_ticks_per_second) + 15
+	if not expect(await until(func(): return not story.transmission.visible, last_ticks), "The deck briefing ends"):
 		return false
 	hero.pressure = 0
 	await process_frame

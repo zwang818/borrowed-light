@@ -92,7 +92,8 @@ func _ready() -> void:
 	if is_instance_valid(first_encounter):
 		first_encounter.ground_contact.connect(func(_at: Vector2): impact_shake = 0.30)
 		boss.armored_obstacle_contact.connect(func(frontal: bool):
-			impact_shake = maxf(impact_shake, 0.24 if frontal else 0.11))
+			if frontal:
+				impact_shake = maxf(impact_shake, 0.20))
 	camera.zoom = Vector2.ONE * camera_zoom
 	camera.make_current()
 	while not rig.preparation_complete:

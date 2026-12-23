@@ -171,16 +171,16 @@ func _charge(dt: float) -> void:
 		impact_point = contact.point
 		impact_left = IMPACT_SECONDS
 		heavy_impact = not impact_kind.is_empty()
-		boss.report_armored_contact(impact_point, axis, heavy_impact)
-		match impact_kind:
-			&"wall_front": fight.play_audio(&"armor/impact_wall", impact_point)
-			&"valve_front": fight.play_audio(&"armor/impact_valve", impact_point)
-			_: fight.play_audio(&"armor/impact_graze", impact_point)
+		if not heavy_impact:
+			boss.report_armored_contact(impact_point, axis, false)
 	else:
 		fight.play_audio(&"armor/miss_release", after)
 	if not impact_kind.is_empty():
 		last_terminal = impact_kind
 		armor_hits += 1
+		# A confirmed plate loss owns the impact sound and camera kick.
+		boss.report_armored_contact(impact_point, axis, true)
+		fight.play_audio(&"armor/impact_valve" if boss.first_valve_hit else &"armor/impact_wall", impact_point)
 		locked = false
 		if armor_hits == REQUIRED_ARMOR_HITS:
 			fight.start_break(impact_point)

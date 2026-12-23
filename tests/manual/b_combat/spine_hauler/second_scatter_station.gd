@@ -5,6 +5,7 @@ const FIXTURE := preload("res://scenes/levels/spine/spine_interaction_fixture.gd
 const FIXTURE_FINISH := preload("res://scenes/levels/spine/spine_fixture_finish.gdshader")
 const USE_RECT := Rect2(-18, -16, 36, 32)
 const STENCIL := Color(0.75, 0.55, 0.32, 0.8)
+const CORNER_LIGHT := Color("#f4b769")
 const STENCIL_SHADOW := Color(0.20, 0.13, 0.12, 0.42)
 
 var _tap := FIXTURE.new()
@@ -39,7 +40,7 @@ func _draw() -> void:
 				corner - Vector2(7 * side, 0), corner, corner - Vector2(0, 7 * end),
 			])
 			draw_polyline(bracket, STENCIL_SHADOW, 3.0)
-			draw_polyline(bracket, paint, 1.5)
+			draw_polyline(bracket, Color("#ffda92") if _filling else CORNER_LIGHT, 1.5)
 	for x in [-8, -2, 4]:
 		draw_rect(Rect2(x, -5, 4, 10), STENCIL_SHADOW)
 		draw_rect(Rect2(x + 1, -4, 2, 6), paint)

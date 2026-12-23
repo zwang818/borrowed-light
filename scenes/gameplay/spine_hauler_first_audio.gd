@@ -47,6 +47,8 @@ const CUES := {
 const VOICE_COUNT := 10
 const POLY_HIT_CUES := [&"damage/armor_ping", &"damage/body_hit", &"damage/player_contact"]
 const GAIN := {
+	&"armor/impact_wall": -1.5,
+	&"armor/impact_valve": -1.5,
 	&"entry/shockwave": -9.0,
 	&"armor/charge_windup": -2.0,
 	&"armor/charge_lock": 0.0,
@@ -65,12 +67,14 @@ const GAIN := {
 }
 
 var _voices: Array[AudioStreamPlayer2D] = []
+var _impact: AudioStreamPlayer2D
 var _flight: AudioStreamPlayer2D
 
 
 func _ready() -> void:
 	for i in VOICE_COUNT:
 		_voices.append(_make_voice())
+	_impact = _make_voice()
 	_flight = _make_voice()
 	_flight.stream = FLIGHT
 	_flight.volume_db = -13.0
@@ -88,7 +92,10 @@ func play_cue(cue: StringName, at: Vector2) -> void:
 	if not can_process():
 		return
 	var sample: AudioStream = CUES[cue]
+	# The plate-loss cue must survive a full pool of simultaneous effects.
 	var available: AudioStreamPlayer2D
+	if cue in [&"armor/impact_wall", &"armor/impact_valve"]:
+		available = _impact
 	for voice in _voices:
 		if not voice.playing:
 			if available == null:
@@ -105,6 +112,8 @@ func play_cue(cue: StringName, at: Vector2) -> void:
 
 
 func stop_cue(cue: StringName) -> void:
+	if _impact.stream == CUES[cue]:
+		_impact.stop()
 	for voice in _voices:
 		if voice.stream == CUES[cue]:
 			voice.stop()
@@ -125,6 +134,7 @@ func stop_flight() -> void:
 
 
 func clear() -> void:
+	_impact.stop()
 	for voice in _voices:
 		voice.stop()
 	stop_flight()
