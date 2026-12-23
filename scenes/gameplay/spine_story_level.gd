@@ -24,9 +24,11 @@ const ITEM_ACQUISITION := preload("res://scenes/gameplay/item_acquisition_panel.
 const ITEMS := preload("res://scenes/gameplay/inventory_items.gd")
 const INTERACTION_RANGE := 44.5
 
-const REFILL_HINT := "请前往脊液补能处补能"
-const BLUEPRINT_GUIDE := "请通过返程井前往制造台"
-const SCATTER_GATE_HINT := "请先在制造台装配散弹装置，再继续前进。"
+const TRANSMISSION := preload("res://scenes/gameplay/thorax_transmission.gd")
+const REFILL_HINT := "小一，附近有一处脊液补能装置，去试试吧。"
+const EMPTY_HINT := "别着急，右臂的能量耗尽了，左臂还能用。"
+const BLUEPRINT_GUIDE := "原来我的右臂也能装上武器呀！"
+const SCATTER_GATE_HINT := "等等，先回制造台把右臂装好，前面会用到它。"
 const SCATTER_GATE_HINT_SECONDS := 4.0
 const ILLUSTRATED_DIALOGUE := preload("res://scenes/gameplay/abdomen_voice.gd")
 const RECORD_ALERT_ART := preload("res://assets/backgrounds/spine_dialogue/record-alert.webp")
@@ -58,7 +60,7 @@ const INTERACTION_ANCHORS := ["MaintenanceHatch", "MaintenanceRecord",
 	"ProtocolGateReader", "ProtocolTransferReceiver", "ScatterEvolution", "ReturnDuct",
 	"SpinalFluidTapUse", "ExitTerminal"]
 const CIRCUIT := "ProtocolTerminalUse"
-const SLIDER_INSTRUCTIONS := "观察清扫者的巡检路线，记住它停顿的位置。\n在左上方检修台还原回路，接入维护协议。"
+const SLIDER_INSTRUCTIONS := "记住那只清扫者的巡逻路线和停下的位置。"
 const SOLID_INTERACTION_FIXTURES := {
 	"MaintenanceRecord": "Fittings/OptionalRecord",
 	"ProtocolGateReader": "ProtocolFittings/ProtocolGateReader",
@@ -94,7 +96,8 @@ var signals
 var illustrated_dialogue: ILLUSTRATED_DIALOGUE
 var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
 var _footsteps: FOOTSTEPS
-var deity_radio := preload("res://scenes/gameplay/spine_deity_radio.gd").new()
+const RADIO := preload("res://scenes/gameplay/spine_deity_radio.gd")
+var deity_radio := RADIO.new()
 var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
@@ -115,8 +118,22 @@ var patrol_reminder_pending := false
 var patrol_intro: Tween
 var patrol_camera_weight := 0.0
 var patrol_camera_bounds: Rect2
-var patrol_notice: PanelContainer
-var patrol_guide: PanelContainer
+var patrol_notice := TRANSMISSION.new()
+var patrol_guide := TRANSMISSION.new()
+var transmission := TRANSMISSION.new()
+var transmission_left := 0.0
+const DECK_GUIDE := [
+	"小一，小心些……前面的甲板上布满了哨塔。",
+	"你刚装好的散弹装置，正好能派上用场。",
+	"弹药用完了也别担心，阀体后面还有临时补给装置。",
+]
+var deck_guide_elapsed := -1.0
+var sprint_hint_pending := false
+var sprint_hint_delay := -1.0
+var boss_intro := Label.new()
+var slider_hint_seen := false
+var empty_hint_seen := false
+var at_scatter_gate := false
 var patrol_guide_tween: Tween
 var hatch_preview: Tween
 var hatch_camera_weight := 0.0
@@ -189,7 +206,10 @@ func _ready() -> void:
 	hero().pressure_limited = true
 	hero().pressure = state.ammo
 	hero().scatter_unlocked = state.assembled
-	hero().pressure_changed.connect(func(value): state.ammo = value)
+	hero().pressure_changed.connect(func(value):
+		state.ammo = value
+		if value == 0 and _can_interact():
+			_on_scatter_empty())
 	hero().scatter_empty.connect(_on_scatter_empty)
 	$SpawnPoints/SentrySpawn.global_position = anchor("ProtocolGateSentry")
 	$SpawnPoints/SentrySpawn/Sentry.entity_id = "p2_protocol_gate_sentry"
@@ -399,7 +419,7 @@ func _on_hauler_second_defeated(broken_valves: int) -> void:
 	_mark_hauler_second_roster_cleared()
 	$Camera2D.offset = Vector2.ZERO
 	if _save_progress(false):
-		_show_status_message("回流清运机已停机。检查残骸，取出启动芯片。")
+		_say("已经安全了。去看看它的残骸，应该能找到启动芯片。", "神明", 5.0)
 
 func _make_door(marker: Node2D) -> void:
 	var door = preload("res://scenes/gameplay/spine_flow_gate.gd").new()
@@ -502,7 +522,11 @@ func _process(delta: float) -> void:
 	hero().modulate = Color(0.62,0.83,0.92,0.82) if hero().has_protocol else Color.WHITE
 	_update_interaction_prompts()
 	_update_status(delta)
-	_update_deity_radio()
+	if sprint_hint_pending and sprint_hint_delay >= 0.0 and _can_interact():
+		sprint_hint_delay -= delta
+		if sprint_hint_delay <= 0.0:
+			sprint_hint_pending = false
+			_say("这条路好长，可以按住[%s]跑起来。" % INPUT.action_label(&"b_sprint"), "小一")
 	var art := map.get_node("SpineArt")
 	art.gate_reader.set_active(state.receipt_learned)
 	art.transfer_receiver.set_active(state.receipt_learned)
@@ -539,11 +563,15 @@ func _physics_process(delta: float) -> void:
 			if refill_time >= 1.6:
 				hero().pressure = state.capacity
 				state.ammo = hero().pressure
+				var first_refill: bool = not state.fluid_tutorial
 				state.fluid_tutorial = true
 				refill_time = -1
 				menus.unlock_achievement("spine_refill")
 				if _save_progress(false):
-					_show_status_message("脊液补能完成")
+					if first_refill:
+						_say("充满了！感觉右臂都变得有劲了！", "小一")
+					else:
+						_show_status_message("脊液补能完成")
 	var at_thorax_exit: bool = hero().global_position.distance_to(anchor("ThoraxEntry")) < 76
 	if not at_thorax_exit:
 		thorax_exit_retry_blocked = false
@@ -594,11 +622,20 @@ func _setup_top_notices(hud: CanvasLayer) -> void:
 	var notices := HUD_NOTICE.top_stack(hud)
 	objective_hud = OBJECTIVE_HUD.new(_current_goal, notices)
 	hud.add_child(objective_hud)
-	patrol_notice = HUD_NOTICE.new("前方清扫者集结，正面交战危险！")
-	patrol_guide = HUD_NOTICE.new(SLIDER_INSTRUCTIONS)
 	status_notice = HUD_NOTICE.new()
 	notices.add_child(patrol_notice)
 	notices.add_child(patrol_guide)
+	notices.add_child(transmission)
+	# Both arrivals have spoken cues before the combat meter appears.
+	var meter := preload("res://scenes/gameplay/spine_hauler_health_hud.gd")
+	boss_intro.add_theme_font_override("font", meter.FONT)
+	boss_intro.add_theme_font_size_override("font_size", meter.DIVINE_PROMPT_SIZE)
+	boss_intro.add_theme_color_override("font_color", meter.CORE_HOT)
+	boss_intro.add_theme_color_override("font_outline_color", meter.INK)
+	boss_intro.add_theme_constant_override("outline_size", meter.DIVINE_PROMPT_OUTLINE)
+	boss_intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_intro.hide()
+	notices.add_child(boss_intro)
 	notices.add_child(status_notice)
 	status_label = status_notice.get_child(0) as Label
 	get_viewport().size_changed.connect(_resize_top_notices)
@@ -610,8 +647,6 @@ func _setup_pressure_panel() -> void:
 
 func _resize_top_notices() -> void:
 	var available := maxf(0.0, get_viewport_rect().size.x - 48.0)
-	patrol_notice.custom_minimum_size.x = minf(380.0, available)
-	patrol_guide.custom_minimum_size.x = minf(590.0, available)
 	status_notice.custom_minimum_size.x = minf(560.0, available)
 
 func _queue_patrol_reminder() -> void:
@@ -637,6 +672,7 @@ func _update_patrol_notice() -> void:
 		_start_patrol_intro()
 
 func _start_patrol_intro() -> void:
+	sprint_hint_pending = false
 	objective_hud.clear_goal()
 	patrol_intro_seen = true
 	patrol_reminder_pending = false
@@ -648,7 +684,9 @@ func _start_patrol_intro() -> void:
 	hero().velocity = Vector2.ZERO
 	hero().pulse_gun.cancel()
 	patrol_notice.modulate.a = 0.0
-	patrol_notice.show()
+	transmission.hide()
+	transmission_left = 0.0
+	patrol_notice.present("神明", "小一，先别过去……这里的清扫者太多了。")
 	patrol_intro = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	patrol_intro.tween_property(self, "patrol_camera_weight", 1.0, 0.75)
 	patrol_intro.tween_property(patrol_notice, "modulate:a", 1.0, 0.3)
@@ -663,9 +701,11 @@ func _finish_patrol_intro() -> void:
 	$Camera2D.force_update_scroll()
 	if state.receipt_learned: return
 	patrol_guide.modulate.a = 1.0
-	patrol_guide.show()
+	patrol_guide.present("神明", "不过，只要接入维护协议，它们就看不见你了。")
 	patrol_guide_tween = create_tween()
-	patrol_guide_tween.tween_interval(6.0)
+	patrol_guide_tween.tween_interval(4.0)
+	patrol_guide_tween.tween_callback(patrol_guide.present.bind("神明", SLIDER_INSTRUCTIONS))
+	patrol_guide_tween.tween_interval(4.5)
 	patrol_guide_tween.tween_property(patrol_guide, "modulate:a", 0.0, 0.35)
 	patrol_guide_tween.finished.connect(func():
 		patrol_guide.hide()
@@ -723,6 +763,8 @@ func _activate_checkpoint(id: String) -> void:
 	_show_status_message("存档点已保存")
 
 func _on_hauler_first_finished() -> void:
+	sprint_hint_pending = true
+	sprint_hint_delay = -1.0
 	state.hauler_first_cleared = true
 	_save_progress(false)
 
@@ -733,9 +775,12 @@ func _test_protocol_active() -> bool:
 
 func _after_player_move() -> void:
 	if _can_interact():
-		if not state.assembled and hauler_second.touches_story_approach_seal():
-			status_message = SCATTER_GATE_HINT
-			status_message_left = SCATTER_GATE_HINT_SECONDS
+		if sprint_hint_pending and sprint_hint_delay < 0.0 and not hero().sprint_motion.is_zero_approx():
+			sprint_hint_delay = 5.0
+		var blocked: bool = not state.assembled and hauler_second.touches_story_approach_seal()
+		if blocked and not at_scatter_gate:
+			_say(SCATTER_GATE_HINT, "神明", SCATTER_GATE_HINT_SECONDS)
+		at_scatter_gate = blocked
 	_sync_protocol()
 	if not guard_alerted and not hero().is_dead and not hero().has_protocol:
 		guard_alerted = _in_guard_patrol_area(hero().global_position)
@@ -867,52 +912,139 @@ func _update_interaction_prompts() -> void:
 		interaction_panel.show_action(candidates[nearest])
 
 func _on_scatter_empty() -> void:
-	if not hauler_second.show_refill_hint(true):
-		_show_status_message(REFILL_HINT)
+	if not _can_interact() or empty_hint_seen or (deck_guide_elapsed >= 0.0 and deck_guide_elapsed < 13.0):
+		return
+	empty_hint_seen = true
+	_say(EMPTY_HINT)
+
+func _say(message: String, speaker := "神明", seconds := 4.5) -> void:
+	transmission_left = seconds
+	transmission.present(speaker, message)
 
 func _show_status_message(message: String, seconds := 2.5) -> void:
 	status_message = message
 	status_message_left = seconds
 	_update_status(0.0)
 
-func _update_deity_radio() -> void:
-	if hero().is_dead or busy:
+func _update_deity_radio(delta: float) -> void:
+	if hero().is_dead or not (hauler_first.active or hauler_second.story_active):
 		deity_radio.clear()
-	elif hauler_first.active and hauler_first.health_hud.visible:
-		deity_radio.update_prompts(hauler_first.health_hud.tactical_prompt)
-	elif hauler_second.story_active:
-		var hud = hauler_second.chase_health_hud
-		if is_instance_valid(hud) and hud.visible:
-			deity_radio.update_prompts(hud.tactical_prompt, hud.refill_status)
-		elif status_notice.visible:
-			# Landing, crawling and assembly precede the health bar.
-			deity_radio.update_prompts(status_label.text.get_slice("\n", 0), status_label.text.get_slice("\n", 1))
-		else:
-			deity_radio.clear()
-	else:
+		return
+	if hauler_first.active:
+		deity_radio.advance(delta)
+		var first := hauler_first
+		if first.boss.phase == first.boss.Phase.ENTER:
+			if first.encounter.gripped:
+				deity_radio.offer(RADIO.OPENING)
+		elif first.combat.vulnerable and first.combat.health > 0:
+			deity_radio.offer(RADIO.EXPOSED)
+		elif first.combat.state == first.combat.Step.ARMORED:
+			deity_radio.offer(RADIO.LURE)
+		return
+	var hud = hauler_second.chase_health_hud
+	if hauler_second.stage != HAULER_SECOND.Stage.COMBAT or not hud.visible:
 		deity_radio.clear()
+		return
+	var barrage = hauler_second.barrage
+	deity_radio.advance_barrage(delta, hud, barrage.pattern, barrage.state, barrage.chase_segment)
+
+
+func _deck_guide_line(delta: float) -> String:
+	if not state.assembled or _hauler_second_done() or hero().is_dead or hauler_first.active:
+		return ""
+	if hauler_second.story_active and hauler_second.stage != hauler_second.Stage.SENTRIES:
+		return ""
+	if deck_guide_elapsed < 0.0:
+		# Crossing the beacon's row counts even when the player walks around it.
+		var beacon := checkpoint_beacons[FLOW.BLUEPRINT_CHECKPOINT]
+		if not hauler_second.story_active and (not _can_interact() or transmission_left > 0.0 				or status_message_left > 0.0 or (hero().global_position - beacon.global_position).dot(F) < 0.0):
+			return ""
+		deck_guide_elapsed = 0.0
+	if deck_guide_elapsed >= 13.0 or refill_time >= 0.0 or transmission_left > 0.0 and not hauler_second.story_active:
+		return ""
+	if hauler_second.story_active and not hauler_second.story_status_text().is_empty():
+		return ""
+	deck_guide_elapsed += delta
+	if deck_guide_elapsed < 4.0:
+		return DECK_GUIDE[0]
+	if deck_guide_elapsed < 8.0:
+		return DECK_GUIDE[1]
+	return DECK_GUIDE[2]
+
+
+func _show_hauler_arrival() -> bool:
+	var encounter := hauler_second
+	if not encounter.story_active or hero().is_dead or encounter.chase_health_hud.visible:
+		return false
+	match encounter.stage:
+		HAULER_SECOND.Stage.SUCTION:
+			# The last sentry starts the five-second suction sequence immediately.
+			if encounter.stage_age < 1.5:
+				transmission.present("小一", "嗯？甲板下面有什么声音……")
+			else:
+				transmission.present("神明", "小一，快躲到阀体后面！别被吸进去！")
+		HAULER_SECOND.Stage.CLIMB:
+			if encounter.entry_frame < HAULER_SECOND.ENTRY.BOTH_GRIPS:
+				return false
+			transmission.present("小一", "诶？是之前那个大家伙！")
+		HAULER_SECOND.Stage.COMBAT:
+			match encounter.barrage.state:
+				&"crawl_to_mount":
+					transmission.present("神明", "小心，它这次的样子有些不对劲。")
+				&"assembly":
+					transmission.present("小一", "嗯！我会小心的！")
+				_:
+					return false
+		_:
+			return false
+	return true
 
 
 func _update_status(delta: float) -> void:
 	status_message_left = maxf(0.0, status_message_left - delta)
-	if hauler_first.active:
-		status_label.text = hauler_first.status_text()
-		status_notice.visible = not hero().is_dead and not status_label.text.is_empty()
+	transmission_left = maxf(0.0, transmission_left - delta)
+	_update_deity_radio(delta)
+	var line := deity_radio.current
+	var opening := line == RADIO.OPENING and hauler_first.boss.phase == hauler_first.boss.Phase.ENTER
+	var second_hud = hauler_second.chase_health_hud
+	var boss_line := line if hauler_second.story_active else ""
+	second_hud.set_tactical_prompt(boss_line)
+	boss_intro.visible = not second_hud.visible and not boss_line.is_empty()
+	boss_intro.text = boss_line if boss_intro.visible else ""
+	var guide := _deck_guide_line(delta)
+	if not guide.is_empty() or _show_hauler_arrival():
+		if not guide.is_empty():
+			transmission.present("神明", guide)
+		status_notice.hide()
+		status_label.text = ""
 		return
-	if hauler_second.story_active:
-		var text: String = hauler_second.story_status_text()
-		status_notice.visible = not text.is_empty() and not hero().is_dead
-		status_label.text = text
+	if hauler_first.active or hauler_second.story_active or hero().is_dead or refill_time >= 0:
+		transmission_left = 0.0
+	if hauler_first.active or hauler_second.story_active:
+		var text: String = hauler_first.status_text() if hauler_first.active else hauler_second.story_status_text()
+		if hero().is_dead:
+			text = ""
+		if opening:
+			transmission.present("神明", line.trim_prefix("神明："))
+		elif hauler_first.active and not text.is_empty():
+			transmission.present("小一", text)
+		else:
+			transmission.hide()
+		status_notice.visible = hauler_second.story_active and not text.is_empty()
+		status_label.text = text if status_notice.visible else ""
 		return
+	if transmission_left <= 0.0:
+		transmission.hide()
 	var showing_patrol := patrol_intro != null or patrol_guide.visible
 	var lines: Array[String] = []
-	if not showing_patrol and hero().has_protocol and refill_time < 0.0:
+	if not showing_patrol and not transmission.visible and hero().has_protocol and refill_time < 0.0:
 		lines.append("维护协议已启用")
 	if status_message_left > 0.0:
 		lines.append(status_message)
-	elif not showing_patrol and not state.receipt_learned and _can_interact() \
+	elif not showing_patrol and not slider_hint_seen and not state.receipt_learned and _can_interact() \
 			and hero().global_position.distance_to(slider_fixture.global_position) <= 260.0:
-		lines.append("观察巡检路线 · 绕到检修台左侧点亮回路")
+		slider_hint_seen = true
+		_say("在检修台上还原它，就可以接入维护协议。")
 	if not showing_patrol and refill_time >= 0:
 		lines.append("脊液接入  %d%%" % int(refill_time / 1.6 * 100))
 	status_label.text = "\n".join(lines)
@@ -948,7 +1080,7 @@ func _interact(key: String) -> void:
 				return
 			hero().pulse_gun.cancel()
 			hero().velocity = Vector2.ZERO
-			item_acquisition.dismissed.connect(_show_status_message.bind("启动芯片已取得。前往胸腔闸门。"), CONNECT_ONE_SHOT)
+			item_acquisition.dismissed.connect(_say.bind("找到了！先收好，说不定后面能派上用场。", "小一"), CONNECT_ONE_SHOT)
 			item_acquisition.present(ITEMS.STARTUP_CHIP)
 		"MaintenanceHatch":
 			if not state.first_fall:
@@ -1017,10 +1149,8 @@ func _finish_scatter_blueprint() -> void:
 	var saved := _save_progress(false)
 	if acquired:
 		if saved:
-			item_acquisition.dismissed.connect(_show_status_message.bind(BLUEPRINT_GUIDE), CONNECT_ONE_SHOT)
+			item_acquisition.dismissed.connect(_say.bind(BLUEPRINT_GUIDE, "小一"), CONNECT_ONE_SHOT)
 		item_acquisition.present(ITEMS.SCATTER_BLUEPRINT)
-	elif saved and not state.assembled:
-		_show_status_message(BLUEPRINT_GUIDE)
 
 func _illustrate(lines: Array[String], art: Array[Texture2D], first_shot: int,
 		cues: Array[AudioStream], confirm: String, action: Callable) -> void:
@@ -1084,7 +1214,8 @@ func _finish_slider_hookup(solved: bool) -> void:
 	menus.unlock_achievement("spine_receipt")
 	_sync_protocol()
 	_update_interaction_prompts()
-	_show_status_message("隐身已接通 · 检修区内可自由移动", 5.0)
+	_stop_patrol_intro()
+	_say("好了，现在它们发现不了你了。")
 	slider_fixture.reset(true)
 	slider_fixture.flash_protocol(hero())
 
@@ -1223,6 +1354,8 @@ func _stop_hatch_preview() -> void:
 	$Camera2D.force_update_scroll()
 
 func _retry() -> void:
+	sprint_hint_pending = false
+	deity_radio.clear()
 	if is_instance_valid(hauler_second) and hauler_second.story_active:
 		if hauler_second.stage != hauler_second.Stage.SENTRIES:
 			hauler_second.retry_story()
@@ -1237,6 +1370,11 @@ func _retry() -> void:
 	refill_time = -1
 	protocol_suspended = false
 	status_message_left = 0.0
+	transmission_left = 0.0
+	transmission.hide()
+	slider_hint_seen = false
+	deck_guide_elapsed = -1.0
+	at_scatter_gate = false
 	sheet.dismiss()
 	guard_alerted = false
 	guard_patrol_time = 0.0
@@ -1328,7 +1466,7 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 	hero().health = clampi(int(payload.get("health",hero().max_health)),1,hero().max_health)
 	if not _save_progress(false): return false
 	if state.assembled:
-		_show_status_message(REFILL_HINT)
+		_say(REFILL_HINT)
 	return true
 
 func flow_transfer_cancelled() -> void:

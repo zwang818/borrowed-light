@@ -27,13 +27,9 @@ const BARRAGE_ART := preload("second_barrage_art.gd")
 const BARRAGE_SALVAGE := preload("second_barrage_salvage.gd")
 const BOSS_HEALTH_BAR := preload("res://scenes/enemies/boss_health_bar.gd")
 const CHASE_HEALTH_HUD := preload("res://scenes/gameplay/spine_hauler_health_hud.gd")
-const RETREAT_TO_NEXT_SECTION := "小一，退到下一段。"
-const LEAVE_FIRE_LINE := "侧移，离开炮线。"
-const BREAK_LOCKS := "打断两侧的锁。"
-const IMMEDIATE_HINT_STATES := [&"advance_warning", &"advance", &"warning", &"firing",
-	&"head_warning", &"head_attack", &"laser_residue", &"open", &"breach_deploy", &"siege_deploy", &"finisher_ready"]
-const EMPTY_SCATTER_HINT := "神明：小一，去阀体后面的临时脊液补给处补能。"
-const EMPTY_SCATTER_HINT_SECONDS := 4.0
+const RETREAT_TO_NEXT_SECTION := "快退到下一段甲板！"
+const LEAVE_FIRE_LINE := "快往旁边躲！"
+const BREAK_LOCKS := "把两边的锁打掉！"
 const FINISHER := preload("res://scenes/gameplay/spine_hauler_finisher.gd")
 const BARRAGE_RETRY_KEY := KEY_P
 const DEPLOY_SERVO := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
@@ -119,8 +115,6 @@ var _trial_logging := false
 var _trial_state := ""
 var _refilling_station: SCATTER_STATION
 var _refill_elapsed := 0.0
-var _refill_hint_left := 0.0
-var _refill_hint_during_charge := false
 var entry_time := 0.0
 var entry_frame := 0
 var sheltered := false
@@ -337,7 +331,6 @@ func _ready() -> void:
 	if _story_bound:
 		boss.hide()
 		boss.set_physics_process(false)
-		runner.pressure_changed.connect(_on_scatter_pressure_changed)
 		combat.preview_near_line = true
 		combat.queue_redraw()
 		_build_hud()
@@ -396,7 +389,8 @@ func owns_story_checkpoint() -> bool:
 
 
 func story_status_text() -> String:
-	if _shows_chase_health():
+	# The story uses character dialogue throughout the entrance. Keep debug cues in the standalone preview.
+	if stage in [Stage.SUCTION, Stage.INTAKE_CAPTURE, Stage.CLIMB] or _shows_chase_health():
 		return ""
 	return action_text.text if is_instance_valid(action_text) and action_text.visible else ""
 
@@ -498,8 +492,6 @@ func begin_story(roster: Array[Node2D], resume_checkpoint := false) -> void:
 		_restart_at(Stage.COMBAT, true)
 	else:
 		_restart_at(Stage.SENTRIES, false, true)
-	if runner.pressure == 0:
-		_on_scatter_pressure_changed(0)
 
 
 func retry_story() -> void:
@@ -929,7 +921,7 @@ func _on_barrage_durability_changed(before: int, after: int, maximum: int) -> vo
 	var threshold := barrage.chase_body_floor() if barrage_chase_enabled else BARRAGE.OVERLOAD_HEALTH
 	if before > threshold and after <= threshold and (barrage_chase_enabled or after > 0):
 		if barrage_chase_enabled and barrage.state == &"rest":
-			_barrage_hint = "等铜芯亮起。"
+			_barrage_hint = "别急，等它的铜芯亮起来。"
 		elif not barrage_chase_enabled:
 			_barrage_health_flash = BOSS_HEALTH_BAR.FLASH_SECONDS
 	if barrage_chase_enabled:
@@ -997,49 +989,49 @@ func _on_barrage_phase_changed(kind: StringName, mode: StringName, opened: int) 
 		else:
 			_barrage_health_flash = 0.0
 	match kind:
-		&"advance_warning", &"advance", &"advance_lock": _barrage_hint = "小一，退向甲板入口。"
+		&"advance_warning", &"advance", &"advance_lock": _barrage_hint = "继续后退，回到甲板入口！"
 		&"laser_gap": _barrage_hint = LEAVE_FIRE_LINE
-		&"laser_residue": _barrage_hint = "从放电空档通过。"
+		&"laser_residue": _barrage_hint = "等放电停下来再过去！"
 		&"rest":
-			_barrage_hint = "听，炮阵停下了。轮到你了，小一。" if barrage_chase_enabled else ""
+			_barrage_hint = "炮声停了……该你反击了！" if barrage_chase_enabled else ""
 			if barrage_chase_enabled and barrage.health == barrage.chase_body_floor():
-				_barrage_hint = "等铜芯亮起。"
+				_barrage_hint = "别急，等它的铜芯亮起来。"
 		&"crawl_to_mount":
-			_barrage_hint = "它正往甲板上来。小一，先让开。"
+			_barrage_hint = "小一，快让开！它又回来了！"
 			barrage_art.begin_crawl(PackedVector2Array([
 				second.to_local(_reference_to_world(ENTRY_HEAD_FOOT)),
 				second.to_local(_reference_to_world(ENTRY_TAIL_FOOT)),
 			]))
 			barrage_art.modulate.a = 0.0
 		&"assembly":
-			_barrage_hint = "听见落锁了吗？炮阵要成形了。"
+			_barrage_hint = "听见了吗？它的炮阵要展开了！"
 			barrage_art.begin_docked_assembly()
 			if not play_barrage_cue(&"entry/assembly", barrage_position.global_position):
 				_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.87)
 		&"breach_deploy":
-			_barrage_hint = "它换了炮。留意炮身两侧的锁。"
+			_barrage_hint = "它换了武器！注意炮身两侧的锁。"
 			barrage_art.begin_breach()
 			if not play_barrage_cue(&"breach/deploy", barrage_position.global_position):
 				_play_at(DEPLOY_SERVO, barrage_position.global_position, -4.5, 0.77)
 		&"siege_deploy":
-			_barrage_hint = "炮架高起来了。接下来有两轮激光。"
+			_barrage_hint = "炮架升起来了！小心，激光有两轮！"
 			barrage_art.begin_siege()
 			if not play_barrage_cue(&"laser/deploy", barrage_position.global_position):
 				_play_at(SIEGE_SERVO, barrage_position.global_position, -4.5, 0.83)
-		&"approach", &"idle": _barrage_hint = "找空档接近。"
+		&"approach", &"idle": _barrage_hint = "看准空隙，慢慢靠近。"
 		&"aim":
 			if barrage.demolishing:
 				_barrage_hint = RETREAT_TO_NEXT_SECTION
 			elif mode == &"lock":
 				_barrage_hint = BREAK_LOCKS
 			else:
-				_barrage_hint = "打亮起的铜芯。" if opened >= 0 else LEAVE_FIRE_LINE
+				_barrage_hint = "就是现在，攻击发光的铜芯！" if opened >= 0 else LEAVE_FIRE_LINE
 		&"warning", &"firing":
 			_barrage_hint = RETREAT_TO_NEXT_SECTION if barrage.demolishing else LEAVE_FIRE_LINE
 		&"locks": _barrage_hint = BREAK_LOCKS
-		&"vent": _barrage_hint = "等铜芯亮起。"
+		&"vent": _barrage_hint = "别急，等它的铜芯亮起来。"
 		&"open":
-			_barrage_hint = "打亮起的铜芯。" if barrage_chase_enabled else "靠近，用点射。"
+			_barrage_hint = "就是现在，攻击发光的铜芯！" if barrage_chase_enabled else "靠近，用点射。"
 		&"interrupted": _barrage_hint = "听见了吗？这轮炮停了。"
 		&"charge":
 			_barrage_hint = LEAVE_FIRE_LINE if barrage.aim_locked or barrage._laser_beat == 1 else BREAK_LOCKS
@@ -1047,10 +1039,10 @@ func _on_barrage_phase_changed(kind: StringName, mode: StringName, opened: int) 
 			if barrage.demolishing:
 				_barrage_hint = RETREAT_TO_NEXT_SECTION
 			elif barrage.head_attack_kind == &"breath":
-				_barrage_hint = "向侧面闪开。"
+				_barrage_hint = "往旁边闪！"
 			else:
-				_barrage_hint = "离开地上的落点。"
-		&"finisher_ready": _barrage_hint = "小一，靠近亮起的锁臂。"
+				_barrage_hint = "当心脚下，快离开那里！"
+		&"finisher_ready": _barrage_hint = "快靠近那只发光的锁臂！"
 		_: _barrage_hint = ""
 	if _trial_logging:
 		_log_trial("barrage %s / %s core=%d" % [kind, mode, opened])
@@ -1072,7 +1064,7 @@ func _present_barrage_deployment(kind: StringName, progress: float) -> void:
 			barrage_art.present_landing_extension(seconds / extension_seconds)
 		else:
 			if barrage_art.landing_extension_progress < 1.0:
-				_barrage_hint = "它正在向闸门移动。炮口还没就位。"
+				_barrage_hint = "它往闸门那边去了……炮口还没对准。"
 			barrage_art.present_crawl((seconds - extension_seconds) / BARRAGE.CRAWL_TO_MOUNT_SECONDS)
 		return
 	elif kind == &"assembly":
@@ -1636,22 +1628,6 @@ func _after_runner_move() -> void:
 	_update_scatter_refill(get_physics_process_delta_time())
 
 
-func _on_scatter_pressure_changed(remaining: int) -> void:
-	if remaining > 0:
-		_refill_hint_left = 0.0
-		_refill_hint_during_charge = false
-	else:
-		show_refill_hint()
-
-
-func show_refill_hint(dry_fire := false) -> bool:
-	if not story_active or stage == Stage.COMPLETE or runner.is_dead or scatter_stations.is_empty():
-		return false
-	_refill_hint_left = EMPTY_SCATTER_HINT_SECONDS
-	_refill_hint_during_charge = dry_fire and _refilling_station != null
-	return true
-
-
 func _update_scatter_refill(dt: float) -> void:
 	var nearby: SCATTER_STATION
 	if not runner.is_dead and runner.controls_enabled and runner.scatter_unlocked and runner.pressure < starting_pressure:
@@ -1663,7 +1639,6 @@ func _update_scatter_refill(dt: float) -> void:
 		_refill_sound.stop()
 		_refilling_station = nearby
 		_refill_elapsed = 0.0
-		_refill_hint_during_charge = false
 		if nearby != null:
 			_refill_sound.stream = REFILL_CHARGING
 			_refill_sound.volume_db = 5.0
@@ -1683,8 +1658,6 @@ func _reset_scatter_refill(completed := false) -> void:
 	_refill_sound.stop()
 	_refilling_station = null
 	_refill_elapsed = 0.0
-	_refill_hint_left = 0.0
-	_refill_hint_during_charge = false
 	if completed:
 		_refill_sound.stream = REFILL_COMPLETE
 		_refill_sound.volume_db = 6.0
@@ -1994,7 +1967,7 @@ func _refresh_hud() -> void:
 	if _refilling_station != null:
 		combat_text.text += " · 补压 %d%%" % int(_refill_elapsed / SCATTER_REFILL_SECONDS * 100.0)
 	match stage:
-		Stage.SENTRIES: action_text.text = "清理甲板哨机"
+		Stage.SENTRIES: action_text.text = "" if _story_bound else "清理甲板哨机"
 		Stage.SUCTION:
 			var cue := "阀体挡住吸力" if sheltered else ("强吸 · 躲到阀体背后" if stage_age >= 4.0 else "寻找阀体掩护")
 			action_text.text = "%s · %.1f 秒" % [cue, SUCTION_SECONDS - stage_age]
@@ -2004,7 +1977,7 @@ func _refresh_hud() -> void:
 			action_text.text = "机身逐节登台" if entry_frame >= ENTRY.BODY_PULL else "双爪扣沿"
 		Stage.COMBAT:
 			if uses_stationary_barrage():
-				action_text.text = _barrage_hint
+				action_text.text = "" if _story_bound else _barrage_hint
 			elif preview_movement_only:
 				action_text.text = stride.debug_line() if stride.debug else "留意爪尖与钢板接缝"
 			elif opening:
@@ -2043,21 +2016,10 @@ func _refresh_hud() -> void:
 	if stage == Stage.COMBAT and not preview_legacy_combat and not uses_stationary_barrage():
 		shortcuts_text.text += " · O 爪尖调试"
 	if _story_bound:
-		if stage == Stage.SENTRIES and not hero.is_dead:
-			action_text.text = "清理甲板哨机 · 剩余 %d" % live_ids.size()
-		if stage == Stage.COMBAT and uses_stationary_barrage() and not hero.is_dead and not _barrage_hint.is_empty():
-			action_text.text = "神明：" + action_text.text
 		var refill := ""
 		if _refilling_station != null:
 			refill = "补压 %d%%" % int(_refill_elapsed / SCATTER_REFILL_SECONDS * 100.0)
-			if _refill_hint_during_charge:
-				refill = "神明：小一，保持接入。 · " + refill
-		elif _refill_hint_left > 0.0 and not hero.is_dead:
-			refill = EMPTY_SCATTER_HINT
 		if _shows_chase_health():
-			var interrupt := hero.is_dead or barrage.demolishing or barrage.state in IMMEDIATE_HINT_STATES \
-				or _barrage_hint == BREAK_LOCKS or (barrage.state == &"charge" and barrage.aim_locked)
-			chase_health_hud.set_tactical_prompt("" if hero.is_dead else action_text.text, interrupt)
 			chase_health_hud.set_refill_status("" if hero.is_dead else refill)
 		elif not refill.is_empty():
 			action_text.text = refill if action_text.text.is_empty() else "%s\n%s" % [action_text.text, refill]
@@ -2173,8 +2135,6 @@ func play_core_hitstop(normal: Vector2) -> void:
 func _process(dt: float) -> void:
 	if _story_bound and not story_active:
 		return
-	if _refill_hint_left > 0.0:
-		_refill_hint_left = maxf(0.0, _refill_hint_left - dt)
 	super._process(dt)
 	if is_instance_valid(barrage_finisher):
 		barrage_finisher.advance(dt, can_start_barrage_finisher())

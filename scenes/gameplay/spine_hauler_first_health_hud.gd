@@ -1,6 +1,7 @@
 extends "res://scenes/gameplay/spine_hauler_health_hud.gd"
 ## Replace the armor plates with the body meter only when the head armor opens.
 
+const RADIO := preload("res://scenes/gameplay/spine_deity_radio.gd")
 const ARMOR_SHELL := Color("#2a3437")
 const ARMOR_EDGE := Color("#738687")
 const PLATE_LIGHT := Color("#c1dad6")
@@ -9,11 +10,6 @@ const PLATE_SHADE := Color("#455c65")
 const PLATE_SPENT := Color("#3b3136")
 const PLATE_CRACK := Color("#a08480")
 const PLATE_GAP := 5.0
-
-const LURE := "神明：锁定就侧闪，引它撞墙或阀体，三次正撞破甲。"
-const DODGE := "神明：方向锁定，小一，往侧面闪！"
-const BREAK := "头甲正在开裂"
-const EXPOSED := "头甲破裂 · 用脉冲攻击机身"
 
 var armor_remaining := -1
 var _armor_capacity := 0
@@ -29,14 +25,13 @@ func reset() -> void:
 	armor_remaining = -1
 
 
-func show_armor(remaining: int, charge_locked: bool) -> void:
+func show_armor(remaining: int) -> void:
 	var plates_changed := armor_remaining != remaining
 	armor_remaining = remaining
 	show()
-	prompt = BREAK if remaining == 0 else ""
-	var advice := "" if remaining == 0 else (DODGE if charge_locked else LURE)
-	set_tactical_prompt(advice, charge_locked or remaining == 0)
 	if plates_changed:
+		# Keep the objective visible independently of the one-shot audio cue.
+		set_tactical_prompt(RADIO.LURE if remaining > 0 else RADIO.EXPOSED)
 		queue_redraw()
 
 
@@ -48,8 +43,7 @@ func show_body(body: int) -> void:
 		health = body
 		_trail_health = body
 	_update_health(body)
-	prompt = EXPOSED
-	set_tactical_prompt("", true)
+	set_tactical_prompt(RADIO.EXPOSED)
 	set_process(_hit_left > 0.0)
 	queue_redraw()
 
@@ -61,7 +55,7 @@ func _draw() -> void:
 	else:
 		_draw_frame("机体 %d / %d" % [health, _maximum_health])
 		_draw_cells()
-	_draw_prompt(91 if not tactical_prompt.is_empty() else 81, STAMP)
+	_draw_prompt(91)
 
 
 func _draw_armor() -> void:

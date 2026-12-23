@@ -92,6 +92,7 @@ func enter_fight() -> bool:
 func armor_hud(remaining: int) -> bool:
 	var adapter = room.hauler_first
 	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == remaining \
+		and adapter.health_hud.tactical_prompt == (room.RADIO.LURE if remaining > 0 else room.RADIO.EXPOSED) \
 		and room._current_goal() == ("引导回流清运机撞向墙壁" if remaining > 0 else "击退回流清运机") \
 		and not adapter.combat.health_bar.visible
 
@@ -100,7 +101,7 @@ func body_hud(health: int) -> bool:
 	var adapter = room.hauler_first
 	return adapter.health_hud.visible and adapter.health_hud.armor_remaining == -1 \
 		and room._current_goal() == "击退回流清运机" \
-		and adapter.health_hud.health == health and adapter.health_hud.tactical_prompt.is_empty() \
+		and adapter.health_hud.health == health and adapter.health_hud.tactical_prompt == room.RADIO.EXPOSED \
 		and not adapter.combat.health_bar.visible
 
 
@@ -146,9 +147,9 @@ func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool
 	if not expect(await until(func(): return charge.locked and boss.phase == BOSS.Phase.WINDUP, 180),
 		"Failed to lure armored charge %d toward %s" % [expected, kind]):
 		return false
-	if not expect(await until(func(): return hud.tactical_prompt == hud.DODGE, 4)
+	if not expect(hud.tactical_prompt == room.RADIO.LURE
 			and hero.controls_enabled and boss.is_physics_processing() and not paused,
-			"The dodge warning must appear under the armor meter as soon as the charge locks"):
+			"Locking a charge must not flash a dodge warning"):
 		return false
 	var face: Dictionary = charge.forecast_face.duplicate()
 	var surface: CollisionObject2D = face.get("collider")
@@ -234,6 +235,9 @@ func defeat_hauler() -> bool:
 			and fight.deck_locked and not room.state.hauler_first_cleared and not room.hauler_first.health_hud.visible,
 			"The deck should stay locked and the story flag unset during retreat"):
 		return false
+	if not expect(await until(func(): return room.transmission.visible and room.transmission._message == "跑掉了……还会再回来吗？", 12),
+			"The retreat shows Xiaoyi's reaction"):
+		return false
 	return expect(await until(func(): return room.state.hauler_first_cleared, 1000)
 		and finishes == 1 and hero.controls_enabled and not fight.deck_locked,
 		"Pipe retreat did not unlock the deck exactly once")
@@ -281,17 +285,22 @@ func run() -> void:
 	hero.pulse_gun.wave_resolved.connect(pulse_resolved)
 	var adapter = room.hauler_first
 	var hud = adapter.health_hud
+	if not expect(await until(func(): return (room.transmission.visible and room.transmission._name == "神明"
+			and room.transmission._message == room.RADIO.OPENING.trim_prefix("神明：")), 450)
+			and not room.boss_intro.visible and not room.status_notice.visible,
+			"The warning must play during the climb, before the first charge"):
+		return
 	if not expect(await until(func(): return armor_hud(ARMOR_PLATES), 450)
-			and hud.tactical_prompt == hud.LURE and hero.controls_enabled
-			and first_boss.is_physics_processing() and not paused and not room.status_notice.visible,
-			"The landing must show the live armor meter with the guide and no top notice"):
+			and hud.tactical_prompt == room.RADIO.LURE and hero.controls_enabled
+			and first_boss.is_physics_processing() and not paused and not room.status_notice.visible and not room.transmission.visible,
+			"The armor meter replaces the opening transmission on landing"):
 		return
 	var start: Vector2 = hero.global_position
 	Input.action_press(&"move_left")
 	var moved := await until(func(): return hero.global_position.distance_to(start) > 2.0, 8)
 	Input.action_release(&"move_left")
-	if not expect(moved and hud.tactical_prompt == hud.LURE and hero.controls_enabled,
-			"The player must be able to move while the guide is visible"):
+	if not expect(moved and hud.tactical_prompt == room.RADIO.LURE and hero.controls_enabled and not room.transmission.visible,
+			"Only the armor objective remains while the player moves"):
 		return
 	hero.invulnerability_remaining = 180.0
 	if not await armor_impact(VALVE_BAIT, VALVE_DODGE, &"valve_front"):
@@ -323,6 +332,20 @@ func run() -> void:
 	var saved := SAVE.read_save(save_path)
 	if not expect(saved.get("spine_flow", {}).get("hauler_first_cleared") == true,
 			"Combat completion did not persist in the journey"):
+		return
+	await create_timer(5.3).timeout
+	if not expect(not room.transmission.visible and room.sprint_hint_delay < 0.0, "Standing still must not start the sprint hint"):
+		return
+	Input.action_press(&"move_right")
+	var started := await until(func(): return room.sprint_hint_delay > 0.0, 15)
+	Input.action_release(&"move_right")
+	await create_timer(4.8).timeout
+	if not expect(started and not room.transmission.visible, "The hint waits five seconds after movement"):
+		return
+	await create_timer(0.4).timeout
+	if not expect(room.transmission.visible and room.transmission._name == "小一"
+			and room.transmission._message == "这条路好长，可以按住[Shift]跑起来。", "The sprint hint follows the first movement"):
+		print(room.transmission._message)
 		return
 	var trigger: Vector2 = room.hauler_first.arena.get_node("Bait").global_position
 	room.queue_free()
