@@ -64,7 +64,7 @@ const MAINFRAME_LINES := [
 	[&"god", "它停机后，内闸才会开。可只有先唤醒它，装甲下的核心才会露出来。"],
 	[&"xiaoyi", "我答应过孪生机，要带着它的那一份走出去。……我来启动总机。"],
 ]
-# TODO(成员D) 细化井底求救和平台救援分镜。孪生机靠自身核心运转，换向站只给平台供电。
+
 const HELP_LINES := [
 	[&"twin", "上面……有人吗？我在井底！"],
 	[&"xiaoyi", "我看见你的灯了！你能爬上来吗？"],
@@ -160,7 +160,15 @@ var _relay := AudioStreamPlayer2D.new()
 var camera_focus := Vector2.INF
 
 
+var escort_inset := preload("res://scenes/npcs/thorax_twin/twin_sequence.gd").new()
+
+
 func _ready() -> void:
+	$DialogueLayer.add_child(escort_inset)
+	escort_inset.finished.connect(escort_inset.stop)
+	escort_inset.stop()
+	get_viewport().size_changed.connect(_fit_inset)
+	_fit_inset()
 	_live_cable.draw.connect(_draw_connectors)
 	_relay.stream = preload("res://assets/audio/mechanicals/01_connector_seat.wav")
 	_relay.max_distance = 610.0
@@ -181,6 +189,13 @@ func _ready() -> void:
 	twin.chest_light_extinguished.connect(_on_twin_core_extinguished)
 	_dialogue.advance_requested.connect(_advance_dialogue)
 	set_physics_process(false)
+
+
+func _fit_inset() -> void:
+	var viewport := get_viewport_rect().size
+	var ratio := minf(viewport.x * 0.27 / 1672, viewport.y * 0.26 / 941)
+	escort_inset.scale = Vector2.ONE * ratio
+	escort_inset.position = Vector2(viewport.x - 1672 * ratio - 16, 16)
 
 
 func configure(map: Node2D, player: CharacterBody2D, camera: Camera2D,
@@ -273,6 +288,7 @@ func restore_snapshot(data: Dictionary) -> void:
 	camera_focus = Vector2.INF
 	_supply_sound.stop()
 	_relay.stop()
+	escort_inset.stop()
 	_dialogue.close_dialogue()
 	_unlock_controls()
 	_interaction_held = false
@@ -664,6 +680,7 @@ func _lock_controls() -> void:
 
 
 func _begin_dialogue() -> void:
+	escort_inset.stop()
 	_talk_line = 0
 	_lock_controls()
 	if phase not in [Phase.TAKE_BRIDGE, Phase.COMPLETE]:
@@ -684,10 +701,9 @@ func _show_dialogue_line() -> void:
 		return
 	var entry: Array = _lines()[_talk_line]
 	_dialogue.show_line(entry[0], entry[1])
-	if phase == Phase.INSPECT:
-		_dialogue.illustration.present(false, _talk_line)
-	elif phase in [Phase.CLIMB, Phase.FAREWELL]:
-		_dialogue.present_story(phase == Phase.FAREWELL, _talk_line)
+	const CHAPTERS := {Phase.INSPECT: 1, Phase.CLIMB: 2, Phase.TALK: 3, Phase.DECISION: 4, Phase.FAREWELL: 6}
+	if CHAPTERS.has(phase):
+		_dialogue.present_story(CHAPTERS[phase], _talk_line)
 	elif phase in [Phase.GATE, Phase.COMPLETE]:
 		_dialogue.show_gate_speaker(entry[0], entry[2] if entry.size() > 2 else null)
 
@@ -726,6 +742,7 @@ func _advance_dialogue() -> void:
 			_route_index = 0
 			_lead_index = 0
 			_set_phase(Phase.ESCORT)
+			escort_inset.play("05.01")
 		Phase.TAKE_BRIDGE:
 			_interaction_held = false
 			_collect_left_bridge()
@@ -767,6 +784,7 @@ func _advance_escort(delta: float) -> void:
 		_route_index += 1
 		if _route_index == _escort_route.size():
 			_set_phase(Phase.MEET_AT_CHAMBER)
+			escort_inset.play("05.03")
 		else:
 			snapshot_changed.emit()
 
@@ -815,6 +833,8 @@ func _approach_cover() -> void:
 
 
 func _enter_cover() -> void:
+	if escort_inset.id != "05.02":
+		escort_inset.play("05.02")
 	escort_cover_state = CoverState.ENTER
 	twin.face_toward(_escort_route[_route_index])
 	twin.play_action(&"cover_enter")

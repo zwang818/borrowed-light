@@ -68,7 +68,7 @@ func check_round_trip() -> bool:
 			and rescue._vent.position.x < rescue._closed_position.x and rescue._vent.position.y == rescue._closed_position.y, "Slide only"):
 		return false
 	await press(&"interact")
-	if not expect(rescue.is_dialogue_open() and rescue._dialogue.illustration.visible and not rescue.twin.visible, "Distress below deck"):
+	if not expect(rescue.is_dialogue_open() and rescue._dialogue.story.sequence.id == "01.01" and not rescue.twin.visible, "Distress below deck"):
 		return false
 	await talk()
 	if not await reached(phase.CALIBRATE) or not await save_and_continue(SAVE.THORAX):
@@ -98,14 +98,14 @@ func check_round_trip() -> bool:
 	if not expect(rescue.phase == phase.CLIMB and not rescue.is_dialogue_open() and not rescue.twin.visible, "Resume before assist"):
 		return false
 	await use_at(rescue._rest_point.global_position + Vector2.DOWN * 25)
-	if not expect(rescue._dialogue.illustration.visible and rescue._dialogue.illustration.powered
+	if not expect(rescue._dialogue.story.visible and rescue._dialogue.story.shot.page == 0
 			and not rescue.twin.visible, "Start lift at shaft"):
 		return false
 	await talk()
 	if not expect(rescue.phase == phase.TALK_READY and rescue.twin.visible and rescue.is_interaction_available(), "Arrive beside player"):
 		return false
 	await press(&"interact")
-	if not expect(rescue.phase == phase.TALK, "Speak without walking back"):
+	if not expect(rescue.phase == phase.TALK and rescue._dialogue.story.sequence.id == "03.01", "Speak without walking back"):
 		return false
 	await talk()
 	if not await reached(phase.SYNC, 400):
@@ -136,8 +136,12 @@ func check_round_trip() -> bool:
 		return false
 	if not await reached(phase.DECISION):
 		return false
+	if not expect(rescue._dialogue.story.sequence.id == "04.01", "Cabinet story after sync"):
+		return false
 	await talk()
 	if not await reached(phase.ESCORT):
+		return false
+	if not expect(rescue.escort_inset.id == "05.01" and not rescue.is_dialogue_open(), "Non-blocking escort start"):
 		return false
 	for id in ["LeftNearSwitch", "LeftFarSwitch"]:
 		var marker = chest.map.get_node("Markers/" + id)
@@ -150,6 +154,8 @@ func check_round_trip() -> bool:
 		chest.player.global_position = rescue.twin.global_position + Vector2.DOWN * 25
 		await physics_frame
 	if not await reached(phase.MEET_AT_CHAMBER):
+		return false
+	if not expect(rescue.escort_inset.id == "05.03", "Arrival at chamber"):
 		return false
 	await use_at(rescue.get_objective_position())
 	await talk()
