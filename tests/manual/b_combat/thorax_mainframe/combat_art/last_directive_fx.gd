@@ -80,8 +80,8 @@ func step(delta: float, before: float) -> void:
 
 func _transfer(before: float, t: float) -> void:
 	var rig = boss.rig
-	if before < 0.0 and DisplayServer.get_name() != "headless":
-		_voice.play()
+	if before < 0.0:
+		boss.room.play_system_voice(_voice)
 	for i in 2:
 		var side := i * 2 - 1
 		var lane: Dictionary = boss.service.sides[i]
