@@ -160,6 +160,13 @@ func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool
 	if not expect(face.get("kind", &"") == kind and correct_surface,
 		"Charge from %s warning targeted %s instead of %s" % [arena.to_local(boss.dash_start), face, kind]):
 		return false
+	var impacts: Array[StringName] = []
+	var on_impact := func(cue: StringName, at: Vector2):
+		if cue in [&"armor/impact_wall", &"armor/impact_valve"]:
+			impacts.append(cue)
+			expect(charge.armor_hits == expected and charge.impact_point.is_equal_approx(at)
+					and adapter._shake_left > 0.0, "Impact feedback must coincide with armor loss")
+	fight.audio.cue_played.connect(on_impact)
 	stand(arena.to_global(dodge_at))
 	if not expect(await until(func(): return charge.armor_hits >= expected, 150),
 		"%s failed to count impact %d" % [kind, expected]):
@@ -171,6 +178,10 @@ func armor_impact(bait_at: Vector2, dodge_at: Vector2, kind: StringName) -> bool
 		return false
 	if not expect(await until(func(): return armor_hud(ARMOR_PLATES - expected), 12) and not fight.vulnerable,
 			"The HUD must remove one armor plate and hold the armor track through the break animation"):
+		return false
+	fight.audio.cue_played.disconnect(on_impact)
+	var expected_cue := &"armor/impact_valve" if kind == &"valve_front" else &"armor/impact_wall"
+	if not expect(impacts == [expected_cue], "One matching heavy impact per lost plate"):
 		return false
 	armor_contacts.append(kind)
 	print("SPINE_HAULER_ARMOR_IMPACT ", kind, " count=", expected, " remaining=", charge.armor_remaining(),

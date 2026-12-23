@@ -98,6 +98,15 @@ var checkpoint_beacons: Dictionary[String, CHECKPOINT_BEACON] = {}
 var _footsteps: FOOTSTEPS
 const RADIO := preload("res://scenes/gameplay/spine_deity_radio.gd")
 var deity_radio := RADIO.new()
+var story_speech := AudioStreamPlayer.new()
+var pending_speech: Array[Dictionary] = []
+var last_live_voice: AudioStream
+const DECK_VOICES := [
+	preload("res://assets/audio/voices/deity/a74.wav"),
+	preload("res://assets/audio/voices/deity/a75.wav"),
+	preload("res://assets/audio/voices/deity/a76.wav"),
+]
+var deck_ends: Array[float] = []
 var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
@@ -187,6 +196,14 @@ func _ready() -> void:
 	hero().equip_revised_weapons(self)
 	entry_ready = false
 	add_child(deity_radio)
+	deity_radio.process_mode = Node.PROCESS_MODE_PAUSABLE
+	story_speech.process_mode = Node.PROCESS_MODE_PAUSABLE
+	story_speech.volume_db = -2.0
+	add_child(story_speech)
+	var end := 0.0
+	for voice in DECK_VOICES:
+		end += voice.get_length() + 0.12
+		deck_ends.append(end)
 	add_child(scatter_approach) # Own the base prompt even though this flow hides it.
 	scatter_approach.hide()
 	# The formal story defense owns damage/timing; keep B preview hazards separate.
@@ -419,7 +436,7 @@ func _on_hauler_second_defeated(broken_valves: int) -> void:
 	_mark_hauler_second_roster_cleared()
 	$Camera2D.offset = Vector2.ZERO
 	if _save_progress(false):
-		_say("已经安全了。去看看它的残骸，应该能找到启动芯片。", "神明", 5.0)
+		_say("已经安全了。去看看它的残骸，应该能找到启动芯片。", preload("res://assets/audio/voices/deity/a88.wav"), "神明", 5.0)
 
 func _make_door(marker: Node2D) -> void:
 	var door = preload("res://scenes/gameplay/spine_flow_gate.gd").new()
@@ -526,7 +543,7 @@ func _process(delta: float) -> void:
 		sprint_hint_delay -= delta
 		if sprint_hint_delay <= 0.0:
 			sprint_hint_pending = false
-			_say("这条路好长，可以按住[%s]跑起来。" % INPUT.action_label(&"b_sprint"), "小一")
+			_say("这条路好长，可以按住[%s]跑起来。" % INPUT.action_label(&"b_sprint"), preload("res://assets/audio/voices/xiaoyi/x92.wav"), "小一")
 	var art := map.get_node("SpineArt")
 	art.gate_reader.set_active(state.receipt_learned)
 	art.transfer_receiver.set_active(state.receipt_learned)
@@ -569,7 +586,7 @@ func _physics_process(delta: float) -> void:
 				menus.unlock_achievement("spine_refill")
 				if _save_progress(false):
 					if first_refill:
-						_say("充满了！感觉右臂都变得有劲了！", "小一")
+						_say("充满了！感觉右臂都变得有劲了！", preload("res://assets/audio/voices/xiaoyi/x95.wav"), "小一")
 					else:
 						_show_status_message("脊液补能完成")
 	var at_thorax_exit: bool = hero().global_position.distance_to(anchor("ThoraxEntry")) < 76
@@ -684,8 +701,8 @@ func _start_patrol_intro() -> void:
 	hero().velocity = Vector2.ZERO
 	hero().pulse_gun.cancel()
 	patrol_notice.modulate.a = 0.0
-	transmission.hide()
-	transmission_left = 0.0
+	_stop_story()
+	_play_story(preload("res://assets/audio/voices/deity/a64.wav"))
 	patrol_notice.present("神明", "小一，先别过去……这里的清扫者太多了。")
 	patrol_intro = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	patrol_intro.tween_property(self, "patrol_camera_weight", 1.0, 0.75)
@@ -701,17 +718,21 @@ func _finish_patrol_intro() -> void:
 	$Camera2D.force_update_scroll()
 	if state.receipt_learned: return
 	patrol_guide.modulate.a = 1.0
+	_play_story(preload("res://assets/audio/voices/deity/a65.wav"))
 	patrol_guide.present("神明", "不过，只要接入维护协议，它们就看不见你了。")
 	patrol_guide_tween = create_tween()
-	patrol_guide_tween.tween_interval(4.0)
+	patrol_guide_tween.tween_interval(preload("res://assets/audio/voices/deity/a65.wav").get_length())
+	patrol_guide_tween.tween_callback(_play_story.bind(preload("res://assets/audio/voices/deity/a66.wav")))
 	patrol_guide_tween.tween_callback(patrol_guide.present.bind("神明", SLIDER_INSTRUCTIONS))
-	patrol_guide_tween.tween_interval(4.5)
+	patrol_guide_tween.tween_interval(preload("res://assets/audio/voices/deity/a66.wav").get_length())
 	patrol_guide_tween.tween_property(patrol_guide, "modulate:a", 0.0, 0.35)
 	patrol_guide_tween.finished.connect(func():
 		patrol_guide.hide()
 		patrol_guide_tween = null)
 
 func _stop_patrol_intro() -> void:
+	if patrol_intro != null or patrol_guide_tween != null:
+		story_speech.stop()
 	if patrol_guide_tween != null:
 		patrol_guide_tween.kill()
 		patrol_guide_tween = null
@@ -763,6 +784,9 @@ func _activate_checkpoint(id: String) -> void:
 	_show_status_message("存档点已保存")
 
 func _on_hauler_first_finished() -> void:
+	deity_radio.clear()
+	if last_live_voice == preload("res://assets/audio/voices/xiaoyi/x91.wav") and story_speech.playing:
+		transmission_left = story_speech.stream.get_length() - story_speech.get_playback_position() + 0.15
 	sprint_hint_pending = true
 	sprint_hint_delay = -1.0
 	state.hauler_first_cleared = true
@@ -779,7 +803,7 @@ func _after_player_move() -> void:
 			sprint_hint_delay = 5.0
 		var blocked: bool = not state.assembled and hauler_second.touches_story_approach_seal()
 		if blocked and not at_scatter_gate:
-			_say(SCATTER_GATE_HINT, "神明", SCATTER_GATE_HINT_SECONDS)
+			_say(SCATTER_GATE_HINT, preload("res://assets/audio/voices/deity/a69.wav"), "神明", SCATTER_GATE_HINT_SECONDS)
 		at_scatter_gate = blocked
 	_sync_protocol()
 	if not guard_alerted and not hero().is_dead and not hero().has_protocol:
@@ -912,13 +936,47 @@ func _update_interaction_prompts() -> void:
 		interaction_panel.show_action(candidates[nearest])
 
 func _on_scatter_empty() -> void:
-	if not _can_interact() or empty_hint_seen or (deck_guide_elapsed >= 0.0 and deck_guide_elapsed < 13.0):
+	if not _can_interact() or empty_hint_seen or (deck_guide_elapsed >= 0.0 and deck_guide_elapsed < deck_ends[2]):
 		return
 	empty_hint_seen = true
-	_say(EMPTY_HINT)
+	# Empty fire supersedes the previous refill confirmation.
+	_stop_story()
+	_say(EMPTY_HINT, preload("res://assets/audio/voices/deity/a73.wav"))
 
-func _say(message: String, speaker := "神明", seconds := 4.5) -> void:
-	transmission_left = seconds
+func _say(message: String, voice: AudioStream, speaker := "神明", seconds := 4.5) -> void:
+	if (story_speech.playing and transmission_left > 0.0) or patrol_intro != null or patrol_guide.visible:
+		if story_speech.stream == voice:
+			return
+		for entry in pending_speech:
+			if entry.voice == voice:
+				return
+		pending_speech.append({"message": message, "voice": voice, "speaker": speaker, "seconds": seconds})
+		return
+	_play_story(voice)
+	transmission_left = maxf(seconds, voice.get_length() + 0.15)
+	transmission.present(speaker, message)
+
+
+func _play_story(voice: AudioStream) -> void:
+	deity_radio.clear_current()
+	story_speech.stream = voice
+	story_speech.play()
+
+
+func _stop_story() -> void:
+	pending_speech.clear()
+	last_live_voice = null
+	story_speech.stop()
+	transmission_left = 0.0
+	transmission.hide()
+
+
+# Called by the live HUD every frame. Only the rising edge starts a clip.
+func _live_line(speaker: String, message: String, voice: AudioStream) -> void:
+	if last_live_voice != voice:
+		pending_speech.clear()
+		last_live_voice = voice
+		_play_story(voice)
 	transmission.present(speaker, message)
 
 func _show_status_message(message: String, seconds := 2.5) -> void:
@@ -932,6 +990,8 @@ func _update_deity_radio(delta: float) -> void:
 		return
 	if hauler_first.active:
 		deity_radio.advance(delta)
+		if not hauler_first.status_text().is_empty():
+			return
 		var first := hauler_first
 		if first.boss.phase == first.boss.Phase.ENTER:
 			if first.encounter.gripped:
@@ -960,14 +1020,14 @@ func _deck_guide_line(delta: float) -> String:
 		if not hauler_second.story_active and (not _can_interact() or transmission_left > 0.0 				or status_message_left > 0.0 or (hero().global_position - beacon.global_position).dot(F) < 0.0):
 			return ""
 		deck_guide_elapsed = 0.0
-	if deck_guide_elapsed >= 13.0 or refill_time >= 0.0 or transmission_left > 0.0 and not hauler_second.story_active:
+	if deck_guide_elapsed >= deck_ends[2] or refill_time >= 0.0 or transmission_left > 0.0 and not hauler_second.story_active:
 		return ""
 	if hauler_second.story_active and not hauler_second.story_status_text().is_empty():
 		return ""
 	deck_guide_elapsed += delta
-	if deck_guide_elapsed < 4.0:
+	if deck_guide_elapsed < deck_ends[0]:
 		return DECK_GUIDE[0]
-	if deck_guide_elapsed < 8.0:
+	if deck_guide_elapsed < deck_ends[1]:
 		return DECK_GUIDE[1]
 	return DECK_GUIDE[2]
 
@@ -980,19 +1040,19 @@ func _show_hauler_arrival() -> bool:
 		HAULER_SECOND.Stage.SUCTION:
 			# The last sentry starts the five-second suction sequence immediately.
 			if encounter.stage_age < 1.5:
-				transmission.present("小一", "嗯？甲板下面有什么声音……")
+				_live_line("小一", "嗯？甲板下面有什么声音……", preload("res://assets/audio/voices/xiaoyi/x96.wav"))
 			else:
-				transmission.present("神明", "小一，快躲到阀体后面！别被吸进去！")
+				_live_line("神明", "小一，快躲到阀体后面！别被吸进去！", preload("res://assets/audio/voices/deity/a77.wav"))
 		HAULER_SECOND.Stage.CLIMB:
 			if encounter.entry_frame < HAULER_SECOND.ENTRY.BOTH_GRIPS:
 				return false
-			transmission.present("小一", "诶？是之前那个大家伙！")
+			_live_line("小一", "诶？是之前那个大家伙！", preload("res://assets/audio/voices/xiaoyi/x97.wav"))
 		HAULER_SECOND.Stage.COMBAT:
 			match encounter.barrage.state:
 				&"crawl_to_mount":
-					transmission.present("神明", "小心，它这次的样子有些不对劲。")
+					_live_line("神明", "小心，它这次的样子有些不对劲。", preload("res://assets/audio/voices/deity/a78.wav"))
 				&"assembly":
-					transmission.present("小一", "嗯！我会小心的！")
+					_live_line("小一", "嗯！我会小心的！", preload("res://assets/audio/voices/xiaoyi/x98.wav"))
 				_:
 					return false
 		_:
@@ -1005,6 +1065,8 @@ func _update_status(delta: float) -> void:
 	transmission_left = maxf(0.0, transmission_left - delta)
 	_update_deity_radio(delta)
 	var line := deity_radio.current
+	if not line.is_empty() and (story_speech.playing or not pending_speech.is_empty()):
+		_stop_story()
 	var opening := line == RADIO.OPENING and hauler_first.boss.phase == hauler_first.boss.Phase.ENTER
 	var second_hud = hauler_second.chase_health_hud
 	var boss_line := line if hauler_second.story_active else ""
@@ -1014,7 +1076,7 @@ func _update_status(delta: float) -> void:
 	var guide := _deck_guide_line(delta)
 	if not guide.is_empty() or _show_hauler_arrival():
 		if not guide.is_empty():
-			transmission.present("神明", guide)
+			_live_line("神明", guide, DECK_VOICES[DECK_GUIDE.find(guide)])
 		status_notice.hide()
 		status_label.text = ""
 		return
@@ -1027,12 +1089,15 @@ func _update_status(delta: float) -> void:
 		if opening:
 			transmission.present("神明", line.trim_prefix("神明："))
 		elif hauler_first.active and not text.is_empty():
-			transmission.present("小一", text)
+			_live_line("小一", text, preload("res://assets/audio/voices/xiaoyi/x90.wav") if hauler_first.boss.phase == hauler_first.boss.Phase.ENTER else preload("res://assets/audio/voices/xiaoyi/x91.wav"))
 		else:
 			transmission.hide()
 		status_notice.visible = hauler_second.story_active and not text.is_empty()
 		status_label.text = text if status_notice.visible else ""
 		return
+	if not pending_speech.is_empty() and (not story_speech.playing or transmission_left <= 0.0) and not patrol_guide.visible and patrol_intro == null and _can_interact():
+		var entry: Dictionary = pending_speech.pop_front()
+		_say(entry.message, entry.voice, entry.speaker, entry.seconds)
 	if transmission_left <= 0.0:
 		transmission.hide()
 	var showing_patrol := patrol_intro != null or patrol_guide.visible
@@ -1044,7 +1109,7 @@ func _update_status(delta: float) -> void:
 	elif not showing_patrol and not slider_hint_seen and not state.receipt_learned and _can_interact() \
 			and hero().global_position.distance_to(slider_fixture.global_position) <= 260.0:
 		slider_hint_seen = true
-		_say("在检修台上还原它，就可以接入维护协议。")
+		_say("在检修台上还原它，就可以接入维护协议。", preload("res://assets/audio/voices/deity/a67.wav"))
 	if not showing_patrol and refill_time >= 0:
 		lines.append("脊液接入  %d%%" % int(refill_time / 1.6 * 100))
 	status_label.text = "\n".join(lines)
@@ -1080,7 +1145,8 @@ func _interact(key: String) -> void:
 				return
 			hero().pulse_gun.cancel()
 			hero().velocity = Vector2.ZERO
-			item_acquisition.dismissed.connect(_say.bind("找到了！先收好，说不定后面能派上用场。", "小一"), CONNECT_ONE_SHOT)
+			_stop_story()
+			item_acquisition.dismissed.connect(_say.bind("找到了！先收好，说不定后面能派上用场。", preload("res://assets/audio/voices/xiaoyi/x102.wav"), "小一"), CONNECT_ONE_SHOT)
 			item_acquisition.present(ITEMS.STARTUP_CHIP)
 		"MaintenanceHatch":
 			if not state.first_fall:
@@ -1149,7 +1215,7 @@ func _finish_scatter_blueprint() -> void:
 	var saved := _save_progress(false)
 	if acquired:
 		if saved:
-			item_acquisition.dismissed.connect(_say.bind(BLUEPRINT_GUIDE, "小一"), CONNECT_ONE_SHOT)
+			item_acquisition.dismissed.connect(_say.bind(BLUEPRINT_GUIDE, preload("res://assets/audio/voices/xiaoyi/x93.wav"), "小一"), CONNECT_ONE_SHOT)
 		item_acquisition.present(ITEMS.SCATTER_BLUEPRINT)
 
 func _illustrate(lines: Array[String], art: Array[Texture2D], first_shot: int,
@@ -1159,6 +1225,7 @@ func _illustrate(lines: Array[String], art: Array[Texture2D], first_shot: int,
 
 
 func _begin_dialogue(action: Callable, required: bool) -> void:
+	_stop_story()
 	busy = true
 	dialog_required = required
 	dialog_action = action
@@ -1189,6 +1256,8 @@ func _dialog_finished(token: int, completed: bool) -> void:
 func _begin_slider_hookup() -> void:
 	if busy or get_tree().paused:
 		return
+	_stop_story()
+	_stop_patrol_intro()
 	if state.receipt_learned:
 		protocol_suspended = false
 		_sync_protocol()
@@ -1215,7 +1284,7 @@ func _finish_slider_hookup(solved: bool) -> void:
 	_sync_protocol()
 	_update_interaction_prompts()
 	_stop_patrol_intro()
-	_say("好了，现在它们发现不了你了。")
+	_say("好了，现在它们发现不了你了。", preload("res://assets/audio/voices/deity/a68.wav"))
 	slider_fixture.reset(true)
 	slider_fixture.flash_protocol(hero())
 
@@ -1257,6 +1326,8 @@ func _transfer_at_reader(destination_key: String, show_sequence := true) -> void
 		menus.unlock_achievement("spine_quiet_transfer")
 
 func _on_player_died() -> void:
+	_stop_story()
+	deity_radio.clear()
 	spine_music.stop_battle()
 	if death_pending or (is_instance_valid(hauler_second) and hauler_second.story_active): return
 	_stop_hatch_preview()
@@ -1354,6 +1425,7 @@ func _stop_hatch_preview() -> void:
 	$Camera2D.force_update_scroll()
 
 func _retry() -> void:
+	_stop_story()
 	sprint_hint_pending = false
 	deity_radio.clear()
 	if is_instance_valid(hauler_second) and hauler_second.story_active:
@@ -1466,7 +1538,7 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 	hero().health = clampi(int(payload.get("health",hero().max_health)),1,hero().max_health)
 	if not _save_progress(false): return false
 	if state.assembled:
-		_say(REFILL_HINT)
+		_say(REFILL_HINT, preload("res://assets/audio/voices/deity/a72.wav"))
 	return true
 
 func flow_transfer_cancelled() -> void:
@@ -1495,6 +1567,9 @@ func _save_progress(show_result: bool = true) -> bool:
 
 
 func _restore_room_snapshot(_player: Node2D, snapshot: Dictionary) -> void:
+	if story_ready:
+		_stop_story()
+		deity_radio.clear()
 	# The base restores before the story's extra sentry, gates and defense exist.
 	pending_live_snapshot = snapshot.duplicate(true)
 

@@ -39,7 +39,8 @@ func configure(map: Node2D, player: CharacterBody2D) -> void:
 	add_child(boss)
 	boss.encounter_finished.connect(_finish)
 	boss.armored_obstacle_contact.connect(func(frontal: bool):
-		_shake_left = maxf(_shake_left, 0.24 if frontal else 0.11))
+		if frontal:
+			_shake_left = maxf(_shake_left, 0.20))
 	encounter.ground_contact.connect(func(_at: Vector2): _shake_left = SHAKE_SECONDS)
 	var health_layer := CanvasLayer.new()
 	health_layer.name = &"FirstHaulerHealthCanvas"

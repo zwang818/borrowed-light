@@ -67,6 +67,7 @@ func run():
 	await frames(2)
 	Input.action_release("dialogue_next")
 	assert(room.index == 1 and room.cradle.focus > 0.9)
+	assert(room.speech.playing and room.speech.stream == room.VOICES[1])
 	await retry_room(room)
 	room = current_scene
 	assert(room.cradle.stage.transform.is_equal_approx(initial_view))
@@ -95,14 +96,25 @@ func run():
 	await frames(2)
 	Input.action_release("interact")
 	await frames(2)
+	assert(room.TALK.size() == 16 and room.VOICES.size() == room.TALK.size())
+	var voice_ids := {"神明":53, "小一":83}
 	for i in room.TALK.size():
 		assert(room.caption.text == room.TALK[i])
 		assert(room.caption.text.begins_with("神明：") or room.caption.text.begins_with("小一："))
+		if i == 9:
+			assert(room.caption.text == "神明：……")
+			assert(not room.speech.playing and room.speech.stream == null)
+		else:
+			var speaker: String = room.caption.text.get_slice("：", 0)
+			var prefix := "deity/a" if speaker == "神明" else "xiaoyi/x"
+			var expected := "res://assets/audio/voices/%s%d.wav" % [prefix, voice_ids[speaker]]
+			assert(room.speech.playing and room.speech.stream.resource_path == expected)
+			voice_ids[speaker] += 1
 		Input.action_press("dialogue_next")
 		await frames(2)
 		Input.action_release("dialogue_next")
 		await frames(2)
-	assert(room.phase == room.Phase.ARM)
+	assert(room.phase == room.Phase.ARM and not room.speech.playing)
 	Input.action_press("interact")
 	await frames(25)
 	Input.action_release("interact")
@@ -133,5 +145,15 @@ func run():
 	print("ENDING ",current_scene.scene_file_path)
 	assert(current_scene.scene_file_path == "res://scenes/main.tscn")
 	SAVE.erase(path)
+	# Let the title transition finish before tearing down the scene tree.
+	for i in 120:
+		if not root.has_node("EntryLoading"):
+			break
+		await process_frame
+	current_scene.queue_free()
+	# The audio mixer uses real time even under --fixed-fps.
+	for i in 24:
+		OS.delay_msec(10)
+		await process_frame
 	print("CORE_ENDING_PASS")
 	quit()
