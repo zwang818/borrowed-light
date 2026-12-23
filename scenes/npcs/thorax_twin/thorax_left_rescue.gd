@@ -684,8 +684,10 @@ func _show_dialogue_line() -> void:
 		return
 	var entry: Array = _lines()[_talk_line]
 	_dialogue.show_line(entry[0], entry[1])
-	if phase in [Phase.INSPECT, Phase.CLIMB]:
-		_dialogue.illustration.present(phase == Phase.CLIMB, _talk_line)
+	if phase == Phase.INSPECT:
+		_dialogue.illustration.present(false, _talk_line)
+	elif phase in [Phase.CLIMB, Phase.FAREWELL]:
+		_dialogue.present_story(phase == Phase.FAREWELL, _talk_line)
 	elif phase in [Phase.GATE, Phase.COMPLETE]:
 		_dialogue.show_gate_speaker(entry[0], entry[2] if entry.size() > 2 else null)
 

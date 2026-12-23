@@ -59,6 +59,7 @@ const LISTENING := Color("#8e99ae")
 @onready var _line: Label = %Line
 @onready var _advance: Button = %Advance
 
+var story := preload("res://scenes/npcs/thorax_twin/twin_story.gd").new()
 var illustration := preload("res://scenes/npcs/thorax_twin/rescue_illustration.gd").new()
 var _speech := AudioStreamPlayer.new()
 var _choice_texts := PackedStringArray()
@@ -72,6 +73,9 @@ func _ready() -> void:
 	OPTICAL.action(_advance, "play")
 	_advance.custom_minimum_size = Vector2(162, 32)
 	_advance.add_theme_font_size_override("font_size", 16)
+	add_child(story)
+	story.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	story.advance_requested.connect(_request_advance)
 	add_child(_speech)
 	add_child(illustration)
 	move_child(illustration, 0)
@@ -86,6 +90,9 @@ func _ready() -> void:
 
 
 func show_line(speaker: StringName, line: String, choices := PackedStringArray()) -> void:
+	if story.visible:
+		story.stop()
+		$Dock.show()
 	_speech.stop()
 	var twin_is_speaking := speaker == &"twin"
 	_speech.volume_db = SPEECH_DB + (TWIN_GAIN_DB if twin_is_speaking else 0.0)
@@ -112,7 +119,16 @@ func show_line(speaker: StringName, line: String, choices := PackedStringArray()
 	show()
 
 
+func present_story(farewell: bool, index: int) -> void:
+	illustration.hide()
+	$Dock.hide()
+	story.present(farewell, index, _speaker.text, _line.text, _advance.text)
+
+
 func close_dialogue() -> void:
+	if story.visible:
+		story.stop()
+		$Dock.show()
 	_speech.stop()
 	illustration.hide()
 	hide()
