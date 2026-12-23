@@ -28,7 +28,7 @@ func wait_game(seconds: float) -> void: await create_timer(seconds,true).timeout
 func dialogue() -> void:
 	for i in range(10):
 		if not paused: return
-		await press("interact")
+		await press("dialogue_next")
 		await process_frame
 func wait_scene(path: String) -> bool:
 	var until := Time.get_ticks_msec()+60000

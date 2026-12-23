@@ -105,7 +105,7 @@ func route(pressure: int) -> bool:
 			if not expect(chest.left_rescue.is_dialogue_open() and not chest.player.controls_enabled
 					and chest.left_rescue._dialogue._line.text == line[1], "Emergency drip dialogue"):
 				return false
-			await press(&"interact")
+			await press(&"dialogue_next")
 		if not expect(chest._current_goal() == "启动应急滴注" and chest._objective_label() == "启动应急滴注"
 				and chest.player.pressure == 0 and SALVAGE.phase(chest.save_data) == SALVAGE.MODULE, "Manual emergency drip"):
 			return false
@@ -148,7 +148,7 @@ func route(pressure: int) -> bool:
 	for line in chest.left_rescue.MAINFRAME_LINES:
 		if not expect(chest.left_rescue.is_dialogue_open() and not chest.transfer_pending, "No fight during dialogue"):
 			return false
-		await press(&"interact")
+		await press(&"dialogue_next")
 	if not expect(not chest.left_rescue.is_dialogue_open() and chest.player.controls_enabled
 			and not chest.transfer_pending and chest.status.label.text.contains("启动维护总机"), "Manual start after dialogue"):
 		return false

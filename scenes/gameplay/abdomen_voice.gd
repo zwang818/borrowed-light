@@ -63,7 +63,6 @@ const EFFECT_POINTS: Array[Vector4] = [
 	Vector4(0.49, 0.52, 0.0, 0.0),
 	Vector4(0.58, 0.55, 0.0, 0.0),
 ]
-const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const FONT := preload("res://assets/fonts/lxgw_wenkai.ttf")
 const LINES: Array[String] = [
 	"小一，你听见了吗？你的脚下？",
@@ -244,7 +243,7 @@ func dismiss() -> void:
 	set_process(false)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _token >= 0 and event.is_action_pressed("interact") and not event.is_echo():
+	if _token >= 0 and event.is_action_pressed("dialogue_next") and not event.is_echo():
 		get_viewport().set_input_as_handled()
 		_advance()
 
@@ -274,7 +273,7 @@ func _show_page() -> void:
 	_art.offset_left = 0
 	_art.offset_right = 0
 	_light.modulate.a = 0.0
-	_next.text = "[%s] " % INPUT_BINDINGS.action_label(&"interact") + ("继续" if page < _page_count() - 1 else _confirm)
+	_next.text = "[空格] " + ("继续" if page < _page_count() - 1 else _confirm)
 	if _dialogue.is_empty():
 		_art.material = null
 		_art.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE

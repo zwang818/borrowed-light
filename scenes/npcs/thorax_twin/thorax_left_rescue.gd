@@ -396,18 +396,16 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	if event.is_action_released(&"interact"):
 		_interaction_held = false
-	if not event.is_action_pressed(&"interact"):
-		return false
-	var dialogue := is_dialogue_open()
-	var available := is_interaction_available()
-	if not dialogue and not available:
+	if is_dialogue_open():
+		if event.is_action_pressed(&"dialogue_next"):
+			_advance_dialogue()
+			return true
+		return event.is_action_pressed(&"interact")
+	if not event.is_action_pressed(&"interact") or not is_interaction_available():
 		return false
 	if not _interaction_held:
 		_interaction_held = true
-		if dialogue:
-			_advance_dialogue()
-		else:
-			_interact_with_story()
+		_interact_with_story()
 	return true
 
 

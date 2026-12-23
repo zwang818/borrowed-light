@@ -41,7 +41,20 @@ func _ready():
 				mat.set_shader_parameter("luminous",base.resource_name in ["Hot","Thread"])
 				node.set_surface_override_material(i,mat)
 
+func reset_room() -> void:
+	feet.position = START
+	clock = 0.0
+	stride = 0.0
+	facing = 4
+	focus = 0.0
+	set_sync(0.0)
+	set_power(1.0)
+	_update_stage(0.0)
+
 func _process(delta):
+	_update_stage(delta)
+
+func _update_stage(delta: float) -> void:
 	var dt := minf(delta,.05)
 	clock += dt * (1.0 - _sync)
 	_motes.queue_redraw()

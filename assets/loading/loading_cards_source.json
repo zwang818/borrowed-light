@@ -38,5 +38,20 @@
       "description_weight": 400
     },
     "prompt": "Create one widescreen 16:9 illustration for the third chapter loading screen of the same original 2D industrial game. Reference 1 is the existing first chapter loading screen: match its restrained dark, hand-painted pixel-art texture, 2/3 environment composition and blank left text area. Reference 2 is the same game's third-chapter door design: preserve the specific closed circular slate-blue twin-leaf bulkhead, heavy octagonal external blue ribs, and single segmented warm amber ring. Show this third-chapter door from standing eye height, on the RIGHT side in a cavernous machinery thorax; the framing is a medium-wide environmental vignette, not a symmetrical or centered cinematic. Indicate enormous curved dark steel thorax ribs behind it and a riveted plate walkway leading in from the lower right, with subtle indigo textures and the warm ring reflected on the nearest deck plates. There are no other strong light sources. Place the center of the door at approximately x=74%, y=46%. Keep from x=0 to x=32% uniformly almost black with only faint edge texture, via dark foreground wall/shadow blending into the scene across x=32–43%, so live cream typography will be legible there. Keep the bottom-right corner dark and subdued for the live loading indicator. Blackened slate and navy industrial environment, localized muted honey-gold glow, worn steel at readable pixel-art scale, restrained contrast like the screenshot and clear rendering of actual map architecture. Full-bleed illustration, no borders or graphic frame. Do not put ANY wording, UI, progress bar, numbers, or cartoon character into the image; game UI will be drawn separately. No watermark."
+  },
+  {
+    "file": "core.png",
+    "source": "ImageGen based on the abdomen loading card and cradle scene. CoreCopy covers the original left column with live text.",
+    "sha256": "1ed4d25edd82f9447da657cd87c5bfc70432b253c6b0c7e5928b888ebc3620d7",
+    "typography": {
+      "file": "../fonts/noto_sans_sc_core_loading.ttf",
+      "family": "Noto Sans SC",
+      "source_file": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf",
+      "source_sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+      "sha256": "20e3e09107508aede217b1ba3a1f89992c9ce1cdfafcae7de1b674ef8a97de26",
+      "license": "../fonts/OFL-NotoSansSC.txt",
+      "heading_weight": 750,
+      "description_weight": 400
+    }
   }
 ]

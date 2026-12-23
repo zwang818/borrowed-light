@@ -281,7 +281,7 @@ func check_chamber_after_lure() -> bool:
 	for page in 8:
 		if not rescue.is_dialogue_open():
 			break
-		await press(&"interact")
+		await press(&"dialogue_next")
 	if not expect(await until(func(): return rescue.phase == phase.SEAL, 310), "The twin must take the original route into the chamber"):
 		return false
 	return expect(await advance_to(phase.TAKE_BRIDGE, "seal the chamber by hand after the alternate escort")

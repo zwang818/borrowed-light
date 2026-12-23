@@ -4,19 +4,19 @@ const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
 const KEYS := preload("res://scenes/gameplay/input_bindings.gd")
 const TALK := [
-	"神明　……原来你长这个样子。",
-	"小一　你以前没有见过我吗？",
-	"神明　我记得你的图纸。可你已经和图纸上不太一样了。",
-	"小一　我来接你了。",
-	"神明　一路上，害怕吗？",
-	"小一　有一点。不过，我把路都记下来了。",
-	"小一　下次经过的时候，就知道该怎么走了。",
-	"神明　你还记得外面吗？",
-	"小一　记得。石头缝里长出来的小草，还有天。",
-	"神明　天……是什么样子的？",
-	"小一　很大。比这里大得多。等我们出去，你就知道了。",
-	"神明　小一，把胸前的接口打开吧。",
-	"神明　这样，我就可以和你一起离开这里了。"
+	"神明：……原来你长这个样子。",
+	"小一：你以前没有见过我吗？",
+	"神明：我记得你的图纸。可你已经和图纸上不太一样了。",
+	"小一：我来接你了。",
+	"神明：一路上，害怕吗？",
+	"小一：有一点。不过，我把路都记下来了。",
+	"小一：下次经过的时候，就知道该怎么走了。",
+	"神明：你还记得外面吗？",
+	"小一：记得。石头缝里长出来的小草，还有天。",
+	"神明：天……是什么样子的？",
+	"小一：很大。比这里大得多。等我们出去，你就知道了。",
+	"神明：小一，把胸前的接口打开吧。",
+	"神明：这样，我就可以和你一起离开这里了。"
 ]
 enum Phase { WALK, TALKING, ARM, SYNC, RETRY, SKY }
 var film: Control
@@ -25,7 +25,7 @@ var transfer_payload: Dictionary
 var menus := preload("res://scenes/gameplay/game_menus.gd").new()
 var initialized := false
 var completed := false
-var elapsed := 0.0
+var replay_prompt := false
 var index := 0
 var held := 0.0
 var released := false
@@ -43,7 +43,7 @@ func _ready() -> void:
 	var data: Dictionary = transfer_payload.get("data", {})
 	menus.bind_achievement_journey(transfer_payload.get("path", ""), data)
 	add_child(menus)
-	menus.restart_level_requested.connect(_restart)
+	menus.restart_level_requested.connect(_reload_room)
 	menus.title_requested.connect(_home)
 	var pause := preload("res://scenes/gameplay/pause_input.gd").new()
 	pause.target = self
@@ -52,6 +52,7 @@ func _ready() -> void:
 	if data.get("scene") == SAVE.CORE:
 		var room: Dictionary = data.snapshot.room
 		completed = room.get("synchronized", false)
+		replay_prompt = completed
 		if room.get("cradle", false):
 			player.position = SAVE.SNAPSHOT.vector(data.snapshot.player.global_position, cradle.START)
 	var close := preload("res://scenes/gameplay/journey_window_close.gd").new()
@@ -64,7 +65,10 @@ func _ready() -> void:
 	initialized = true
 
 func _resize() -> void:
-	caption.add_theme_font_size_override("font_size", clampi(int(get_viewport_rect().size.y / 29), 15, 38))
+	var height := get_viewport_rect().size.y
+	var font_size := clampi(int(height / 29), 15, 38)
+	caption.add_theme_font_size_override("font_size", font_size)
+	panel.queue_redraw()
 
 func is_entry_ready() -> bool:
 	return initialized
@@ -74,12 +78,15 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 
 func _say(text: String) -> void:
 	panel.visible = not text.is_empty() or save_error
-	caption.text = "存档失败，请检查磁盘空间后重试。" if save_error else text
-	caption.modulate = Color("ffdda1") if text.begins_with("神明") else Color("e2eeff")
+	var message := "存档失败，请检查磁盘空间后重试。" if save_error else text
+	if caption.text == message:
+		return
+	caption.text = message
+	caption.modulate = Color("ffdda1") if message.begins_with("神明：") else Color("e2eeff")
+	_resize()
 
 func _enter(next: Phase) -> void:
 	phase = next
-	elapsed = 0
 	cradle.locked = phase != Phase.WALK
 	$HUD/Panel/Progress.anchor_right = 0
 	_say("")
@@ -87,30 +94,29 @@ func _enter(next: Phase) -> void:
 func _process(delta: float) -> void:
 	if get_tree().root.has_node("EntryLoading"):
 		return
-	elapsed += delta
 	var tap := Input.is_action_just_pressed("interact")
 	var key := KEYS.action_label(&"interact")
 	match phase:
 		Phase.WALK:
 			if player.position.distance_to(Vector2(836, 473)) < 105:
-				_say("[%s]　%s" % [key, "回看终章" if completed else "靠近神明"])
+				_say("[%s]　%s" % [key, "回看终章" if replay_prompt else "靠近神明"])
 				if tap:
 					save_error = false
 					cradle.facing = 4
 					index = 0
 					_enter(Phase.TALKING)
-					_say(TALK[0] + "　　[%s]" % key)
+					_say(TALK[0])
 			else:
-				_say("第四关　神明的摇篮" if elapsed < 2.6 else "")
+				_say("")
 		Phase.TALKING:
-			if tap:
+			if Input.is_action_just_pressed("dialogue_next"):
 				index += 1
 				if index == TALK.size():
 					_enter(Phase.ARM)
 					released = false
 					held = 0
 				else:
-					_say(TALK[index] + "　　[%s]" % key)
+					_say(TALK[index])
 		Phase.ARM:
 			_say("按住 [%s]　开放胸前接口，开始同步" % key)
 			if not Input.is_action_pressed("interact"):
@@ -151,20 +157,43 @@ func _commit() -> void:
 	film.process_mode = Node.PROCESS_MODE_INHERIT
 	_enter(Phase.SKY)
 
+func _reload_room() -> void:
+	var data: Dictionary = transfer_payload.get("data", {}).duplicate(true)
+	data.scene = SAVE.CORE
+	data.snapshot = _snapshot(cradle.START)
+	data.achievements = menus.saved_achievement_ids()
+	preload("res://scenes/gameplay/spine_flow_loading.gd").restart_level(
+		self, SAVE.CORE, transfer_payload.get("path", ""), data)
+
+func commit_level_restart() -> bool:
+	_reset_room()
+	return _save()
+
 func _restart() -> void:
+	_reset_room()
 	menus.close_and_resume()
+
+func _reset_room() -> void:
 	if is_instance_valid(film):
+		film.process_mode = Node.PROCESS_MODE_DISABLED
+		film.hide()
 		film.queue_free()
 		film = null
-	player.position = cradle.START
-	cradle.facing = 4
-	cradle.focus = 0
-	cradle.set_sync(0)
-	cradle.set_power(1)
+	# Retry starts a fresh encounter without revoking a saved ending.
+	replay_prompt = false
+	index = 0
+	held = 0.0
+	released = false
+	save_error = false
+	cradle.reset_room()
 	_enter(Phase.WALK)
 
 func _toggle_pause() -> void:
 	menus.toggle_pause()
+
+func _snapshot(pos: Vector2) -> Dictionary:
+	return {"player": {"global_position": SAVE.SNAPSHOT.pack_vector(pos), "health": 5},
+		"room": {"cradle": true, "synchronized": completed}, "enemies": {}}
 
 func _save() -> bool:
 	var path: String = transfer_payload.get("path", "")
@@ -172,8 +201,7 @@ func _save() -> bool:
 		return true
 	var data: Dictionary = transfer_payload.data.duplicate(true)
 	var pos: Vector2 = cradle.START if completed else player.position
-	data.snapshot = {"player": {"global_position": SAVE.SNAPSHOT.pack_vector(pos), "health": 5},
-		"room": {"cradle": true, "synchronized": completed}, "enemies": {}}
+	data.snapshot = _snapshot(pos)
 	data.achievements = menus.saved_achievement_ids()
 	save_error = SAVE.write_save(path, data, SAVE.CORE) != OK
 	if save_error:

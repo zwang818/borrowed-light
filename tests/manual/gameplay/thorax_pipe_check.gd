@@ -13,7 +13,7 @@ func talk() -> void:
 	for i in current_scene.left_rescue._lines().size():
 		if not current_scene.left_rescue.is_dialogue_open():
 			break
-		await press(&"interact")
+		await press(&"dialogue_next")
 
 
 func use_at(point: Vector2, offset := 15.0) -> void:

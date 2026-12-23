@@ -12,7 +12,7 @@ const CG := {
 	"assembly":"abdomen_dialogue/scatter-assembly-02.webp", "spine_return":"spine_dialogue/refill-arm.webp",
 	"barrage":"spine_dialogue/exit-lock.webp", "spine_exit":"spine_dialogue/exit-passage.webp",
 }
-const STILL := ["gate","well","twin","escort","bridge","gantry","mainframe","core"]
+const STILL := ["gate","well","twin","escort","bridge","gantry","mainframe"]
 const DEFAULTS := ["arrival","arrival","spine","gate","core"]
 
 
@@ -20,6 +20,12 @@ static func picture(info: Dictionary) -> Texture2D:
 	if info.is_empty(): return null
 	var id: String = info.preview_id
 	for key in [id,DEFAULTS[info.chapter_id]]:
+		if key == "core":
+			# Frame the armillary and platform, excluding the loading card's text.
+			var detail := AtlasTexture.new()
+			detail.atlas = preload("res://assets/loading/core.png")
+			detail.region = Rect2(552, 0, 1120, 630)
+			return detail
 		var path := ""
 		if key in CG: path = BACKGROUNDS + CG[key]
 		elif key in STILL: path = THUMB + String(key) + ".png"

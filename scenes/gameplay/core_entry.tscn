@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scenes/gameplay/core_entry.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/levels/core/cradle.tscn" id="2"]
+[ext_resource type="Script" path="res://scenes/gameplay/core_caption.gd" id="3"]
 
 [node name="CoreEntry" type="Node2D"]
 script = ExtResource("1")
@@ -17,14 +18,15 @@ anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(0.018,0.013,0.04,0)
 
-[node name="Panel" type="ColorRect" parent="HUD"]
+[node name="Panel" type="Control" parent="HUD"]
 anchor_left = 0.08
 anchor_right = 0.92
-anchor_top = 0.78
-anchor_bottom = 0.96
-color = Color(0.025,0.02,0.06,0.91)
+anchor_top = 0.86
+anchor_bottom = 1.0
+script = ExtResource("3")
 
 [node name="Line" type="Label" parent="HUD/Panel"]
+grow_vertical = 2
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
@@ -36,7 +38,8 @@ autowrap_mode = 2
 [node name="Progress" type="ColorRect" parent="HUD/Panel"]
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_top = -3.0
+offset_top = -10.0
+offset_bottom = -7.0
 color = Color(1,0.77,0.43,1)
 
 [node name="Sound" type="AudioStreamPlayer" parent="."]
