@@ -312,6 +312,8 @@ func checkpoint_restored() -> bool:
 	if not assembled() or paused or hero.is_dead or not hero.controls_enabled or not encounter.live_ids.is_empty() \
 			or barrage.health != 30 or not hud_progress(30, 0, -1) or story.state.hauler_second_cleared:
 		return false
+	if hero.pressure != story.state.capacity or story.state.ammo != story.state.capacity:
+		return false
 	return chase_valves_restored() and hero.global_position.distance_to(encounter.story_checkpoint_spawn()) < 2.0
 
 
@@ -325,6 +327,8 @@ func chase_valves_restored() -> bool:
 
 
 func check_retries() -> bool:
+	hero.pressure = 0
+	hero.pressure_changed.emit(0)
 	key(KEY_P)
 	await physics_frame
 	if not expect(barrage.chase_segment == 1 and encounter.chase_valve_health(0) == 0,
