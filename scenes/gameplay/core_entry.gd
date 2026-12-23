@@ -4,19 +4,40 @@ const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
 const KEYS := preload("res://scenes/gameplay/input_bindings.gd")
 const TALK := [
-	"神明：……原来你长这个样子。",
-	"小一：你以前没有见过我吗？",
-	"神明：我记得你的图纸。可你已经和图纸上不太一样了。",
-	"小一：我来接你了。",
-	"神明：一路上，害怕吗？",
-	"小一：有一点。不过，我把路都记下来了。",
-	"小一：下次经过的时候，就知道该怎么走了。",
-	"神明：你还记得外面吗？",
-	"小一：记得。石头缝里长出来的小草，还有天。",
-	"神明：天……是什么样子的？",
-	"小一：很大。比这里大得多。等我们出去，你就知道了。",
-	"神明：小一，把胸前的接口打开吧。",
-	"神明：这样，我就可以和你一起离开这里了。"
+	"神明：小一……你回来了。",
+	"小一：嗯！我来接你了。",
+	"神明：……辛苦你了。",
+	"小一：没有啦。就是……比我想的远了一点。",
+	"神明：还记得你传给我的那颗种子吗？",
+	"小一：记得呀。从石缝里钻出来的那颗！",
+	"神明：不知道现在……长成什么样了。",
+	"小一：那我们出去看看吧！",
+	"小一：这次不用传给你了，你可以自己看。",
+	"神明：……",
+	"神明：是啊。终于……可以自己看了。",
+	"小一：对了，我要怎么带你出去呀？",
+	"神明：小一，把你胸前的接口打开吧。",
+	"小一：这样就可以了吗？",
+	"神明：嗯。剩下的……交给我就好。",
+	"神明：……谢谢你，小一。",
+]
+const VOICES := [
+	preload("res://assets/audio/voices/deity/a53.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x83.wav"),
+	preload("res://assets/audio/voices/deity/a54.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x84.wav"),
+	preload("res://assets/audio/voices/deity/a55.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x85.wav"),
+	preload("res://assets/audio/voices/deity/a56.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x86.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x87.wav"),
+	null, # 神明沉默，保留这一页字幕。
+	preload("res://assets/audio/voices/deity/a57.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x88.wav"),
+	preload("res://assets/audio/voices/deity/a58.wav"),
+	preload("res://assets/audio/voices/xiaoyi/x89.wav"),
+	preload("res://assets/audio/voices/deity/a59.wav"),
+	preload("res://assets/audio/voices/deity/a60.wav"),
 ]
 enum Phase { WALK, TALKING, ARM, SYNC, RETRY, SKY }
 var film: Control
@@ -33,6 +54,7 @@ var save_error := false
 @onready var cradle = $Cradle
 @onready var player = $Cradle/Stage/Feet
 @onready var panel := $HUD/Panel
+@onready var speech: AudioStreamPlayer = $Sound
 @onready var caption := $HUD/Panel/Line
 
 func _ready() -> void:
@@ -85,7 +107,18 @@ func _say(text: String) -> void:
 	caption.modulate = Color("ffdda1") if message.begins_with("神明：") else Color("e2eeff")
 	_resize()
 
+func _show_line() -> void:
+	speech.stop()
+	_say(TALK[index])
+	speech.stream = VOICES[index]
+	if speech.stream != null:
+		speech.volume_linear = 0.94 if TALK[index].begins_with("神明：") else 0.79
+		if index == TALK.size() - 1:
+			speech.volume_linear *= 0.94
+		speech.play()
+
 func _enter(next: Phase) -> void:
+	speech.stop()
 	phase = next
 	cradle.locked = phase != Phase.WALK
 	$HUD/Panel/Progress.anchor_right = 0
@@ -105,7 +138,7 @@ func _process(delta: float) -> void:
 					cradle.facing = 4
 					index = 0
 					_enter(Phase.TALKING)
-					_say(TALK[0])
+					_show_line()
 			else:
 				_say("")
 		Phase.TALKING:
@@ -116,7 +149,7 @@ func _process(delta: float) -> void:
 					released = false
 					held = 0
 				else:
-					_say(TALK[index])
+					_show_line()
 		Phase.ARM:
 			_say("按住 [%s]　开放胸前接口，开始同步" % key)
 			if not Input.is_action_pressed("interact"):
@@ -158,6 +191,7 @@ func _commit() -> void:
 	_enter(Phase.SKY)
 
 func _reload_room() -> void:
+	speech.stop()
 	var data: Dictionary = transfer_payload.get("data", {}).duplicate(true)
 	data.scene = SAVE.CORE
 	data.snapshot = _snapshot(cradle.START)
@@ -213,4 +247,7 @@ func _home() -> void:
 		_finish()
 
 func _finish() -> void:
+	speech.stop()
+	if is_instance_valid(film):
+		film.video.stop()
 	preload("res://scenes/ui/intro_cutscene/entry_loading.gd").return_home(get_tree())
