@@ -65,7 +65,6 @@ const LISTENING := Color("#8e99ae")
 @onready var _advance: Button = %Advance
 
 var story := preload("res://scenes/npcs/thorax_twin/twin_story.gd").new()
-var illustration := preload("res://scenes/npcs/thorax_twin/rescue_illustration.gd").new()
 var _speech := AudioStreamPlayer.new()
 var _choice_texts := PackedStringArray()
 
@@ -82,13 +81,6 @@ func _ready() -> void:
 	story.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	story.advance_requested.connect(_request_advance)
 	add_child(_speech)
-	add_child(illustration)
-	move_child(illustration, 0)
-	illustration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	illustration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	illustration.hide()
-	illustration.visibility_changed.connect(_place_chat)
 	_advance.pressed.connect(_request_advance)
 	resized.connect(_fit_window)
 	_fit_window()
@@ -124,10 +116,9 @@ func show_line(speaker: StringName, line: String, choices := PackedStringArray()
 	show()
 
 
-func present_story(farewell: bool, index: int) -> void:
-	illustration.hide()
+func present_story(chapter: int, index: int) -> void:
 	$Dock.hide()
-	story.present(farewell, index, _speaker.text, _line.text, _advance.text)
+	story.present(chapter, index, _speaker.text, _line.text, _advance.text)
 
 
 func close_dialogue() -> void:
@@ -135,7 +126,6 @@ func close_dialogue() -> void:
 		story.stop()
 		$Dock.show()
 	_speech.stop()
-	illustration.hide()
 	hide()
 
 
@@ -176,15 +166,6 @@ func _rebuild_choices(choices: PackedStringArray) -> void:
 		button.add_theme_stylebox_override("pressed", hover)
 		_choices.add_child(button)
 	_fit_window()
-
-
-func _place_chat() -> void:
-	# The shaft illustration owns the area above the bottom 220 pixels.
-	var dock := $Dock as VBoxContainer
-	var rescue := illustration.is_visible_in_tree()
-	dock.offset_top = -220 if rescue else -224
-	dock.offset_bottom = -12 if rescue else -96
-	dock.alignment = BoxContainer.ALIGNMENT_CENTER if rescue else BoxContainer.ALIGNMENT_END
 
 
 func _fit_window() -> void:

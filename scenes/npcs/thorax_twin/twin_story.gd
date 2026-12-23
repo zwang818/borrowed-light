@@ -8,6 +8,7 @@ const PAGES := ["02.01", "02.02", "02.03", "02.04", "06.01", "06.02", "06.03"]
 const DURATIONS := [3.5, 3.0, 4.0, 4.5, 3.5, 6.0, 4.5]
 const ART := "res://scenes/npcs/thorax_twin/art/story/%s.png"
 
+var sequence := preload("res://scenes/npcs/thorax_twin/twin_sequence.gd").new()
 var stage := Control.new()
 var shot := Shot.new()
 var panel := PanelContainer.new()
@@ -22,6 +23,7 @@ func _ready() -> void:
 	stage.size = FRAME
 	stage.clip_contents = true
 	stage.add_child(shot)
+	stage.add_child(sequence)
 	stage.add_child(panel)
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color("081320ea")
@@ -57,18 +59,21 @@ func _fit() -> void:
 	stage.position = (size - FRAME * ratio) * 0.5
 
 
-func present(farewell: bool, index: int, name_text: String, text: String, action: String) -> void:
-	shot.page = index + (4 if farewell else 0)
-	shot.texture = load(ART % PAGES[shot.page])
-	shot.joined = load(ART % "06.01") if shot.page == 5 else null
-	shot.t = 0.0
-	shot.queue_redraw()
+func present(chapter: int, index: int, name_text: String, text: String, action: String) -> void:
+	if chapter in [2, 6]:
+		shot.page = index + (4 if chapter == 6 else 0)
+		shot.texture = load(ART % PAGES[shot.page])
+		shot.joined = load(ART % "06.01") if shot.page == 5 else null
+		shot.t = 0.0
+		shot.queue_redraw()
+		set_process(true)
+	else:
+		sequence.play("%02d.%02d" % [chapter, index + 1])
 	speaker.text = name_text + "："
 	speaker.add_theme_color_override("font_color", Color("efbe82" if name_text == "小一" else "9ddacb"))
 	label.text = text
 	next_button.text = action
 	show()
-	set_process(true)
 	_center.call_deferred()
 
 
@@ -78,6 +83,7 @@ func _center() -> void:
 
 
 func stop() -> void:
+	sequence.stop()
 	hide()
 	set_process(false)
 	shot.texture = null
