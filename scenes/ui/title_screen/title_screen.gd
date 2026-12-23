@@ -12,6 +12,7 @@ const ARCHIVE := preload("res://scenes/gameplay/journey_archive.gd")
 const CLOCK := preload("res://scenes/gameplay/journey_clock.gd")
 const MENUS := preload("res://scenes/gameplay/game_menus.gd")
 const SUMMARY := preload("res://scenes/gameplay/journey_summary.gd")
+const DEPARTURE := preload("res://scenes/ui/title_screen/title_departure.gd")
 # Direct room tests supply their own single file. The game never writes the legacy path.
 @export var game_save_path := ""
 var archive := ARCHIVE.new()
@@ -40,6 +41,8 @@ var _settings_panel: Control
 @export_range(0.0, 1.0, 0.05) var title_bgm_volume := 0.35
 
 @onready var presentation: Control = $Presentation
+@onready var landscape: TextureRect = $Presentation/WorldLayers/Landscape
+@onready var menu := $Presentation/Menu
 @onready var lamp_glow: TextureRect = $Presentation/WorldLayers/RobotAnchor/LampGlow
 @onready var robot: TextureRect = $Presentation/WorldLayers/RobotAnchor/Robot
 @onready var archive_button: Button = $Presentation/WorldLayers/RobotAnchor/SaveButton
@@ -57,9 +60,8 @@ var _bgm_player := AudioStreamPlayer.new()
 var _elapsed := 0.0
 var _is_starting := false
 var _robot_animation
-var _robot_hovered := false
 var _robot_emphasis := 0.0
-var _previous_focus: Control
+var _previous_focus: Button
 
 
 func _ready() -> void:
@@ -72,8 +74,6 @@ func _ready() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	settings_button.pressed.connect(_open_settings)
 	archive_button.pressed.connect(_open_archive)
-	archive_button.mouse_entered.connect(func(): _robot_hovered = true)
-	archive_button.mouse_exited.connect(func(): _robot_hovered = false)
 	start_button.disabled = start_scene == null
 	status_label.visible = start_scene == null
 	_fit_presentation()
@@ -88,19 +88,50 @@ func _ready() -> void:
 		preload("res://scenes/ui/title_screen/archive_art/archive_glyphs.ttf"),
 		preload("res://assets/fonts/noto_sans_sc_thorax_salvage.ttf"),
 	]
-	for control in [start_button, restart_button, settings_button, quit_button, status_label, archive_button, archive_caption]:
+	for control in [status_label, archive_button, archive_caption]:
 		control.add_theme_font_override("font", menu_font)
 	_refresh_archive()
 	_setup_button_feedback()
+	_focus_default()
 
 func _setup_button_feedback() -> void:
 	for control in presentation.find_children("*","Button",true,false):
 		if control is OptionButton: continue
-		BUTTON_FEEDBACK.attach(control,control == archive_button,control.get_parent() == $Presentation/Menu/Buttons)
-	BUTTON_FEEDBACK.reveal($Presentation/Menu/Buttons)
+		var title_item := control == archive_button or control.get_parent() == $Presentation/Menu/Buttons
+		BUTTON_FEEDBACK.attach(control,title_item)
+		if title_item:
+			control.mouse_entered.connect(_hover_item.bind(control))
+	BUTTON_FEEDBACK.reveal(menu)
+
+func _hover_item(button: Button) -> void:
+	if not button.disabled and not _modal_open() and not _is_starting:
+		button.grab_focus()
+
+func _focus_default() -> void:
+	var first := settings_button if start_button.disabled else start_button
+	first.grab_focus()
+
+func _update_navigation() -> void:
+	var items: Array[Button] = []
+	for button in [start_button, restart_button, settings_button, quit_button]:
+		if button.visible and not button.disabled:
+			items.append(button)
+	for i in items.size():
+		var b := items[i]
+		b.focus_neighbor_top = b.get_path_to(items[i-1])
+		b.focus_neighbor_bottom = b.get_path_to(items[(i+1) % items.size()])
+		b.focus_neighbor_right = b.get_path_to(archive_button if not archive_button.disabled else b)
+	archive_button.focus_neighbor_left = archive_button.get_path_to(items[0])
 
 func _direct() -> bool:
 	return not game_save_path.is_empty() and game_save_path != JOURNEY_SAVE.DEFAULT_PATH and CLOCK.id_for(game_save_path) == 0
+
+
+func _has_seen_sky(data: Dictionary) -> bool:
+	if data.get("scene") != JOURNEY_SAVE.CORE:
+		return false
+	var room: Dictionary = data.get("snapshot", {}).get("room", {})
+	return room.get("synchronized", false) == true
 
 
 func _refresh_archive() -> void:
@@ -117,21 +148,25 @@ func _refresh_archive() -> void:
 		if _latest > 0:
 			data = _rows[_latest-1].data
 	var has_save := not data.is_empty()
+	menu.set_after_sync(_has_seen_sky(data))
 	start_button.text = "继续旅程" if has_save else "开始旅程"
 	restart_button.visible = has_save and not _direct()
 	restart_button.disabled = start_scene == null
 	restart_button.text = "新建旅程"
-	status_label.add_theme_font_size_override("font_size", 16)
-	status_label.position.y = 659 if has_save else 612
+	_update_navigation()
 	status_label.visible = has_save or start_scene == null
+	var show_chapter := has_save
 	if has_save:
 		status_label.text = ("档案 %02d    " % _latest if not _direct() else "") + SUMMARY.describe(data).chapter
 	if _storage_error != OK:
+		show_chapter = false
 		status_label.visible = true
 		status_label.text = "档案初始化失败，请检查存储空间与权限"
 	elif archive.migration_state in ["full","invalid"]:
+		show_chapter = false
 		status_label.visible = true
 		status_label.text = "档位已满，旧档案已保留" if archive.migration_state == "full" else "旧档案无法读取，原文件已保留"
+	menu.layout_status(show_chapter)
 
 
 func _continue_journey(id := 0) -> void:
@@ -158,6 +193,9 @@ func _continue_journey(id := 0) -> void:
 	loading.name = "EntryLoading"
 	loading.cancelled.connect(_cancel_start)
 	get_tree().root.add_child(loading)
+	var departure := DEPARTURE.new()
+	departure.setup(self, _has_seen_sky(data))
+	loading.add_child(departure)
 	var destination := JOURNEY_SAVE.resume_scene(data)
 	if destination not in [JOURNEY_SAVE.THORAX,JOURNEY_SAVE.CORE] and SPINE_FLOW.sanitize(data.get("spine_flow",{})).room == "workshop":
 		destination = "res://scenes/gameplay/spine_workshop_visit.tscn"
@@ -224,14 +262,15 @@ func _init_bgm() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	var emphasized := (_robot_hovered or archive_button.has_focus()) and not _modal_open()
+	var emphasized := archive_button.has_focus() and not _modal_open()
 	_robot_emphasis = move_toward(_robot_emphasis, 1.0 if emphasized else 0.0, delta * 5.0)
 	var pulse := sin(_elapsed * lamp_pulse_speed) * lamp_pulse_amount if lamp_pulse_enabled else 0.0
 	lamp_glow.modulate.a = 0.78 + pulse + _robot_emphasis * 0.12
 	_robot_animation.update(robot, _elapsed, robot_motion_enabled)
-	robot.scale = Vector2.ONE * (1.0 + _robot_emphasis * 0.035)
-	robot.modulate = Color.WHITE.lerp(Color(1.15, 1.12, 1.04), _robot_emphasis)
-	archive_caption.modulate.a = 0.8 + _robot_emphasis * 0.2
+	robot.scale = Vector2.ONE * (0.68 + _robot_emphasis * 0.035)
+	robot.modulate = Color(0.86, 0.84, 0.80).lerp(Color(1.09, 1.04, 0.98), _robot_emphasis)
+	archive_caption.modulate.a = 0.94 + _robot_emphasis * 0.06
+	menu.animate(delta, _elapsed, _robot_emphasis, pulse * 10.0)
 
 
 func _input(event: InputEvent) -> void:
@@ -259,10 +298,10 @@ func _set_menu_focus_enabled(enabled: bool) -> void:
 
 func _restore_menu_focus() -> void:
 	_set_menu_focus_enabled(true)
-	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
+	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree() and not _previous_focus.disabled:
 		_previous_focus.grab_focus()
 	else:
-		start_button.grab_focus()
+		_focus_default()
 
 
 func _open_archive(choose_new := false) -> void:
@@ -328,8 +367,12 @@ func _fit_presentation() -> void:
 	if design_size.x <= 0.0 or design_size.y <= 0.0:
 		return
 	var fit_scale := minf(size.x / design_size.x, size.y / design_size.y)
+	if fit_scale <= 0.0: return
 	presentation.scale = Vector2.ONE * fit_scale
 	presentation.position = (size - design_size * fit_scale) * 0.5
+	landscape.size = size / fit_scale
+	landscape.position = (design_size - landscape.size) * 0.5
+	landscape.material.set_shader_parameter("coverage", landscape.size / design_size)
 
 
 @onready var _intro_scene_path := "res://scenes/ui/intro_cutscene/intro_cutscene.tscn"
@@ -362,8 +405,17 @@ func _start_new_journey(id := 0) -> void:
 	_is_starting = true
 	start_requested.emit()
 	get_tree().set_meta("journey_session",{"slot_id":id,"path":file,"new_journey":true})
-	var error := get_tree().change_scene_to_file(_intro_scene_path)
+	var opening := load(_intro_scene_path) as PackedScene
+	if opening == null:
+		_cancel_start()
+		return
+	var intro := opening.instantiate()
+	var departure := DEPARTURE.new()
+	departure.setup(self, false)
+	intro.add_child(departure)
+	var error := get_tree().change_scene_to_node(intro)
 	if error != OK:
+		intro.queue_free()
 		_cancel_start()
 		push_error("Title could not open intro cutscene: %s" % error)
 

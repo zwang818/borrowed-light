@@ -159,7 +159,9 @@ func _ready() -> void:
 	_fit_scene_art()
 	_setup_audio()
 	if not frames.is_empty():
-		if auto_start:
+		if auto_start and has_node("TitleDeparture"):
+			$TitleDeparture.reveal.connect(_advance, CONNECT_ONE_SHOT)
+		elif auto_start:
 			_advance()
 		else:
 			_apply_frame_visuals(frames[0])
@@ -180,13 +182,13 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if _finishing:
 		return
-	if _frame_index < 0 or _frame_index >= frames.size():
-		return
-	var frame: Dictionary = frames[_frame_index]
 	if skip_allowed and event.is_action_pressed("ui_cancel"):
 		_finish()
 		get_viewport().set_input_as_handled()
 		return
+	if _frame_index < 0 or _frame_index >= frames.size():
+		return
+	var frame: Dictionary = frames[_frame_index]
 	if str(frame.get("mode", "auto")) == "click":
 		var show_hud: bool = bool(frame.get("show_hud", false))
 		if show_hud:
@@ -226,6 +228,8 @@ func _finish() -> void:
 	if _finishing:
 		return
 	_finishing = true
+	if has_node("TitleDeparture"):
+		$TitleDeparture.queue_free()
 	_enter_button.disabled = true
 	_voice_player.stop()
 	_alarm_player.stop()
