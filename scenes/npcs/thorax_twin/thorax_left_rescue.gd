@@ -15,6 +15,9 @@ enum Phase {
 enum CoverState { NONE, APPROACH, ENTER, HOLD, EXIT, RETURN }
 
 const MECHANICS := preload("res://scenes/gameplay/journey_mechanics.gd")
+const MOTOR := preload("res://assets/audio/journey_mechanics/core_fade.wav")
+const RELEASE := preload("res://assets/audio/journey_mechanics/cabinet_release.wav")
+
 const TWIN_REACH := 62.0
 const FOLLOW_LEASH := 220.0
 const COVER_MARKER_REACH := 150.0
@@ -152,6 +155,11 @@ var _farewell_finished := false
 var _farewell_confirmed := false
 var _shutdown_finished := false
 var _latch_pending := false
+var _seal_elapsed := 0.0
+var _motor_started := false
+var _darkening := false
+var _motor := AudioStreamPlayer.new()
+var _effects := Node2D.new()
 var _power_tween: Tween
 var _supply_length := 0.0
 var _supply_path := Curve2D.new()
@@ -166,6 +174,11 @@ var escort_inset := preload("res://scenes/npcs/thorax_twin/twin_sequence.gd").ne
 
 
 func _ready() -> void:
+	add_child(_effects)
+	_motor.stream = MOTOR
+	_motor.volume_db = -9.0
+	add_child(_motor)
+	twin.footfall.connect(_on_footfall)
 	$DialogueLayer.add_child(escort_inset)
 	escort_inset.finished.connect(escort_inset.stop)
 	escort_inset.stop()
@@ -281,9 +294,32 @@ func _stable_phase() -> Phase:
 	return phase
 
 
+func _clear_effects() -> void:
+	for voice in _effects.get_children():
+		voice.stop()
+		voice.queue_free()
+	_latch_pending = false
+	_motor.stop()
+	twin.set_core_flash(0.0)
+	var music := get_node_or_null("../ThoraxMusic")
+	if music != null and phase == Phase.SEALING:
+		music.end_seal(true)
+
+
+func _on_footfall(drag: bool) -> void:
+	if _player.is_dead or not twin.visible:
+		return
+	if phase == Phase.ENTER_CHAMBER:
+		MECHANICS.at(_effects, twin.global_position, preload("res://assets/audio/journey_mechanics/twin_chamber.wav"), -11.0)
+	elif phase in [Phase.JOIN, Phase.ESCORT]:
+		var clip := preload("res://assets/audio/journey_mechanics/twin_drag.wav") if drag else preload("res://assets/audio/journey_mechanics/twin_step.wav")
+		MECHANICS.at(_effects, twin.global_position, clip, -16.0, 380.0)
+
+
 func restore_snapshot(data: Dictionary) -> void:
 	if not is_instance_valid(_player):
 		return
+	_clear_effects()
 	if is_instance_valid(_power_tween):
 		_power_tween.kill()
 	_power_tween = null
@@ -460,6 +496,7 @@ func _on_mechanism_committed(expected: Phase) -> void:
 
 
 func close_puzzles_for_death() -> void:
+	_clear_effects()
 	var stable := _stable_phase()
 	if puzzle.visible or sync_puzzle.visible:
 		puzzle.reset()
@@ -530,6 +567,7 @@ func _finish_slide() -> void:
 	_slide = null
 	_unlock_controls()
 	_set_phase(Phase.INSPECT)
+	MECHANICS.play(_effects, preload("res://assets/audio/journey_mechanics/twin_well.wav"), -13.0)
 
 
 func _interact_with_story() -> void:
@@ -555,12 +593,19 @@ func _interact_with_story() -> void:
 			_begin_dialogue()
 			twin.play_action(&"farewell")
 		Phase.SEAL:
+			_lock_controls()
 			_shutdown_finished = false
 			_latch_pending = true
-			MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/seal_slide.wav"), -10.0)
+			_motor_started = false
+			_darkening = false
+			_seal_elapsed = 0.0
+			var music := get_node_or_null("../ThoraxMusic")
+			if music != null:
+				music.begin_seal()
+			MECHANICS.play(_effects, preload("res://assets/audio/journey_mechanics/twin_switch.wav"), -6.0)
+			MECHANICS.play(_effects, preload("res://assets/audio/journey_mechanics/seal_slide.wav"), -11.0)
 			_set_phase(Phase.SEALING)
 			_chamber.set_chamber_state(true, true)
-			twin.play_action(&"chest_light_off")
 		Phase.TAKE_BRIDGE:
 			_begin_dialogue()
 		Phase.SEAT_BRIDGE:
@@ -623,6 +668,7 @@ func _meet_player() -> void:
 	_camera.global_position = _player.global_position
 	_camera.reset_smoothing()
 	_set_phase(Phase.TALK_READY)
+	MECHANICS.at(_effects, twin.global_position, preload("res://assets/audio/journey_mechanics/twin_steady.wav"), -10.0)
 
 
 func _draw_supply_flow(progress: float) -> void:
@@ -771,14 +817,43 @@ func _physics_process(delta: float) -> void:
 					_chamber.set_chamber_state(_inside_chamber(twin.global_position), false)
 					_set_phase(Phase.SEAL)
 		Phase.SEALING:
-			if _latch_pending and _chamber.is_door_closed():
-				_latch_pending = false
-				MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/seal_latch.wav"), -9.0)
-			if core_extinguished and _shutdown_finished and _chamber.is_door_closed():
-				MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/cabinet_release.wav"), -15.0)
-				_cabinet.set_cabinet_state(true, false)
-				_set_phase(Phase.TAKE_BRIDGE)
+			_advance_seal(delta)
 	_update_objective_marker()
+
+
+func _advance_seal(delta: float) -> void:
+	if _latch_pending:
+		if _chamber.is_door_closed():
+			_latch_pending = false
+			MECHANICS.play(_effects, preload("res://assets/audio/journey_mechanics/seal_latch.wav"), -6.0)
+		return
+	_seal_elapsed += delta
+	if not _motor_started:
+		if _seal_elapsed >= 0.24:
+			_motor_started = true
+			_seal_elapsed = 0.0
+			_motor.play()
+		return
+	# The sprite extinguishes on frame 2, 0.59 s after the action starts.
+	if not _darkening and _seal_elapsed >= 0.80:
+		_darkening = true
+		twin.play_action(&"chest_light_off")
+	twin.set_core_flash(clampf(1.0 - absf(_seal_elapsed - 1.34) / 0.065, 0.0, 1.0))
+	# The motor track ends with two seconds of silence on the audio clock.
+	# Also respect game time when the mixer is disabled or running ahead.
+	if not core_extinguished or not _shutdown_finished or _seal_elapsed < MOTOR.get_length():
+		return
+	# Never leave input locked if audio output stalls.
+	if _motor.playing and _seal_elapsed < MOTOR.get_length() + 0.75:
+		return
+	_motor.stop()
+	_cabinet.set_cabinet_state(true, false)
+	MECHANICS.play(_effects, RELEASE, -8.0)
+	var music := get_node_or_null("../ThoraxMusic")
+	if music != null:
+		music.end_seal(false)
+	_unlock_controls()
+	_set_phase(Phase.TAKE_BRIDGE)
 
 
 func _advance_escort(delta: float) -> void:
@@ -877,7 +952,6 @@ func _escort_separated() -> bool:
 func _on_twin_core_extinguished() -> void:
 	if phase == Phase.SEALING and not core_extinguished:
 		core_extinguished = true
-		MECHANICS.play(self, preload("res://assets/audio/journey_mechanics/core_fade.wav"), -11.0)
 
 
 func _on_twin_action_finished(action: StringName) -> void:

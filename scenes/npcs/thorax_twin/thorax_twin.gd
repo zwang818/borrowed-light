@@ -3,6 +3,7 @@ extends Node2D
 
 signal action_finished(action: StringName)
 signal breaker_pulled
+signal footfall(drag: bool)
 signal chest_light_extinguished
 
 const IDLE_POSE := &"stand_up"
@@ -19,9 +20,11 @@ const CUE_FRAME := 2
 var _active_action: StringName = &""
 var _cue_sent := false
 var _chest_is_dark := false
+var _flash := 0.0
 
 
 func _ready() -> void:
+	_sprite.draw.connect(_draw_last_pulse)
 	_sprite.frame_changed.connect(_on_frame_changed)
 	_sprite.animation_finished.connect(_on_animation_finished)
 	hide()
@@ -31,6 +34,7 @@ func reset_actor(foot_global: Vector2) -> void:
 	_active_action = &""
 	_cue_sent = false
 	_chest_is_dark = false
+	set_core_flash(0.0)
 	global_position = foot_global
 	hide()
 	if is_node_ready():
@@ -101,7 +105,25 @@ func _set_pose(action: StringName, frame: int) -> void:
 	_sprite.set_frame_and_progress(clampi(frame, 0, last), 0.0)
 
 
+func set_core_flash(amount: float) -> void:
+	if _flash != amount:
+		_flash = amount
+		_sprite.queue_redraw()
+
+
+func _draw_last_pulse() -> void:
+	if _flash <= 0.0 or _chest_is_dark or _active_action != CHEST_LIGHT_OFF:
+		return
+	var center := _sprite.offset + Vector2(56, 58)
+	for radius in [10, 7, 4]:
+		_sprite.draw_circle(center, radius, Color(0.45, 1.0, 0.88, 0.14 * _flash))
+	_sprite.draw_circle(center, 2.4, Color(0.88, 1.0, 0.96, _flash))
+
+
 func _on_frame_changed() -> void:
+	if _active_action == WALK and _sprite.frame in [1, 3]:
+		footfall.emit(_sprite.frame == 3)
+		return
 	if _cue_sent or _sprite.frame < CUE_FRAME:
 		return
 	match _active_action:
