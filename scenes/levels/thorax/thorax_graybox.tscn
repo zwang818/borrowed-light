@@ -760,7 +760,7 @@ position = Vector2(232.280, -132.440)
 texture_filter = 1
 script = ExtResource("zone_fixture")
 style = 2
-light_radius = 260.0
+light_radius = 300.0
 
 [node name="B05" type="Node2D" parent="Markers/LeftNearLight"]
 position = Vector2(530.454, 7.227)

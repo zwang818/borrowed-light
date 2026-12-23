@@ -67,8 +67,8 @@ func restart_trial(kind: int) -> void:
 	match kind:
 		1:
 			var handle: Marker2D = lighting.switch_near(foot)
-			_calibrated.erase(lighting.circuit_id(handle))
-			_locked_reels.erase(lighting.circuit_id(handle))
+			_calibrated.erase(handle.object_id)
+			_locked_reels.erase(handle.object_id)
 			_begin_breaker(handle)
 		2, 3:
 			left_rescue._interact_with_story()

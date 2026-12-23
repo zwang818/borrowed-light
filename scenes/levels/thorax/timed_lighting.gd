@@ -9,10 +9,21 @@ const WARNING_SECONDS := 3.0
 const COOLDOWN_SECONDS := 8.0
 
 var _time_left: Dictionary[StringName, float] = {}
+var _feeds: Dictionary[StringName, StringName] = {}
 
 
-func register(circuit_id: StringName) -> void:
+func register(circuit_id: StringName, zone: StringName = &"") -> void:
 	_time_left.get_or_add(circuit_id, 0.0)
+	if not zone.is_empty() and zone != circuit_id:
+		_feeds[zone] = circuit_id
+
+
+# Each handle cools independently. The longer timer controls the shared lamp and pipe.
+func light_source(zone: StringName) -> StringName:
+	var backup: StringName = _feeds.get(zone, &"")
+	if not backup.is_empty() and _time_left[backup] > _time_left.get(zone, 0.0):
+		return backup
+	return zone
 
 
 func pull(circuit_id: StringName) -> bool:

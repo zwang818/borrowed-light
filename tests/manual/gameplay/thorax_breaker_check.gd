@@ -169,6 +169,7 @@ func run() -> void:
 	await physics_frame
 	assert(player.controls_enabled and not room.left_rescue.is_dialogue_open() and not player.has_meta(&"calibrating"))
 	await four_switches(room)
+	await separate_left_handles(room)
 	print("THORAX_HUNT_BREAKER_PASS partial=1 resume=3 cancel=move/esc/right F17 immediate pipe=3/2/1 story=protected")
 	print("THORAX_BREAKER_PASS cancel death F17 save retry direct")
 	room.queue_free()
@@ -221,3 +222,51 @@ func four_switches(room) -> void:
 		print("BREAKER_CHAIN ", circuit, " first_lamp_seconds=", clock.seconds_remaining(first),
 			" HP=", room.player.health)
 	assert(room._calibrated.size() == 4 and room.lighting.is_switch_on(first))
+
+
+func separate_left_handles(room) -> void:
+	var near = room.map.get_node("Markers/LeftNearSwitch")
+	var backup = room.map.get_node("Markers/TwinReleaseLever")
+	var snapshot: Dictionary = room._facility_snapshot()
+	snapshot.lit_switches = []
+	snapshot.escort_lights = {}
+	room._restore_facilities(snapshot)
+	assert(near.object_id in room._calibrated and backup.object_id not in room._calibrated)
+	assert(room._breaker_prompt(backup.object_id) == "校准电闸  0/3")
+	room.player.global_position = backup.global_position + Vector2.DOWN * 15
+	await physics_frame
+	key(KEY_E)
+	assert(room.calibrator.is_open())
+	for tick in 300:
+		await physics_frame
+		if room.calibrator.current_reel() == 0 and room.calibrator.is_lockable(0):
+			key(KEY_SPACE)
+			break
+	key(KEY_ESCAPE)
+	await physics_frame
+	room._restore_facilities(room._facility_snapshot())
+	assert(room._locked_reels.get(backup.object_id) == 1 and not room._locked_reels.has(near.object_id))
+	assert(room._breaker_prompt(backup.object_id) == "校准电闸  1/3")
+	assert(room._breaker_prompt(near.object_id) == "拉下左近电闸")
+	var lighting = room.lighting
+	var clock = lighting.timed_clock
+	var lamp = room.map.get_node("Markers/LeftNearLight").get_child(0)
+	var center: Vector2 = lamp.to_global(lamp.spill_offset)
+	for pair in [[near, backup], [backup, near]]:
+		lighting.reset_timed_switches()
+		var first = pair[0]
+		var second = pair[1]
+		assert(lighting.pull_switch(first.global_position + Vector2.DOWN * 15))
+		assert(lighting.can_pull_switch(second.object_id) and not lighting.is_switch_on(second.object_id))
+		clock.advance(10.0)
+		assert(lighting.pull_switch(second.global_position + Vector2.DOWN * 15))
+		clock.advance(8.5)
+		room._restore_facilities(room._facility_snapshot())
+		assert(clock.phase(first.object_id) == clock.Phase.COOLDOWN and clock.phase(second.object_id) == clock.Phase.LIT)
+		assert(lamp._powered and lighting.circuit_covers(near.object_id, center))
+		clock.advance(8.0)
+		assert(lighting.can_pull_switch(first.object_id) and not lighting.can_pull_switch(second.object_id))
+		clock.advance(2.0)
+		assert(not lamp._powered and lighting.pull_switch(first.global_position + Vector2.DOWN * 15))
+		assert(clock.phase(second.object_id) == clock.Phase.COOLDOWN and lamp._powered)
+	print("THORAX_SEPARATE_LEFT_HANDLES_PASS")

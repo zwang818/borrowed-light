@@ -380,7 +380,7 @@ func _draw_panel() -> void:
 	if not show_labels:
 		return
 	var font := preload("res://scenes/gameplay/inventory_theme.tres").default_font
-	board.draw_string(font,Vector2(0,30),"脊液管路换向台",HORIZONTAL_ALIGNMENT_CENTER,640,15,Color("ffda93"))
+	board.draw_string(font,Vector2(0,30),"管路换向台",HORIZONTAL_ALIGNMENT_CENTER,640,15,Color("ffda93"))
 	var help := "方向键选管件    E / 空格 / 左键顺转    右键逆转    Esc 返回"
 	if phase == &"fill" or phase == &"complete" or phase == &"close":
 		help = "管路已接通，正在供电"

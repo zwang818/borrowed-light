@@ -133,7 +133,7 @@ func _create_cleaner(marker: Marker2D, pipe: Node2D, actor_name: StringName) -> 
 	_warnings[circuit] = warning_audio
 	_lighting.register_timed_switch(String(circuit))
 	_pipes[circuit] = pipe
-	pipe.bind_circuit(clock, circuit, actor)
+	pipe.bind_circuit(clock, circuit, actor, _lighting.pipe_light_source)
 	return actor
 
 

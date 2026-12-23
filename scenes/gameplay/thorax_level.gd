@@ -72,8 +72,10 @@ var right_control_powered: bool:
 @onready var calibrator = load("res://power_calibrator/calibrator.tscn").instantiate()
 @onready var calibration_feedback := preload("res://scenes/gameplay/thorax_calibration_feedback.gd").new()
 var _pending_breaker: Marker2D
+# Calibration belongs to the physical handle, even when two handles power the same lights.
 var _locked_reels: Dictionary[String, int] = {}
 var _calibrated: Array[String] = []
+var _left_retreat_seen := false
 
 
 # Build the entire arena under the chapter loading screen. A separate
@@ -159,6 +161,8 @@ func _ready() -> void:
 	night_encounter.enable_right_patrols()
 	left_rescue.configure(map, player, camera)
 	night_encounter.enable_escort_battle(left_rescue)
+	for cleaner in [night_encounter.cleaner, night_encounter.blocker]:
+		cleaner.encounter_state_changed.connect(_on_left_cleaner_state_changed)
 	left_rescue.snapshot_changed.connect(_save_journey)
 	left_rescue.phase_changed.connect(_on_rescue_phase_changed)
 	left_rescue.dialogue_changed.connect(_on_dialogue_changed)
@@ -620,7 +624,7 @@ func _physics_process(delta: float) -> void:
 	elif at_breaker:
 		var id := StringName(lighting.circuit_id(marker))
 		if lighting.can_pull_switch(id):
-			switch_prompt.show_action(_breaker_prompt(id))
+			switch_prompt.show_action(_breaker_prompt(marker.object_id))
 		else:
 			var remaining: float = night_encounter.clock.seconds_remaining(id)
 			var label := "区域灯" if lighting.is_switch_on(id) else "电闸冷却"
@@ -707,10 +711,10 @@ func _begin_breaker(marker: Marker2D) -> bool:
 	if not lighting.can_pull_switch(circuit):
 		return false
 	_pending_breaker = marker
-	if circuit in _calibrated:
+	if marker.object_id in _calibrated:
 		_commit_breaker()
 		return lighting.is_switch_on(circuit)
-	if calibrator.open_panel(_locked_reels.get(circuit, 0)):
+	if calibrator.open_panel(_locked_reels.get(marker.object_id, 0)):
 		player.set_meta(&"calibrating", true)
 		player.pulse_gun.cancel()
 		player.controls_enabled = false
@@ -724,7 +728,7 @@ func _begin_breaker(marker: Marker2D) -> bool:
 
 func _on_reel_attempt(reel: int, success: bool) -> void:
 	if success and is_instance_valid(_pending_breaker):
-		_locked_reels[lighting.circuit_id(_pending_breaker)] = mini(reel + 1, 3)
+		_locked_reels[_pending_breaker.object_id] = mini(reel + 1, 3)
 
 
 func _commit_breaker() -> void:
@@ -733,17 +737,22 @@ func _commit_breaker() -> void:
 	_release_breaker(true)
 	if not player.is_dead and is_instance_valid(handle) and night_encounter.visible \
 			and lighting.switch_near(player.global_position) == handle and lighting.pull_switch(player.global_position):
-		var circuit: String = lighting.circuit_id(handle)
-		var first_left := circuit.begins_with("p3_left_") and not _calibrated.any(
-			func(id: String) -> bool: return id.begins_with("p3_left_"))
-		if circuit not in _calibrated:
-			_calibrated.append(circuit)
-		_locked_reels.erase(circuit)
-		if first_left:
-			_show_monologue("嘿嘿，果然怕光！", preload("res://assets/audio/voices/xiaoyi/x80.wav"), 2.5)
-		else:
+		var id: String = handle.object_id
+		if id not in _calibrated:
+			_calibrated.append(id)
+		_locked_reels.erase(id)
+		if _left_retreat_seen or not id.begins_with("p3_left_"):
 			_show_notice("区域灯已亮，清扫者即将撤离。", 2.5)
 		_save_journey()
+
+
+func _on_left_cleaner_state_changed(phase: StringName) -> void:
+	# The hunt enters retreat only after sustained light exposure.
+	if phase != &"retreat" or _left_retreat_seen or player.is_dead:
+		return
+	_left_retreat_seen = true
+	_show_monologue("嘿嘿，果然怕光！", preload("res://assets/audio/voices/xiaoyi/x80.wav"), 2.5)
+	_save_journey()
 
 
 func _release_breaker(_success: bool) -> void:
@@ -997,6 +1006,7 @@ func _facility_snapshot() -> Dictionary:
 		"door_checked": door_checked,
 		"lit_switches": lighting.lit_switch_ids(),
 		"calibrated_circuits": _calibrated.duplicate(),
+		"left_retreat_seen": _left_retreat_seen,
 		"breaker_locks": _locked_reels.duplicate(),
 		"escort_lights": night_encounter.clock.snapshot_remaining(),
 		"thorax_twin": left_rescue.snapshot(),
@@ -1020,13 +1030,15 @@ func _restore_facilities(room: Dictionary) -> void:
 		for circuit in circuits:
 			if circuit is String and circuit not in _calibrated:
 				_calibrated.append(circuit)
+	_left_retreat_seen = room.get("left_retreat_seen", _calibrated.any(
+		func(id: String) -> bool: return id.begins_with("p3_left_"))) == true
 	_locked_reels.clear()
 	var locks: Variant = room.get("breaker_locks", {})
 	if locks is Dictionary:
 		for marker in map.get_node("Markers").get_children():
 			if marker.get_meta("role", "") != "light_switch":
 				continue
-			var id: String = lighting.circuit_id(marker)
+			var id: String = marker.object_id
 			var count: Variant = locks.get(id)
 			if not id in _calibrated and (count is int or count is float) and is_finite(float(count)):
 				_locked_reels[id] = clampi(int(count), 0, 3)
