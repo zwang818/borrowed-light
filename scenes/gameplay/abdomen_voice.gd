@@ -3,19 +3,13 @@ extends CanvasLayer
 signal finished(token: int, completed: bool)
 
 const FRAMES: Array[Texture2D] = [
-	preload("res://assets/backgrounds/abdomen_voice/01.webp"),
+	preload("res://scenes/gameplay/abdomen_animation/bg01.png"),
 	preload("res://assets/backgrounds/abdomen_voice/02.webp"),
 	preload("res://assets/backgrounds/abdomen_voice/03.webp"),
 	preload("res://assets/backgrounds/abdomen_voice/04.webp"),
-	preload("res://assets/backgrounds/abdomen_voice/05.webp"),
+	preload("res://scenes/gameplay/abdomen_animation/bg05.png"),
 ]
-const LIGHT_CENTERS: Array[Vector2] = [
-	Vector2(0.49, 0.816),
-	Vector2.ZERO,
-	Vector2(0.52, 0.56),
-	Vector2(0.49, 0.08),
-	Vector2(0.47, 0.80),
-]
+const AnimationSet := preload("abdomen_animation/animation.gd")
 const DIALOGUE_EFFECT := preload("res://scenes/gameplay/abdomen_dialogue.gdshader")
 const EFFECT_POINTS: Array[Vector4] = [
 	Vector4(0.30, 0.80, 0.68, 0.80),
@@ -123,7 +117,7 @@ var page := 0
 var _token := -1
 var _elapsed := 0.0
 var _art: TextureRect
-var _light: TextureRect
+var _animation: AnimationSet
 var _subtitle: Label
 var _next: Button
 var _dialogue: Array[String] = []
@@ -159,19 +153,7 @@ func _ready() -> void:
 	_art.offset_bottom = -128
 	backdrop.add_child(_art)
 
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-	gradient.colors = PackedColorArray([Color.WHITE, Color(1.0, 1.0, 1.0, 0.34), Color(1.0, 1.0, 1.0, 0.0)])
-	var glow := GradientTexture2D.new()
-	glow.gradient = gradient
-	glow.fill = GradientTexture2D.FILL_RADIAL
-	glow.fill_from = Vector2(0.5, 0.5)
-	glow.fill_to = Vector2(1.0, 0.5)
-	_light = TextureRect.new()
-	_light.texture = glow
-	_light.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_light.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_art.add_child(_light)
+	_animation = AnimationSet.new(_art)
 
 	var footer := PanelContainer.new()
 	footer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -236,7 +218,7 @@ func dismiss() -> void:
 	_cue_player.stop()
 	_cues = []
 	_token = -1
-	_art.material = null
+	_animation.clear()
 	_illustrations = []
 	_dialogue = []
 	hide()
@@ -270,29 +252,28 @@ func _show_page() -> void:
 	_speech.stop()
 	_cue_player.stop()
 	_elapsed = 0.0
-	_art.offset_left = 0
-	_art.offset_right = 0
-	_light.modulate.a = 0.0
+	_animation.clear()
 	_next.text = "[空格] " + ("继续" if page < _page_count() - 1 else _confirm)
 	if _dialogue.is_empty():
-		_art.material = null
 		_art.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
 		_art.texture = FRAMES[page]
 		_subtitle.text = LINES[page]
 		_speech.stream = FIRST_CALL[page]
 		_speech.play()
-		_light.visible = page != 1
+		_animation.show_shot(-1, page)
 		return
-	_light.hide()
 	var shot := _first_shot + page
-	var points := EFFECT_POINTS[shot]
-	_effect.set_shader_parameter("shot", shot)
-	_effect.set_shader_parameter("target", Vector2(points.x, points.y))
-	_effect.set_shader_parameter("secondary", Vector2(points.z, points.w))
-	_effect.set_shader_parameter("elapsed", 0.0)
 	_art.texture = _illustrations[page]
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_art.material = _effect
+	if shot < 8:
+		_animation.show_shot(shot, page)
+	else:
+		var points := EFFECT_POINTS[shot]
+		_effect.set_shader_parameter("shot", shot)
+		_effect.set_shader_parameter("target", Vector2(points.x, points.y))
+		_effect.set_shader_parameter("secondary", Vector2(points.z, points.w))
+		_effect.set_shader_parameter("elapsed", 0.0)
+		_art.material = _effect
 	_subtitle.text = _dialogue[page]
 	# The password page includes Xiaoyi's line before the deity's reply.
 	if _subtitle.text.contains("神明："):
@@ -310,29 +291,7 @@ func _show_page() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
-	if not _illustrations.is_empty():
+	if _animation.effect:
+		_animation.animate(_elapsed)
+	else:
 		_effect.set_shader_parameter("elapsed", _elapsed)
-		return
-	var phase := fposmod(_elapsed, 2.55)
-	if page == 1:
-		var jolt := exp(-pow((phase - 0.76) / 0.18, 2))
-		var sway := roundf(2.0 * jolt * sin(phase * 70.0))
-		_art.offset_left = sway
-		_art.offset_right = sway
-		return
-	var center := LIGHT_CENTERS[page]
-	var scale_factor := minf(_art.size.x / _art.texture.get_width(), _art.size.y / _art.texture.get_height())
-	var art_size := _art.texture.get_size() * scale_factor
-	_light.size = art_size * Vector2(0.065, 0.035)
-	_light.position = (_art.size - art_size) * 0.5 + art_size * center - _light.size * 0.5
-	var flash := exp(-pow((phase - 0.76) / 0.11, 2))
-	var echo := exp(-pow((phase - 1.02) / 0.12, 2))
-	match page:
-		0:
-			_light.modulate.a = 0.04 + 0.69 * flash + 0.23 * echo
-		2:
-			_light.modulate.a = (0.14 + 0.5 * flash + 0.2 * echo) * exp(-_elapsed * 0.7)
-		3:
-			_light.modulate.a = 0.28 * exp(-pow((_elapsed - 1.45) / 0.24, 2))
-		4:
-			_light.modulate.a = 0.35 * smoothstep(0.0, 0.8, _elapsed)

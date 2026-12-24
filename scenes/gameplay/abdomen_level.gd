@@ -16,14 +16,14 @@ const CLEANER_INTRO_ID := &"cleaner_intro"
 const CLEANER_INTRO_SECONDS := 3.0
 const STORY_ART := {
 	&"pulse_blueprint": [
-		preload("res://assets/backgrounds/abdomen_dialogue/blueprint-01.webp"),
-		preload("res://assets/backgrounds/abdomen_dialogue/blueprint-02.webp"),
-		preload("res://assets/backgrounds/abdomen_dialogue/blueprint-03.webp"),
-		preload("res://assets/backgrounds/abdomen_dialogue/blueprint-04.webp"),
-		preload("res://assets/backgrounds/abdomen_dialogue/blueprint-05.webp"),
+		preload("res://scenes/gameplay/abdomen_animation/clean01.png"),
+		preload("res://scenes/gameplay/abdomen_animation/clean02.png"),
+		preload("res://scenes/gameplay/abdomen_animation/clean03.png"),
+		preload("res://scenes/gameplay/abdomen_animation/clean04.png"),
+		preload("res://scenes/gameplay/abdomen_animation/clean05.png"),
 	],
 	&"pulse_workbench": [
-		preload("res://assets/backgrounds/abdomen_dialogue/weapon-01.webp"),
+		preload("res://scenes/gameplay/abdomen_animation/alignment.png"),
 		preload("res://assets/backgrounds/abdomen_dialogue/weapon-02.webp"),
 		preload("res://assets/backgrounds/abdomen_dialogue/weapon-03.webp"),
 	],
