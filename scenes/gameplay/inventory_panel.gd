@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Read-only view of the items supplied by the room.
 
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const CATALOG := preload("res://scenes/gameplay/inventory_items.gd")
@@ -158,6 +159,7 @@ func present(items: Array[StringName]) -> void:
 		_was_paused = get_tree().paused
 		get_tree().paused = true
 		show()
+		UI_FX.play(self, UI_FX.SCAN, -13.0)
 	if first != null:
 		first.grab_focus()
 	else:
@@ -243,6 +245,8 @@ func _item_card(info: Dictionary) -> Button:
 	return card
 
 func _select_item(item: StringName) -> void:
+	if visible and not item.is_empty() and item != _selected_item:
+		UI_FX.play(self, UI_FX.SELECT, -20.0)
 	_selected_item = item
 	_detail_scroll.scroll_vertical = 0
 	_preview_frame.visible = not item.is_empty()

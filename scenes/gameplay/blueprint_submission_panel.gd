@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal confirmed(item: StringName)
 
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const CATALOG := preload("res://scenes/gameplay/inventory_items.gd")
 const UI_THEME := preload("res://scenes/gameplay/inventory_theme.tres")
@@ -91,6 +92,8 @@ func present(item: StringName, available := true) -> void:
 		_was_paused = get_tree().paused
 		get_tree().paused = true
 		show()
+		if not available:
+			UI_FX.reject(self)
 	_cancel.grab_focus()
 
 func dismiss() -> void:

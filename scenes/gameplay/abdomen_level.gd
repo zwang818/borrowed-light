@@ -1,4 +1,5 @@
 extends Node2D
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_hint.gd")
 const TRANSMISSION := preload("res://scenes/gameplay/thorax_transmission.gd")
@@ -1430,6 +1431,7 @@ func _prepare_item_modal() -> void:
 
 func _request_blueprint_submission(item: StringName) -> void:
 	if not _inventory_items().has(item):
+		UI_FX.reject(self)
 		if item == ITEMS.LASER_BLUEPRINT:
 			_show_monologue("咦？这里好像可以放一张图纸……去附近找找看吧！", preload("res://assets/audio/voices/xiaoyi/x75.wav"))
 		else:

@@ -1,4 +1,5 @@
 extends CanvasLayer
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const INPUT_BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 ## Functional C fallback. D supplies dialogue and final presentation separately.
 signal finished(token: int, completed: bool)
@@ -372,6 +373,7 @@ func show_code_error(request_token: int) -> void:
 	if request_token != token or not is_instance_valid(overlay) or not is_instance_valid(_code_input):
 		return
 	_code_status.text = "ACCESS DENIED. CHECK THE CODE."
+	UI_FX.reject(self)
 	_code_input.grab_focus()
 	_code_input.select_all()
 
@@ -420,6 +422,7 @@ func _advance_or_finish() -> void:
 		if not _code_input.editable:
 			return
 		if _code_input.text.length() != 4:
+			UI_FX.reject(self)
 			_code_status.text = "ENTER ALL FOUR DIGITS."
 			return
 		code_submitted.emit(token, _code_input.text)

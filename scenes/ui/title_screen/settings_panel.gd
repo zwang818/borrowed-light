@@ -1,6 +1,7 @@
 extends Control
 ## Compact title overlay; changes preview live, Return/Esc persist preferences.
 signal closed
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const PREFS := preload("res://scenes/ui/user_settings.gd")
 const BINDINGS := preload("res://scenes/gameplay/input_bindings.gd")
 const FEEDBACK := preload("res://scenes/ui/ui_button_feedback.gd")
@@ -252,6 +253,7 @@ func popup_visible() -> bool:
 func save_and_close() -> void:
 	if not visible: return
 	if PREFS.save_preferences(values,save_path) != OK:
+		UI_FX.reject(self)
 		hint.text = "保存失败，请重试"
 		return
 	hide()
@@ -343,6 +345,7 @@ func capture_event(event: InputEvent) -> bool:
 		if code == KEY_BACKSPACE:
 			var slots: Array = values.bindings[String(waiting_action)]
 			if slots[1-waiting_slot] == null and waiting_action != &"pause":
+				UI_FX.reject(self)
 				hint.text = "至少保留一个按键，请重新输入。"
 				return true
 			slots[waiting_slot] = null
@@ -350,14 +353,17 @@ func capture_event(event: InputEvent) -> bool:
 			_cancel_capture("按键已清除")
 			return true
 		if (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed) and code not in [KEY_SHIFT,KEY_CTRL,KEY_ALT]:
+			UI_FX.reject(self)
 			hint.text = "请按单个键，不使用组合键。"
 			return true
 	var binding := BINDINGS.encode(event)
 	if not BINDINGS.valid(binding,waiting_action):
+		UI_FX.reject(self)
 		hint.text = "该按键已保留或不支持，请换一个。"
 		return true
 	var used := BINDINGS.conflict(values.bindings,waiting_action,waiting_slot,binding)
 	if not used.is_empty():
+		UI_FX.reject(self)
 		hint.text = "已用于“%s”，请换一个按键。" % used
 		return true
 	values.bindings[String(waiting_action)][waiting_slot] = binding

@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal dismissed
 
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
 const CATALOG := preload("res://scenes/gameplay/inventory_items.gd")
 const UI_THEME := preload("res://scenes/gameplay/inventory_theme.tres")
@@ -88,6 +89,8 @@ func present(item: StringName) -> void:
 		_was_paused = get_tree().paused
 		get_tree().paused = true
 		show()
+		# Keep the left bridge acknowledgement dry and subdued after the farewell.
+		UI_FX.play(self, UI_FX.RECEIVE, -17.0 if item == CATALOG.LEFT_BRIDGE else -10.0)
 	_dismiss_surface.grab_focus()
 
 func dismiss() -> void:

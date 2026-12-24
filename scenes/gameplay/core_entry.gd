@@ -3,6 +3,8 @@ extends Node2D
 const SAVE := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
 const KEYS := preload("res://scenes/gameplay/input_bindings.gd")
+const SETTINGS := preload("res://scenes/ui/user_settings.gd")
+const SYNC_SECONDS := 2.0
 const TALK := [
 	"神明：小一……你回来了。",
 	"小一：嗯！我来接你了。",
@@ -40,6 +42,7 @@ const VOICES := [
 	preload("res://assets/audio/voices/deity/a60.wav"),
 ]
 enum Phase { WALK, TALKING, ARM, SYNC, RETRY, SKY }
+var music := AudioStreamPlayer.new()
 var film: Control
 var phase := Phase.WALK
 var transfer_payload: Dictionary
@@ -59,6 +62,12 @@ var save_error := false
 
 func _ready() -> void:
 	KEYS.ensure_actions()
+	if AudioServer.get_bus_index(SETTINGS.MUSIC_BUS) < 0:
+		SETTINGS.apply_audio(SETTINGS.read_preferences())
+	music.bus = SETTINGS.MUSIC_BUS
+	music.stream = preload("res://assets/audio/core_sanctuary.wav")
+	music.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(music)
 	if transfer_payload.is_empty() and get_tree().has_meta("journey_session"):
 		transfer_payload = get_tree().get_meta("journey_session")
 		get_tree().remove_meta("journey_session")
@@ -124,9 +133,22 @@ func _enter(next: Phase) -> void:
 	$HUD/Panel/Progress.anchor_right = 0
 	_say("")
 
+func _update_music(delta: float) -> void:
+	if phase not in [Phase.WALK, Phase.TALKING, Phase.ARM]:
+		return
+	if not music.playing:
+		music.volume_db = -80.0
+		music.play()
+	var target := db_to_linear(-6.0 if phase == Phase.WALK else -10.0)
+	# Fade under the hold gesture. Releasing it brings back the same playback.
+	if phase == Phase.ARM:
+		target *= 1.0 - smoothstep(0.0, SYNC_SECONDS, held)
+	music.volume_linear = move_toward(music.volume_linear, target, delta * 0.45)
+
 func _process(delta: float) -> void:
 	if get_tree().root.has_node("EntryLoading"):
 		return
+	_update_music(delta)
 	var tap := Input.is_action_just_pressed("interact")
 	var key := KEYS.action_label(&"interact")
 	match phase:
@@ -157,8 +179,9 @@ func _process(delta: float) -> void:
 				held = 0
 			elif released:
 				held += delta
-			$HUD/Panel/Progress.anchor_right = minf(1, held / 2)
-			if held >= 2:
+			$HUD/Panel/Progress.anchor_right = minf(1, held / SYNC_SECONDS)
+			if held >= SYNC_SECONDS:
+				music.stop()
 				_enter(Phase.SYNC)
 				film = preload("res://scenes/gameplay/core_wasteland.gd").new()
 				$HUD.add_child(film)
@@ -247,6 +270,7 @@ func _home() -> void:
 		_finish()
 
 func _finish() -> void:
+	music.stop()
 	speech.stop()
 	if is_instance_valid(film):
 		film.video.stop()

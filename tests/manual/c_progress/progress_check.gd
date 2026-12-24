@@ -52,6 +52,7 @@ func run_checks() -> void:
 	projectile.position = Vector2(-1000, -1000)
 	escape()
 	check(paused and menus.page == menus.Page.PAUSE, "Esc opens pause menu")
+	check(menus.get_node("ProjectionAudio").stream == menus.UI_FX.UNFOLD, "UI cue UNFOLD")
 	var pause_labels := []
 	for action in menus._content.find_children("*", "Button", true, false):
 		pause_labels.append(action.text)
@@ -101,6 +102,7 @@ func run_checks() -> void:
 	root.push_input(mouse, true)
 	await create_timer(0.05, true).timeout
 	check(not paused, "Continue button responds to real mouse events")
+	check(menus.get_node("ProjectionAudio").stream == menus.UI_FX.FOLD, "UI cue FOLD")
 	check(player.pulse_gun.state == player.pulse_gun.State.IDLE, "Continue click does not trigger weapon fire")
 	if paused:
 		menus.close_and_resume()
@@ -121,6 +123,7 @@ func run_checks() -> void:
 		await process_frame
 	check(menus._shutdown_pose.pose_time >= 0.90 and menus._overlay.modulate.a == 1.0,
 		"The robot slumps and darkens before the death menu is ready")
+	check(menus.get_node("ProjectionAudio").stream == menus.UI_FX.LOSS, "UI cue LOSS")
 	button(menus, "重试").pressed.emit()
 	button(menus, "重试").pressed.emit()
 	check(paused and player.is_dead and menus.recovery_phase == menus.RecoveryPhase.RESTORING,
@@ -129,6 +132,9 @@ func run_checks() -> void:
 		await process_frame
 	check(paused and not player.is_dead and not player.controls_enabled,
 		"The restored player waits beneath the waking transition")
+	check(menus.get_node("ProjectionAudio").stream == menus.UI_FX.RECONNECT, "UI cue RECONNECT")
+	# Check the spawn before unpausing allows the first enemy patrol step.
+	check(enemy.global_position == level.enemy_baselines[enemy.entity_id].position, "Retry restores enemy baseline position")
 	while menus.recovery_phase != menus.RecoveryPhase.IDLE:
 		await process_frame
 	check(not paused and not player.is_dead and player.health == player.max_health, "Retry restores living player")
@@ -136,7 +142,6 @@ func run_checks() -> void:
 		and not menus._recovery_shade.visible and not has_group(&"achievement_toast_cover"),
 		"Waking restores the pose, removes the cover and returns control")
 	check(player.pulse_gun_equipped, "REV-14: retry preserves learned pulse ability")
-	check(enemy.global_position == level.enemy_baselines[enemy.entity_id].position, "Retry restores enemy baseline position")
 	await process_frame
 	check(level.bullets_parent.get_child_count() == 0, "Retry clears old projectiles")
 	for label in level.hud_canvas.find_children("*", "Label", true, false):
