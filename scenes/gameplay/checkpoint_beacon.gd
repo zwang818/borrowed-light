@@ -12,6 +12,12 @@ const WORLD_HEIGHT := 39.0
 var use_default_visual := true
 var contact_outlines: Array[PackedVector2Array] = []
 var contact_radius := 0.0
+var pass_axis := Vector2.ZERO
+var pass_behind_margin := 16.0
+var pass_surpass_max := 0.0
+var pass_revisit_ahead := 48.0
+var pass_lateral_half := 0.0
+var pass_revisit_lateral_half := 0.0
 var activated := false:
 	set(value):
 		activated = value
@@ -43,8 +49,17 @@ func _ready() -> void:
 	sprite.material = lamp_material
 	add_child(sprite)
 
+func configure_pass_zone(axis: Vector2, lateral_half: float, surpass_max: float,
+		behind_margin := 16.0, revisit_ahead := 48.0, revisit_lateral_half := -1.0) -> void:
+	pass_axis = axis.normalized() if not axis.is_zero_approx() else Vector2.ZERO
+	pass_lateral_half = maxf(0.0, lateral_half)
+	pass_surpass_max = maxf(0.0, surpass_max)
+	pass_behind_margin = maxf(0.0, behind_margin)
+	pass_revisit_ahead = maxf(0.0, revisit_ahead)
+	pass_revisit_lateral_half = pass_lateral_half if revisit_lateral_half < 0.0 else maxf(0.0, revisit_lateral_half)
+
 func check_contact(foot_position: Vector2, allow_reactivation := false) -> void:
-	if not _has_contact(foot_position):
+	if not _has_contact(foot_position) and not _has_passed(foot_position, not activated):
 		contact_attempted = false
 	elif not contact_attempted and (not activated or allow_reactivation):
 		contact_attempted = true
@@ -73,6 +88,16 @@ func _has_contact(foot_position: Vector2) -> bool:
 			if foot.distance_squared_to(edge) <= radius_squared:
 				return true
 	return false
+
+func _has_passed(foot_position: Vector2, allow_surpass: bool) -> bool:
+	if pass_axis.is_zero_approx():
+		return false
+	var offset := foot_position - global_position
+	var along := offset.dot(pass_axis)
+	var across := absf(offset.dot(pass_axis.orthogonal()))
+	var max_ahead := pass_surpass_max if allow_surpass else pass_revisit_ahead
+	var max_lateral := pass_lateral_half if allow_surpass else pass_revisit_lateral_half
+	return along >= -pass_behind_margin and along <= max_ahead and across <= max_lateral
 
 func show_notice(message: String) -> void:
 	if banner == null:

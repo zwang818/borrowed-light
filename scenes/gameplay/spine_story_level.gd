@@ -573,8 +573,9 @@ func _physics_process(delta: float) -> void:
 	if state.checkpoint == "entry" and state.assembled and hero().global_position.distance_to(anchor("ScatterCheckpoint")) < 48:
 		state.checkpoint = "return"
 	if refill_time >= 0:
-		if hero().global_position.distance_to(interaction_points["SpinalFluidTapUse"].global_position) > 50.0:
+		if hero().global_position.distance_to(interaction_points["SpinalFluidTapUse"].global_position) > 68.0:
 			refill_time = -1
+			_show_status_message("已离开补能位，脊液接入中断")
 		else:
 			refill_time += delta
 			if refill_time >= 1.6:
@@ -762,6 +763,15 @@ func _setup_checkpoints() -> void:
 		beacon.use_default_visual = false
 		beacon.contact_outlines = skin.checkpoint_contact_outlines()
 		beacon.contact_radius = feet.radius
+		match id:
+			FLOW.SPAWN_CHECKPOINT:
+				beacon.configure_pass_zone(F, 180.0, 1200.0)
+			FLOW.SERVICE_CHECKPOINT:
+				beacon.configure_pass_zone(F, 260.0, 1800.0)
+			FLOW.PATROL_CHECKPOINT:
+				beacon.configure_pass_zone(F, 220.0, 1200.0)
+			FLOW.BLUEPRINT_CHECKPOINT:
+				beacon.configure_pass_zone(F, 220.0, 2200.0)
 		marker.add_child(beacon)
 		beacon.activation_changed.connect(skin.set_active)
 		beacon.activated = id in state.saved_beacons

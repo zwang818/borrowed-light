@@ -185,10 +185,10 @@ func _run() -> void:
 	abdomen.camera.global_position = boss_foot
 	abdomen.camera.reset_smoothing()
 	await _capture("abdomen-boss-red")
-	abdomen.player.global_position = boss_beacon.to_global(Vector2(22, 9))
+	abdomen.player.global_position = boss_foot + Vector2(-50, -8)
 	await _frames(3)
 	check(boss_beacon.activated and boss_beacon.get_node("Housing").active,
-		"Touching the edge of the Boss checkpoint activates the housing")
+		"Passing beside or past the Boss checkpoint across the corridor activates the housing")
 	saved = SAVE.read_save(PATH_ABDOMEN)
 	check(saved.abdomen_checkpoint == SAVE.ABDOMEN_BOSS_CHECKPOINT
 		and saved.abdomen_saved_beacons.size() == 2,
@@ -261,10 +261,10 @@ func _run() -> void:
 	spine._update_camera()
 	spine.get_node("Camera2D").reset_smoothing()
 	await _capture("patrol-red")
-	spine.hero().global_position = patrol_foot
+	spine.hero().global_position = patrol_foot + spine.F * 36 + spine.F.orthogonal() * 120.0
 	await _frames(3)
 	check(patrol.activated and _reported(spine) and SAVE.read_save(PATH_SPINE).spine_flow.checkpoint == FLOW.PATROL_CHECKPOINT,
-		"Contact activates and saves the new checkpoint")
+		"Passing past the patrol checkpoint across the wide deck activates and saves it")
 	spine.hero().global_position = patrol_foot - spine.F * 65
 	await _capture("patrol-green")
 	spine.hero().health = 2
@@ -289,15 +289,15 @@ func _run() -> void:
 	check(not blueprint.activated and spine.state.checkpoint == FLOW.PATROL_CHECKPOINT,
 		"A failed write leaves the new beacon red and keeps the previous checkpoint")
 	spine.save_path = PATH_SPINE
-	spine.hero().global_position = blueprint_foot + spine.F * 53
+	spine.hero().global_position = blueprint_foot - spine.F * 53
 	await _frames(2)
 	spine._update_camera()
 	spine.get_node("Camera2D").reset_smoothing()
 	await _capture("blueprint-red")
-	spine.hero().global_position = blueprint_foot
+	spine.hero().global_position = blueprint_foot + spine.F * 53 + spine.F.orthogonal() * 120.0
 	await _frames(3)
 	check(blueprint.activated and _reported(spine) and spine.state.checkpoint == FLOW.BLUEPRINT_CHECKPOINT,
-		"Touching the new beacon's plate selects it as the latest checkpoint")
+		"Surpassing the blueprint beacon off to the side selects it as the latest checkpoint")
 	spine.hero().global_position = blueprint_foot + spine.F * 53
 	await _capture("blueprint-green")
 	spine.hero().health = 2
