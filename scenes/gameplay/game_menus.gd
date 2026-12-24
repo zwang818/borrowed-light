@@ -5,9 +5,11 @@ signal retry_requested
 signal restart_level_requested
 signal title_requested
 
-enum Page { CLOSED, PAUSE, ACHIEVEMENTS, DEATH }
+enum Page { CLOSED, PAUSE, SETTINGS, ACHIEVEMENTS, DEATH }
 enum RecoveryPhase { IDLE, FALLING, WAITING, RESTORING, WAKING }
 const UI_FX := preload("res://scenes/ui/projection_audio.gd")
+const PREFS := preload("res://scenes/ui/user_settings.gd")
+const SETTINGS_VIEW := preload("res://scenes/gameplay/pause_settings_view.gd")
 const TOAST_SCRIPT := preload("res://scenes/gameplay/achievement_toasts.gd")
 const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
@@ -74,6 +76,9 @@ var _manual_summary: Label
 var _manual_progress: ProgressBar
 var _search_text := ""
 var _filter_index := 0
+var settings_path := PREFS.DEFAULT_PATH
+var _settings_view: SETTINGS_VIEW
+var _settings_tab := 0
 
 
 func set_achievement_progress(id: String, current: int, maximum: int) -> void:
@@ -188,6 +193,10 @@ func _input(event: InputEvent) -> void:
 	if recovery_phase in [RecoveryPhase.FALLING, RecoveryPhase.RESTORING, RecoveryPhase.WAKING]:
 		get_viewport().set_input_as_handled()
 		return
+	if page == Page.SETTINGS and is_instance_valid(_settings_view):
+		if _settings_view.capture_event(event) or _settings_view.handle_scroll(event):
+			get_viewport().set_input_as_handled()
+		return
 	if page != Page.ACHIEVEMENTS or not is_instance_valid(_manual_list):
 		return
 	var amount: float
@@ -204,6 +213,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func consume_modal_input(event: InputEvent) -> bool:
+	return page == Page.SETTINGS and is_instance_valid(_settings_view) and _settings_view.capture_event(event)
+
+
+func has_open_popup() -> bool:
+	return page == Page.SETTINGS and is_instance_valid(_settings_view) and _settings_view.popup_visible()
+
+
 func toggle_pause() -> void:
 	match page:
 		Page.CLOSED:
@@ -211,6 +228,16 @@ func toggle_pause() -> void:
 			UI_FX.play(self, UI_FX.UNFOLD, -9.0)
 		Page.PAUSE:
 			close_and_resume()
+		Page.SETTINGS:
+			if is_instance_valid(_settings_view):
+				if not _settings_view.waiting_action.is_empty():
+					_settings_view.cancel_capture()
+					return
+				if _settings_view.popup_visible():
+					return
+				_settings_view.save_and_request_back()
+			else:
+				_show_page(Page.PAUSE)
 		Page.ACHIEVEMENTS:
 			_show_page(Page.PAUSE)
 		Page.DEATH:
@@ -388,14 +415,24 @@ func unlock_achievement(id: String, announce: bool = true) -> bool:
 
 
 func _show_page(next_page: Page) -> void:
+	if page == Page.SETTINGS and next_page != Page.SETTINGS and is_instance_valid(_settings_view):
+		_settings_tab = _settings_view.active_tab
+		_settings_view = null
 	page = next_page
-	_portrait.visible = page != Page.ACHIEVEMENTS
+	var is_wide := page in [Page.ACHIEVEMENTS, Page.SETTINGS]
+	_portrait.visible = not is_wide
 	_portrait_live.visible = page == Page.PAUSE
 	_portrait_lost.visible = page == Page.DEATH
 	_content.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel.custom_minimum_size.x = 1040 if page == Page.ACHIEVEMENTS else 942
-	if page == Page.ACHIEVEMENTS:
+	_content.add_theme_constant_override("separation", 11 if page == Page.SETTINGS else (12 if page == Page.PAUSE else 14))
+	_panel.custom_minimum_size.x = 1040 if is_wide else 942
+	if is_wide:
 		_panel.configure(PROJECTION.Kind.HANDBOOK)
+		if page == Page.SETTINGS:
+			var pad: StyleBoxEmpty = _panel.get_theme_stylebox("panel").duplicate()
+			pad.content_margin_top = 18
+			pad.content_margin_bottom = 18
+			_panel.add_theme_stylebox_override("panel", pad)
 	else:
 		_panel.configure(PROJECTION.Kind.LOSS if page == Page.DEATH else PROJECTION.Kind.PAUSE)
 	for child in _content.get_children():
@@ -406,6 +443,8 @@ func _show_page(next_page: Page) -> void:
 	match page:
 		Page.PAUSE:
 			_build_pause()
+		Page.SETTINGS:
+			_build_settings()
 		Page.ACHIEVEMENTS:
 			_build_handbook()
 			_button("返回暂停菜单", func(): _show_page(Page.PAUSE))
@@ -449,6 +488,8 @@ func _update_portrait() -> void:
 			_location.text = "02    输能脊柱"
 		"thorax_level.tscn", "thorax_finale.tscn":
 			_location.text = "03    胸腔"
+		"core_entry.tscn":
+			_location.text = "04    核心"
 		_:
 			_location.text = ""
 	var caption := "小一"
@@ -467,10 +508,11 @@ func _build_pause() -> void:
 	title.draw.connect(func():
 		for x in [6, 18]:
 			title.draw_rect(Rect2(x, 20, 4, 28), OPTICAL.LIGHT))
-	title.custom_minimum_size.y = 65
+	title.custom_minimum_size.y = 62
 	_update_portrait()
 	_menu_action("继续游戏", "play", close_and_resume)
 	_menu_action("重试本房间", "retry", func(): restart_level_requested.emit())
+	_menu_action("设置与操作", "settings", func(): _show_page(Page.SETTINGS))
 	_menu_action("成就手册", "medal", func(): _show_page(Page.ACHIEVEMENTS))
 	_menu_action("返回首页", "home", func(): title_requested.emit())
 	var hint := _label("Esc    继续游戏", 15, OPTICAL.MUTED)
@@ -481,10 +523,17 @@ func _menu_action(caption: String, symbol: String, callback: Callable, shortcut:
 	var action := Button.new()
 	action.text = caption
 	action.shortcut = shortcut
-	action.custom_minimum_size.y = 60
+	action.custom_minimum_size.y = 54 if page == Page.PAUSE else 60
 	OPTICAL.action(action, symbol)
 	action.pressed.connect(callback)
 	_content.add_child(action)
+
+
+func _build_settings() -> void:
+	_settings_view = SETTINGS_VIEW.new()
+	_content.add_child(_settings_view)
+	_settings_view.setup(settings_path, _settings_tab)
+	_settings_view.back_requested.connect(func(): _show_page(Page.PAUSE))
 
 
 func _completed_count() -> int:
