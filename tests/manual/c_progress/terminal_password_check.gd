@@ -28,6 +28,9 @@ func approach(level: Node, target: Node2D) -> void:
 	level.player.global_position = access + Vector2(0, 20)
 	await physics_frame
 	press_interact()
+	if target == level.terminal and level.abdomen_voice.visible:
+		check(level.pending_interaction == level.TERMINAL_REQUEST, "Terminal intro precedes password input")
+		await finish_story(level)
 
 func press_interact() -> void:
 	var event := InputEventAction.new()
@@ -72,7 +75,7 @@ func run_checks() -> void:
 	if level.item_acquisition.visible:
 		level.item_acquisition.dismiss()
 	await approach(level, level.interaction_points[&"workshop_origin"])
-	check(str(level.interaction_sheet.dialogue).contains("17"), "Side room contains second labeled fragment")
+	check(str(level.abdomen_voice._dialogue).contains("17"), "Side room contains second labeled fragment")
 	await finish_story(level)
 	check(level.terminal_clues.size() == 2, "Both other-room records remain known")
 	var snapshot: Dictionary = level.get_interaction_state()
@@ -154,14 +157,15 @@ func run_checks() -> void:
 	level._submit_terminal_code(level.interaction_token, level.TERMINAL_CODE)
 	check(not level.terminal_activated, "Old successful callback cannot reopen terminal after retry")
 	await approach(level, level.interaction_points[&"workshop_origin"])
-	check(str(sheet.dialogue).contains("17"), "Known clue remains rereadable after retry")
+	check(str(level.abdomen_voice._dialogue).contains("17"), "Known clue remains rereadable after retry")
 	level._toggle_pause()
 	await process_frame
 	level.queue_free()
 	await process_frame
 	var fresh = load("res://scenes/gameplay/abdomen_level.tscn").instantiate()
 	root.add_child(fresh)
-	await physics_frame
+	while not fresh.entry_ready:
+		await process_frame
 	fresh.player.set_physics_process(false)
 	check(fresh.terminal_clues.is_empty() and not fresh.terminal_activated, "New level starts without old clues or authorization")
 	check(await BATTLE_FIXTURE.clear_exit_encounter(fresh), "Exit encounter cleared on fresh room")
@@ -174,5 +178,6 @@ func run_checks() -> void:
 	check(fresh.terminal_activated, "A remembered correct password works without artificial read-flag gating")
 	fresh.queue_free()
 	await process_frame
+	await create_timer(0.35).timeout
 	print("TERMINAL PASSWORD CHECKS: ", "PASS" if failures.is_empty() else failures)
 	quit(0 if failures.is_empty() else 1)
