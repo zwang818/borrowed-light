@@ -13,6 +13,14 @@ func run() -> void:
 	var view = DIALOGUE.instantiate()
 	root.add_child(view)
 	var story = view.story
+	if view.get_node("%TwinPortrait").flip_h or story.shot.transform.x.x >= 0 or story.panel.scale.x <= 0:
+		push_error("Twin portrait, rescue camera or subtitle orientation changed")
+		quit(1)
+		return
+	if CLIP.camera_for("03.04") != Transform2D.IDENTITY or CLIP.camera_for("05.02").x.x >= 0:
+		push_error("Twin rear and front views must preserve the missing right arm")
+		quit(1)
+		return
 	var groups := {1: ENCOUNTER.HELP_LINES, 2: ENCOUNTER.CLIMB_LINES,
 		3: ENCOUNTER.RESCUE_LINES, 4: ENCOUNTER.DECISION_LINES, 6: ENCOUNTER.FAREWELL_LINES}
 	var args := OS.get_cmdline_user_args()

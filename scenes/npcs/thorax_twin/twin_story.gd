@@ -31,6 +31,9 @@ func _ready() -> void:
 	add_child(stage)
 	stage.size = FRAME
 	stage.clip_contents = true
+	# Reverse the rescue and farewell camera, including both hands and
+	# their animated masks. The dialogue and input stay in screen space.
+	shot.transform = Transform2D(Vector2.LEFT, Vector2.DOWN, Vector2(FRAME.x, 0))
 	stage.add_child(shot)
 	stage.add_child(sequence)
 	stage.add_child(panel)

@@ -23,6 +23,11 @@ const FRAMES := {
 	"01.04": 136,
 	"01.05": 109,
 }
+# Keep each shot/reverse-shot pair on the same side of the action.
+# Only the artwork changes basis. The escort inset's layout belongs to the level.
+const REVERSE_VIEW := Transform2D(Vector2.LEFT, Vector2.DOWN, Vector2(1672, 0))
+const TANK_VIEW := "03.04"
+
 signal finished
 var id := ""
 var tex: Texture2D
@@ -83,9 +88,19 @@ func light(p,r,c,v):
 		draw_circle(p,r*i/12.,Color(c,v*.035))
 
 
+static func camera_for(key: String) -> Transform2D:
+	# The rear view must keep the tanks at the top right as stated in the dialogue.
+	if key == TANK_VIEW:
+		return Transform2D.IDENTITY
+	if key == "04.07":
+		return REVERSE_VIEW * Transform2D(0.0, Vector2(1.12, 1.12), 0.0, Vector2(-72, 0))
+	return REVERSE_VIEW
+
+
 func _draw():
 	if tex == null: return
-	if id == "04.07": draw_set_transform(Vector2(-72,0),0,Vector2(1.12,1.12))
+	var camera := camera_for(id)
+	draw_set_transform_matrix(camera)
 	draw_texture_rect(tex,Rect2(0,0,1672,941),false)
 	if id == "03.02":
 		var a=-.83+.91*smoothstep(.55,1.43,t)-.08*smoothstep(1.43,1.75,t)-.26*smoothstep(3.52,4.42,t)
@@ -130,9 +145,9 @@ func patrol():
 	var r=clip.rects[n]
 	var root=Vector2(1840-t*clip.stride*z*clip.fps/24.,501)
 	var tip=root+Vector2(0,5*z)+Vector2(poses[n].baton_tip[0],poses[n].baton_tip[1])*z
-	draw_set_transform(root+Vector2(0,19),0,Vector2(1,.33))
+	draw_set_transform_matrix(camera_for(id) * Transform2D(0.0, Vector2(1, .33), 0.0, root + Vector2(0, 19)))
 	draw_circle(Vector2.ZERO,137,Color("03081892"))
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform_matrix(camera_for(id))
 	draw_texture_rect_region(atlas,Rect2(root-Vector2(r[5],r[6])*z,Vector2(r[3],r[4])*z),Rect2(r[1],r[2],r[3],r[4]))
 	for j in 6:
 		var u=fmod(t+j*.126,.47)
@@ -162,7 +177,8 @@ func extra():
 			pulse(589,52,66,1.1)
 		"03.03":
 			swing([749,491,780,468,826,468,905,555,886,653,847,700,737,676,721,590],815,673,.42,.07,.68)
-		"03.04":
+		TANK_VIEW:
+			tank_gesture()
 			pulse(1090,128,80,.65,1.1)
 			pulse(1292,112,80,.94,1.1)
 			pulse(1365,232,130,1.36,2.7,"93ffed")
@@ -225,3 +241,32 @@ func extra():
 			var nod = sin(PI*smoothstep(.2,1.63,t))
 			swing([416,222,455,147,502,121,501,42,580,42,581,121,653,145,698,235,684,311,615,386,538,376,458,303],499,327,.066*nod,2.0,.2)
 			pulse(541,78,77,2.05,1.38)
+
+
+func tank_gesture() -> void:
+	# Rear view. The original sheet has an extra angled limb behind the
+	# empty socket. Sample the adjacent wall bay and the same rail runs.
+	part_offset([695,461,842,461,842,612,695,612,689,603,703,564,705,512],Vector2(160,0))
+	part_offset([677,622,691,601,718,597,718,612,760,612,760,659,702,659], Vector2(160,0))
+	part_offset([534,668,570,668,577,691,560,728,567,750,561,767,557,789,508,789,510,716],Vector2(366,11))
+	# Put the existing arm on the viewer's left. Join the two rigid links
+	# at the elbow; the forearm settles a little later than the shoulder.
+	var lift := smoothstep(.21, 1.12, t)
+	var follow := smoothstep(.38, 1.29, t)
+	var shoulder := Vector2(561,657)
+	var upper := Transform2D(-2.16 - .10 * (1.0 - lift), shoulder) * Transform2D(0.0, Vector2(-685,-638))
+	var elbow := upper * Vector2(729,604)
+	var fore := Transform2D(-1.24 - .065 * (1.0 - follow), elbow) * Transform2D(0.0, Vector2(-729,-604))
+	part([684,623,706,604,709,595,731,580,746,594,743,612,731,621,696,644,682,643],upper)
+	part([707,602,734,574,746,573,756,555,800,533,809,533,813,544,791,559,798,566,798,585,782,596,762,596,755,605,728,622,714,620],fore)
+	# Near shoulder and socket occlude the ends of the arm.
+	part([543,665,550,643,576,630,582,637,578,681,559,675],Transform2D.IDENTITY)
+	part([648,635,662,622,681,617,695,622,705,634,704,653,693,668,674,675,658,666],Transform2D.IDENTITY)
+
+
+func part_offset(coords: Array, offset: Vector2) -> void:
+	var source := []
+	for j in range(0, coords.size(), 2):
+		source.append(coords[j] + offset.x)
+		source.append(coords[j + 1] + offset.y)
+	part(source, Transform2D(0.0, -offset))
