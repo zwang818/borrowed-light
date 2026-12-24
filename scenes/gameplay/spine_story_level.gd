@@ -1464,8 +1464,10 @@ func _retry() -> void:
 	reset_test_combat()
 	slider_fixture.reset(state.receipt_learned)
 	_update_patrol_achievement_progress()
-	hero().pressure = state.ammo
 	hero().scatter_unlocked = state.assembled
+	hero().pressure = state.capacity if state.assembled else state.ammo
+	if state.assembled:
+		hero().pressure_changed.emit(hero().pressure)
 	hero().set_protocol_active(false)
 	var spawn := hauler_first.retry_position() if interrupted_hauler and state.checkpoint == "entry" else _retry_spawn()
 	hero().global_position = spawn

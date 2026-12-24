@@ -1,12 +1,39 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scenes/ui/title_screen/title_screen.gd" id="1_script"]
 [ext_resource type="Theme" path="res://scenes/ui/title_screen/title_theme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://assets/backgrounds/title/title_landscape.svg" id="3_landscape"]
-[ext_resource type="Texture2D" path="res://assets/backgrounds/title/mechanical_deity_pixel.png" id="4_beast"]
-[ext_resource type="Texture2D" path="res://assets/backgrounds/title/title_foreground.svg" id="5_foreground"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/title/wasteland_intro_pixel.png" id="3_landscape"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/title/mechanical_deity_pixel.png" id="9_deity"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/title/wasteland_grass_foreground.png" id="10_grass"]
+[ext_resource type="Shader" path="res://scenes/ui/title_screen/dusk.gdshader" id="4_dusk"]
+[ext_resource type="Script" path="res://scenes/ui/title_screen/title_details.gd" id="5_details"]
 [ext_resource type="Texture2D" path="res://assets/sprites/title/title_robot.svg" id="6_robot"]
 [ext_resource type="FontFile" path="res://assets/fonts/noto_serif_sc_title.ttf" id="7_title_font"]
+[ext_resource type="FontFile" path="res://assets/fonts/lxgw_wenkai.ttf" id="8_calligraphy"]
+
+[ext_resource type="Shader" path="res://scenes/ui/title_screen/title_foil.gdshader" id="11_foil"]
+[ext_resource type="FontFile" path="res://assets/fonts/noto_sans_sc_menu_regular.ttf" id="12_latin"]
+
+[ext_resource type="Shader" path="res://scenes/ui/title_screen/menu_light.gdshader" id="13_light"]
+
+[sub_resource type="ShaderMaterial" id="Light"]
+resource_local_to_scene = true
+shader = ExtResource("13_light")
+
+[sub_resource type="ShaderMaterial" id="Foil"]
+resource_local_to_scene = true
+shader = ExtResource("11_foil")
+
+[sub_resource type="FontVariation" id="EnglishSpaced"]
+base_font = ExtResource("12_latin")
+spacing_glyph = 8
+
+[sub_resource type="ShaderMaterial" id="Dusk"]
+resource_local_to_scene = true
+shader = ExtResource("4_dusk")
+shader_parameter/deity = ExtResource("9_deity")
+shader_parameter/grass = ExtResource("10_grass")
+shader_parameter/resting_place = Vector3(356, 121, 878)
 
 [sub_resource type="Gradient" id="Gradient_lamp"]
 offsets = PackedFloat32Array(0, 0.28, 0.65, 1)
@@ -30,28 +57,6 @@ height = 64
 fill = 1
 fill_from = Vector2(0.5, 0.5)
 fill_to = Vector2(0.5, 0)
-
-[sub_resource type="Gradient" id="Gradient_haze"]
-colors = PackedColorArray(0.41, 0.49, 0.51, 0, 0.41, 0.49, 0.51, 0.1)
-
-[sub_resource type="GradientTexture2D" id="Texture_haze"]
-gradient = SubResource("Gradient_haze")
-width = 16
-height = 128
-fill_from = Vector2(0, 0)
-fill_to = Vector2(0, 1)
-
-[sub_resource type="StyleBoxFlat" id="Style_start_disabled"]
-content_margin_left = 22.0
-content_margin_top = 13.0
-content_margin_right = 22.0
-content_margin_bottom = 13.0
-bg_color = Color(0.24, 0.24, 0.21, 0.64)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.64, 0.58, 0.44, 0.72)
 
 [sub_resource type="StyleBoxEmpty" id="Style_invisible"]
 
@@ -92,53 +97,31 @@ offset_bottom = 720.0
 mouse_filter = 2
 
 [node name="Landscape" type="TextureRect" parent="Presentation/WorldLayers"]
+material = SubResource("Dusk")
+texture_filter = 2
 layout_mode = 0
-offset_left = 0.0
-offset_top = 0.0
 offset_right = 1280.0
 offset_bottom = 720.0
 mouse_filter = 2
 texture = ExtResource("3_landscape")
 expand_mode = 1
 
-[node name="MechanicalBeast" type="TextureRect" parent="Presentation/WorldLayers"]
-layout_mode = 0
-offset_left = 555.0
-offset_top = 225.0
-offset_right = 1255.0
-offset_bottom = 575.0
-mouse_filter = 2
-texture = ExtResource("4_beast")
-expand_mode = 1
-stretch_mode = 5
-texture_filter = 1
+[node name="DustHaze" type="Node2D" parent="Presentation/WorldLayers"]
 
-[node name="HorizonHaze" type="TextureRect" parent="Presentation/WorldLayers"]
-layout_mode = 0
-offset_left = 0.0
-offset_top = 412.0
-offset_right = 1280.0
-offset_bottom = 558.0
-mouse_filter = 2
-texture = SubResource("Texture_haze")
-expand_mode = 1
+[node name="Wind" type="Node2D" parent="Presentation/WorldLayers"]
 
-[node name="Foreground" type="TextureRect" parent="Presentation/WorldLayers"]
-layout_mode = 0
-offset_left = 0.0
-offset_top = 0.0
-offset_right = 1280.0
-offset_bottom = 720.0
-mouse_filter = 2
-texture = ExtResource("5_foreground")
-expand_mode = 1
+[node name="FootShadow" type="Polygon2D" parent="Presentation/WorldLayers"]
+position = Vector2(563, 605)
+color = Color(0.03, 0.05, 0.11, 0.65)
+polygon = PackedVector2Array(-42, 6, -11, -3, 17, -3, 21, 1, -4, 7, -34, 8)
 
 [node name="RobotAnchor" type="Control" parent="Presentation/WorldLayers"]
 layout_mode = 0
-offset_left = 752.0
-offset_top = 407.0
-offset_right = 848.0
-offset_bottom = 535.0
+offset_left = 524.6
+offset_top = 502.6
+offset_right = 620.6
+offset_bottom = 630.6
+scale = Vector2(0.8, 0.8)
 mouse_filter = 2
 
 [node name="GroundGlow" type="TextureRect" parent="Presentation/WorldLayers/RobotAnchor"]
@@ -172,263 +155,153 @@ pivot_offset = Vector2(48, 120)
 mouse_filter = 2
 texture = ExtResource("6_robot")
 expand_mode = 1
-texture_filter = 1
+texture_filter = 3
 
 [node name="SaveButton" type="Button" parent="Presentation/WorldLayers/RobotAnchor"]
 layout_mode = 0
-offset_left = -14.0
+offset_left = -41.0
 offset_top = -8.0
-offset_right = 110.0
-offset_bottom = 142.0
+offset_right = 137.0
+offset_bottom = 204.0
 mouse_default_cursor_shape = 2
 theme_override_styles/normal = SubResource("Style_invisible")
 theme_override_styles/hover = SubResource("Style_invisible")
 theme_override_styles/pressed = SubResource("Style_invisible")
+theme_override_styles/focus = SubResource("Style_invisible")
+theme_override_styles/disabled = SubResource("Style_invisible")
 accessibility_name = "记忆档案"
 
 [node name="SaveCaption" type="Label" parent="Presentation/WorldLayers/RobotAnchor"]
 layout_mode = 0
-offset_left = -63.0
-offset_top = 145.0
-offset_right = 159.0
-offset_bottom = 167.0
+offset_left = -41.0
+offset_top = 154.0
+offset_right = 137.0
+offset_bottom = 196.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.75, 0.74, 0.65, 0.75)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(1, 0.91, 0.7, 1)
+theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
+vertical_alignment = 1
 text = "记忆档案"
-
-[node name="SaveHint" type="Label" parent="Presentation/WorldLayers/RobotAnchor"]
-layout_mode = 0
-offset_left = -63.0
-offset_top = 169.0
-offset_right = 159.0
-offset_bottom = 191.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.57, 0.65, 0.66, 0.75)
-theme_override_font_sizes/font_size = 11
-horizontal_alignment = 1
-text = "点击查看存档"
-visible = false
 
 [node name="Menu" type="Control" parent="Presentation"]
 layout_mode = 0
-offset_left = 0.0
-offset_top = 0.0
 offset_right = 1280.0
 offset_bottom = 720.0
 mouse_filter = 2
+script = ExtResource("5_details")
+
+[node name="Selection" type="ColorRect" parent="Presentation/Menu"]
+visible = false
+show_behind_parent = true
+material = SubResource("Light")
+layout_mode = 0
+mouse_filter = 2
+
+[node name="GameTitle" type="Label" parent="Presentation/Menu"]
+material = SubResource("Foil")
+layout_mode = 0
+offset_left = 71.0
+offset_top = 53.0
+offset_right = 365.0
+offset_bottom = 208.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 118
+theme_override_fonts/font = ExtResource("7_title_font")
+theme_override_colors/font_shadow_color = Color(0.21, 0.14, 0.065, 0.91)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+text = "借光"
+vertical_alignment = 1
 
 [node name="EnglishTitle" type="Label" parent="Presentation/Menu"]
 layout_mode = 0
-offset_left = 106.0
-offset_top = 274.0
-offset_right = 466.0
-offset_bottom = 294.0
+offset_left = 78.0
+offset_top = 213.0
+offset_right = 370.0
+offset_bottom = 237.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.65, 0.7, 0.69, 0.6)
-theme_override_font_sizes/font_size = 11
-
-text = "B O R R O W E D   L I G H T"
-
-[node name="TitleGlow" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 142.0
-offset_right = 498.0
-offset_bottom = 274.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.73, 0.35, 0.055)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-theme_override_colors/font_outline_color = Color(1, 0.70, 0.27, 0.045)
-theme_override_constants/outline_size = 16
-theme_override_colors/font_shadow_color = Color(1, 0.7, 0.3, 0.1)
-theme_override_constants/shadow_outline_size = 20
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 0
-text = "借光"
-
-[node name="TitleDepth6" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 104.0
-offset_top = 148.0
-offset_right = 504.0
-offset_bottom = 280.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.35, 0.278, 0.154, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-text = "借光"
-visible = false
-
-[node name="TitleDepth5" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 103.0
-offset_top = 147.0
-offset_right = 503.0
-offset_bottom = 279.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.33999999999999997, 0.27, 0.15, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-text = "借光"
-visible = false
-
-[node name="TitleDepth4" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 102.0
-offset_top = 146.0
-offset_right = 502.0
-offset_bottom = 278.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.32999999999999996, 0.262, 0.14600000000000002, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-text = "借光"
-visible = false
-
-[node name="TitleDepth3" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 101.0
-offset_top = 145.0
-offset_right = 501.0
-offset_bottom = 277.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.31999999999999995, 0.254, 0.14200000000000002, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-text = "借光"
-visible = false
-
-[node name="TitleDepth2" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 100.0
-offset_top = 144.0
-offset_right = 500.0
-offset_bottom = 276.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.31, 0.246, 0.138, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-text = "借光"
-
-[node name="TitleDepth1" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 99.0
-offset_top = 143.0
-offset_right = 499.0
-offset_bottom = 275.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.3, 0.23800000000000002, 0.134, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-text = "借光"
-
-[node name="GameTitle" type="Label" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 98.0
-offset_top = 142.0
-offset_right = 498.0
-offset_bottom = 274.0
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.99, 0.91, 0.70, 1)
-theme_override_font_sizes/font_size = 104
-theme_override_fonts/font = ExtResource("7_title_font")
-theme_override_colors/font_outline_color = Color(0.75, 0.58, 0.30, 0.55)
-theme_override_constants/outline_size = 1
-theme_override_colors/font_shadow_color = Color(0.98, 0.69, 0.29, 0.18)
-theme_override_constants/shadow_outline_size = 3
-theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 0
-text = "借光"
+theme_override_colors/font_color = Color(0.97, 0.85, 0.64, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_fonts/font = SubResource("EnglishSpaced")
+text = "BORROWED LIGHT"
+vertical_alignment = 1
 
 [node name="Tagline" type="Label" parent="Presentation/Menu"]
 layout_mode = 0
-offset_left = 104.0
-offset_top = 321.0
-offset_right = 484.0
-offset_bottom = 376.0
-mouse_filter = 1
-theme_override_colors/font_color = Color(0.72, 0.76, 0.74, 0.86)
-theme_override_font_sizes/font_size = 18
-theme_override_constants/line_spacing = 4
-text = "世界的意义，\n必定在世界之外。"
-tooltip_text = "维特根斯坦 ·《逻辑哲学论》6.41"
+offset_left = 76.0
+offset_top = 610.0
+offset_right = 400.0
+offset_bottom = 640.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.92, 0.92, 0.87, 1)
+theme_override_colors/font_shadow_color = Color(0.02, 0.06, 0.09, 0.91)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 19
+theme_override_fonts/font = ExtResource("8_calligraphy")
+text = "世界的意义，必定在世界之外。"
+vertical_alignment = 1
 
 [node name="QuoteSource" type="Label" parent="Presentation/Menu"]
 layout_mode = 0
-offset_left = 101.0
-offset_top = 398.0
-offset_right = 541.0
-offset_bottom = 422.0
+offset_left = 76.0
+offset_top = 643.0
+offset_right = 405.0
+offset_bottom = 665.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.56, 0.64, 0.66, 0.85)
-theme_override_font_sizes/font_size = 12
-
+theme_override_colors/font_color = Color(0.73, 0.79, 0.81, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_fonts/font = ExtResource("8_calligraphy")
 text = "—— 维特根斯坦 ·《逻辑哲学论》6.41"
-visible = false
-
-[node name="AccentLine" type="ColorRect" parent="Presentation/Menu"]
-layout_mode = 0
-offset_left = 101.0
-offset_top = 439.0
-offset_right = 141.0
-offset_bottom = 441.0
-mouse_filter = 2
-color = Color(0.73, 0.65, 0.49, 0.75)
-visible = false
+vertical_alignment = 1
 
 [node name="Buttons" type="VBoxContainer" parent="Presentation/Menu"]
 layout_mode = 0
-offset_left = 90.0
-offset_top = 421.0
-offset_right = 382.0
-offset_bottom = 599.0
-theme_override_constants/separation = 7
+offset_left = 76.0
+offset_top = 282.0
+offset_right = 368.0
+offset_bottom = 428.0
+theme_override_constants/separation = 6
 
 [node name="StartButton" type="Button" parent="Presentation/Menu/Buttons"]
 layout_mode = 2
-custom_minimum_size = Vector2(292, 50)
-theme_override_styles/disabled = SubResource("Style_start_disabled")
+custom_minimum_size = Vector2(292, 52)
+alignment = 0
 disabled = true
 text = "开始旅程"
-alignment = 0
-theme_override_font_sizes/font_size = 24
 
 [node name="RestartButton" type="Button" parent="Presentation/Menu/Buttons"]
 visible = false
 layout_mode = 2
-custom_minimum_size = Vector2(292, 50)
-text = "重新开始旅程"
+custom_minimum_size = Vector2(292, 52)
 alignment = 0
-theme_override_font_sizes/font_size = 24
+text = "新建旅程"
 
 [node name="SettingsButton" type="Button" parent="Presentation/Menu/Buttons"]
 layout_mode = 2
-custom_minimum_size = Vector2(292, 50)
-theme_override_font_sizes/font_size = 24
-text = "设置"
+custom_minimum_size = Vector2(292, 52)
 alignment = 0
+text = "设置"
 
 [node name="QuitButton" type="Button" parent="Presentation/Menu/Buttons"]
 layout_mode = 2
-custom_minimum_size = Vector2(292, 50)
-text = "退出"
+custom_minimum_size = Vector2(292, 52)
 alignment = 0
-theme_override_font_sizes/font_size = 24
+text = "退出"
 
 [node name="Status" type="Label" parent="Presentation/Menu"]
 layout_mode = 0
-offset_left = 108.0
-offset_top = 553.0
-offset_right = 438.0
-offset_bottom = 577.0
+offset_left = 96.0
+offset_top = 324.0
+offset_right = 368.0
+offset_bottom = 347.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.52, 0.59, 0.61, 0.8)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.79, 0.84, 0.86, 1)
+theme_override_font_sizes/font_size = 14
 text = "旅程即将启程"
-
+vertical_alignment = 1
 
 [node name="SaveOverlay" type="Control" parent="Presentation"]
 visible = false

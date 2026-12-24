@@ -620,6 +620,7 @@ func run() -> void:
 		level.hero().global_position = level.anchor("ReturnDuct")+Vector2(0,32)
 		await physics_frame
 		await press("interact")
+		check(paused and level.illustrated_dialogue.visible,"Return shaft displays its confirmation before loading")
 		await dialogue()
 		check(await wait_scene("res://scenes/gameplay/spine_workshop_visit.tscn"),"Actual loading reaches the original abdomen map and workbench")
 		if current_scene.scene_file_path != "res://scenes/gameplay/spine_workshop_visit.tscn":
@@ -709,11 +710,13 @@ func run() -> void:
 				"The shooting input with empty scatter pressure shows the refill instruction without firing")
 			await capture("scatter_empty_hint")
 			check(level.hero().set_attack_mode(level.hero().AttackMode.LASER),"Empty right arm still allows the independent left pulse")
-			level.hero().pressure = 3
-			level.state.ammo = 3
+			level.hero().pressure = 0
+			level.state.ammo = 0
 			print("STAGE: refill and retry")
 			level._retry()
 			check(level.hero().scatter_unlocked and level.state.assembled,"Death retry keeps assembly progress")
+			check(level.hero().pressure == level.state.capacity and level.state.ammo == level.state.capacity,
+				"Spine death retry restores the full scatter supply from empty")
 			level.hero().global_position = level.interaction_points["MaintenanceRecord"].global_position
 			await physics_frame
 			await press("interact")
