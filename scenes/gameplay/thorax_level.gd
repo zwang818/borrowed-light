@@ -3,6 +3,7 @@ extends Node2D
 
 signal right_control_power_changed(powered: bool)
 
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const JOURNEY := preload("res://scenes/gameplay/journey_save.gd")
 const FLOW := preload("res://scenes/gameplay/spine_flow_state.gd")
 const MENUS := preload("res://scenes/gameplay/game_menus.gd")
@@ -528,17 +529,25 @@ func _request_submission(item: StringName) -> void:
 
 
 func _submit_item(item: StringName) -> void:
+	# Both bridges already play their own latch after the save commits.
 	if item == ITEMS.LEFT_BRIDGE and left_rescue.has_left_bridge and left_rescue.is_interaction_available():
 		left_rescue.submit_left_bridge(_save_journey)
+		if not left_rescue.has_left_bridge:
+			return
 	elif _salvage_target() == objective:
 		if item == ITEMS.STARTUP_CHIP and SALVAGE.phase(save_data) == SALVAGE.PARTS_COLLECTED:
-			_advance_right(SALVAGE.UNLOCKED)
+			if _advance_right(SALVAGE.UNLOCKED):
+				UI_FX.play(item_submission, UI_FX.RECEIVE, -12.0)
+				return
 		elif item == ITEMS.RIGHT_BRIDGE and SALVAGE.phase(save_data) == SALVAGE.CARRYING:
-			_advance_right(SALVAGE.READY)
+			if _advance_right(SALVAGE.READY):
+				return
+	UI_FX.reject(item_submission)
 
 
 func _ignition_finished(_target: Node2D, success: bool) -> void:
 	if not success and not player.is_dead:
+		UI_FX.reject(self)
 		_show_notice("点火未完成，脊液已保留。可重新点火。")
 
 

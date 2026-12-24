@@ -54,6 +54,10 @@ func run():
 	current_scene = room
 	await frames(5)
 	assert(not room.panel.visible)
+	assert(room.music.playing and room.music.bus == room.SETTINGS.MUSIC_BUS)
+	var track: AudioStreamWAV = room.music.stream
+	assert(track.loop_mode == AudioStreamWAV.LOOP_FORWARD and track.loop_begin == 4 * track.mix_rate)
+	assert(track.loop_end >= 100 * track.mix_rate - 1)
 	var initial_view = room.cradle.stage.transform
 	assert(room.finish_flow_transfer(room.transfer_payload))
 	Input.action_press("move_up")
@@ -70,6 +74,7 @@ func run():
 	assert(room.speech.playing and room.speech.stream == room.VOICES[1])
 	await retry_room(room)
 	room = current_scene
+	assert(room.music.playing)
 	assert(room.cradle.stage.transform.is_equal_approx(initial_view))
 	Input.action_press("move_up")
 	await frames(100)
@@ -117,13 +122,16 @@ func run():
 	assert(room.phase == room.Phase.ARM and not room.speech.playing)
 	Input.action_press("interact")
 	await frames(25)
+	var fading: float = room.music.volume_linear
+	assert(fading > 0.0 and fading < db_to_linear(-10.0))
 	Input.action_release("interact")
 	await frames(4)
 	assert(room.held == 0 and not room.completed)
+	assert(room.music.playing and room.music.volume_linear > fading)
 	Input.action_press("interact")
 	await frames(65)
 	Input.action_release("interact")
-	assert(room.phase == room.Phase.SYNC)
+	assert(room.phase == room.Phase.SYNC and not room.music.playing)
 	await frames(50)
 	assert(room.film.video.is_playing())
 	var position: float = room.film.video.stream_position

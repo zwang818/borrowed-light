@@ -2,6 +2,7 @@ extends CanvasLayer
 signal submitted
 signal closed
 
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const DIRECTIONS := preload("res://scenes/gameplay/spine_protocol_rail.gd").DIRECTIONS
 const CELL := 78.0
 const CYAN := Color("9aebd9")
@@ -140,12 +141,14 @@ func _send() -> void:
 	for index in range(expected.size()):
 		if directions[index] != expected[index]:
 			rejected = index
+			UI_FX.reject(self)
 			status.text = "第 %d 段与清扫者的方向不匹配。" % (index + 1)
 			status.modulate = AMBER
 			cells[index].queue_redraw()
 			cells[index].grab_focus()
 			return
 	if stop_picker.get_selected_id() != expected_stop:
+		UI_FX.reject(self)
 		status.text = "方向已通过，请重新选择停靠点。"
 		status.modulate = AMBER
 		stop_picker.grab_focus()

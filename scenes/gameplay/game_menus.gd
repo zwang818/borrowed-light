@@ -7,6 +7,7 @@ signal title_requested
 
 enum Page { CLOSED, PAUSE, ACHIEVEMENTS, DEATH }
 enum RecoveryPhase { IDLE, FALLING, WAITING, RESTORING, WAKING }
+const UI_FX := preload("res://scenes/ui/projection_audio.gd")
 const TOAST_SCRIPT := preload("res://scenes/gameplay/achievement_toasts.gd")
 const OPTICAL := preload("res://scenes/gameplay/optical_ui.gd")
 const PROJECTION := preload("res://scenes/gameplay/projection_menu.gd")
@@ -207,6 +208,7 @@ func toggle_pause() -> void:
 	match page:
 		Page.CLOSED:
 			_show_page(Page.PAUSE)
+			UI_FX.play(self, UI_FX.UNFOLD, -9.0)
 		Page.PAUSE:
 			close_and_resume()
 		Page.ACHIEVEMENTS:
@@ -223,9 +225,13 @@ func show_death(at_checkpoint: bool = false, retry_hint: String = "") -> void:
 	_show_page(Page.DEATH)
 	if is_instance_valid(recovery_player) and recovery_player.is_dead:
 		_present_signal_loss()
+	else:
+		UI_FX.play(self, UI_FX.LOSS, -8.0)
 
 
 func close_and_resume() -> void:
+	if page == Page.PAUSE:
+		UI_FX.play(self, UI_FX.FOLD, -12.0)
 	page = Page.CLOSED
 	_overlay.hide()
 	# Room reset callbacks close their menus while the recovery owns the pause.
@@ -280,6 +286,8 @@ func _start_shutdown() -> int:
 	else:
 		_recovery_tween.tween_interval(FALL_SECONDS)
 	_shutdown_sound.play()
+	# The chassis has landed. Cut the signal before the loss panel appears.
+	_recovery_tween.tween_callback(func(): UI_FX.play(self, UI_FX.LOSS, -8.0))
 	_recovery_tween.tween_interval(STOPPED_HOLD_SECONDS)
 	return _recovery_revision
 
@@ -324,6 +332,7 @@ func _restore_after_shutdown(restore: Callable) -> bool:
 	if revision != _recovery_revision:
 		return false
 	recovery_phase = RecoveryPhase.WAKING
+	UI_FX.play(self, UI_FX.RECONNECT, -10.0)
 	_recovery_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_recovery_tween.set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_recovery_tween.tween_property(_recovery_shade, "color:a", 0.0, 0.47)
