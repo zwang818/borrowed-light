@@ -54,6 +54,8 @@ var index := 0
 var held := 0.0
 var released := false
 var save_error := false
+var hint_clock := 0.0
+var continue_hint: Label
 @onready var cradle = $Cradle
 @onready var player = $Cradle/Stage/Feet
 @onready var panel := $HUD/Panel
@@ -90,6 +92,24 @@ func _ready() -> void:
 	close.save_before_exit = _save
 	add_child(close)
 	caption.add_theme_font_override("font", preload("res://assets/fonts/lxgw_wenkai.ttf"))
+	continue_hint = Label.new()
+	continue_hint.name = "ContinueHint"
+	continue_hint.text = "[空格] 继续"
+	continue_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	continue_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	continue_hint.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	continue_hint.anchor_left = 0.0
+	continue_hint.anchor_right = 1.0
+	continue_hint.anchor_top = 1.0
+	continue_hint.anchor_bottom = 1.0
+	continue_hint.offset_top = -26.0
+	continue_hint.offset_bottom = -5.0
+	continue_hint.add_theme_font_override("font", preload("res://assets/fonts/lxgw_wenkai.ttf"))
+	continue_hint.add_theme_color_override("font_color", Color("e6dff2"))
+	continue_hint.add_theme_constant_override("outline_size", 2)
+	continue_hint.add_theme_color_override("font_outline_color", Color("110e24aa"))
+	continue_hint.hide()
+	panel.add_child(continue_hint)
 	_resize()
 	get_viewport().size_changed.connect(_resize)
 	panel.hide()
@@ -99,6 +119,10 @@ func _resize() -> void:
 	var height := get_viewport_rect().size.y
 	var font_size := clampi(int(height / 29), 15, 38)
 	caption.add_theme_font_size_override("font_size", font_size)
+	if is_instance_valid(continue_hint):
+		var hint_size := clampi(int(height / 48), 11, 17)
+		continue_hint.add_theme_font_size_override("font_size", hint_size)
+		continue_hint.offset_top = -(hint_size + 12.0)
 	panel.queue_redraw()
 
 func is_entry_ready() -> bool:
@@ -109,6 +133,8 @@ func finish_flow_transfer(payload: Dictionary) -> bool:
 
 func _say(text: String) -> void:
 	panel.visible = not text.is_empty() or save_error
+	if is_instance_valid(continue_hint):
+		continue_hint.visible = phase == Phase.TALKING and not save_error and not text.is_empty()
 	var message := "存档失败，请检查磁盘空间后重试。" if save_error else text
 	if caption.text == message:
 		return
@@ -164,6 +190,9 @@ func _process(delta: float) -> void:
 			else:
 				_say("")
 		Phase.TALKING:
+			hint_clock += delta
+			if is_instance_valid(continue_hint):
+				continue_hint.modulate.a = 0.62 + 0.24 * (0.5 + 0.5 * sin(hint_clock * 2.6))
 			if Input.is_action_just_pressed("dialogue_next"):
 				index += 1
 				if index == TALK.size():

@@ -94,7 +94,7 @@ func present(item: StringName, available := true) -> void:
 		show()
 		if not available:
 			UI_FX.reject(self)
-	_cancel.grab_focus()
+	(_confirm if available else _cancel).grab_focus()
 
 func dismiss() -> void:
 	if visible:
