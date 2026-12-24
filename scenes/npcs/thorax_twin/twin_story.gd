@@ -36,6 +36,7 @@ func _ready() -> void:
 	shot.transform = Transform2D(Vector2.LEFT, Vector2.DOWN, Vector2(FRAME.x, 0))
 	stage.add_child(shot)
 	stage.add_child(sequence)
+	sequence.finished.connect(_finish_handshake)
 	stage.add_child(panel)
 	var style=StyleBoxFlat.new()
 	style.bg_color=Color("081320ea")
@@ -78,7 +79,12 @@ func present(chapter: int, index: int, name_text: String, text: String, action: 
 		shot.joined = load(ART % "06.01") if shot.page == 5 else null
 		shot.t = 0.0
 		shot.queue_redraw()
-		set_process(true)
+		if chapter == 6 and index == 0:
+			# Start the farewell with the handclasp, sharing its first line and voice.
+			set_process(false)
+			sequence.play("05.03")
+		else:
+			set_process(true)
 	else:
 		sequence.play("%02d.%02d" % [chapter, index + 1])
 	speaker.text = name_text + "："
@@ -87,6 +93,12 @@ func present(chapter: int, index: int, name_text: String, text: String, action: 
 	next_button.text = action
 	show()
 	_center.call_deferred()
+
+
+func _finish_handshake() -> void:
+	if sequence.id == "05.03":
+		sequence.stop()
+		set_process(true)
 
 
 func _center() -> void:

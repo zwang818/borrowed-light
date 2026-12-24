@@ -38,6 +38,9 @@ func run() -> void:
 				story._process(0.7)
 				var clip := ["twin_switch", "twin_lift", "twin_joint", "twin_grip"][index] as String
 				ok = ok and story.motion_sound.playing and story.motion_sound.stream.resource_path.ends_with(clip + ".wav")
+			if chapter == 6 and index == 0:
+				ok = ok and story.sequence.visible and story.sequence.id == "05.03"
+				story.sequence._process(4.0)
 			if chapter in [2, 6]:
 				ok = ok and story.shot.texture != null and not story.sequence.visible
 			else:
@@ -62,7 +65,7 @@ func run() -> void:
 	var inset := CLIP.new()
 	root.add_child(inset)
 	inset.finished.connect(inset.stop)
-	for id in ["05.01", "05.02", "05.03"]:
+	for id in ["05.01", "05.02"]:
 		inset.play(id)
 		inset._process(1.6)
 		await process_frame
@@ -75,6 +78,9 @@ func run() -> void:
 			return
 	inset.queue_free()
 	view.queue_free()
+	await process_frame
+	# Let the real-time mixer release the last dialogue clip.
+	OS.delay_msec(100)
 	await process_frame
 	print("THORAX_TWIN_STORY_28_PASS")
 	quit()

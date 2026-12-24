@@ -865,8 +865,8 @@ func _advance_escort(delta: float) -> void:
 		_lead_index = _route_index + 1
 		_route_index += 1
 		if _route_index == _escort_route.size():
+			escort_inset.stop()
 			_set_phase(Phase.MEET_AT_CHAMBER)
-			escort_inset.play("05.03")
 		else:
 			snapshot_changed.emit()
 
