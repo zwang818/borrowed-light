@@ -20,8 +20,82 @@ const MARKS := {
 	"spine_refill": ["....#....","...###...","...###...","..#####..",".#######.",".#.#####.",".#.#####.","..#####..","...###..."],
 	"spine_patrol_clear": ["..#####..",".##...##.","##.....##","#..#.#..#","#..#.#..#","##.....##",".#######.","..#.#.#..","..#.#.#.."],
 	"spine_complete": ["...###...",".#######.","...###...","..#####..","...###...",".#######.","...###...","..#####..","...###..."],
+	"abdomen_boss_no_hit": ["..#...#..","..#...#..",".#######.",".#######.","..#####..","...###...","....#....","....#....","...###..."],
+	"spine_hauler_no_retry": [".#######.","##.....##","#.#####.#","#.#...#.#","#.#...#.#","#.#####.#","##.....##",".#######.","...###..."],
+	"spine_hauler_no_hit": ["....#....","...###...","..#####..",".#######.","####.####",".#######.","..#####..","...###...","....#...."],
+	"thorax_light_repel": ["....#....",".#..#..#.","..#####..",".#######.","##.###.##",".#######.","..#####..","...###...","...###..."],
+	"thorax_twin_escort": [".##...##.","####.####","####.####",".#######.","..#####..","...###...","....#....","..##.##..","..##.##.."],
+	"thorax_all_lights": ["..#...#..",".###.###.","..#...#..",".........","....#....","..#...#..",".###.###.","..#...#..","........."],
+	"thorax_emergency_drip": ["....#....","...###...","..#####..",".#######.",".##..###.",".#######.","..#####..","...###...","........."],
+	"thorax_perfect_calibrator": ["#########","#.......#","#.#.#.#.#","#.#.#.#.#","#.#####.#","#.#.#.#.#","#.#.#.#.#","#.......#","#########"],
+	"thorax_cooling_optimal": [".###.###.",".#.#.#.#.",".#.#.#.#.",".###.###.",".#.#.###.",".###.###.",".###.###.",".###.###.","........."],
+	"thorax_gantry_optimal": ["#########","....#....","....#....","...###...","..#...#..","..#####..","..#####..","..#####..","........."],
+	"thorax_escort_no_hit": [".#######.","##.....##","#..###..#","#.#.#.#.#","#.#...#.#","#..###..#",".##...##.","..##.##..","....#...."],
+	"thorax_boss_clear": ["...###...",".#######.","##..#..##","##..#..##","##..#..##","##.....##",".#######.","...###...","........."],
+	"thorax_boss_no_repair": ["#.......#","##..#..##",".##.#.##.","..#####..","...###...","..#####..",".##.#.##.","##..#..##","#.......#"],
+	"thorax_boss_no_hit": ["....#....","...###...","..##.##..",".##...##.","##..#..##",".##...##.","..##.##..","...###...","....#...."],
+	"core_ending_sync": ["....#....",".#..#..#.","..#.#.#..","...###...","####.####","...###...","..#.#.#..",".#..#..#.","....#...."],
 }
 const STAR := ["....#....","....#....","...###...","..#####..","#########","..#####..","...###...","....#....","....#...."]
+const TIER_COLORS := {
+	1: Color("84f0d9"),
+	2: Color("d8d089"),
+	3: Color("f2b35e"),
+	4: Color("ff8668"),
+}
+const TIER_NAMES := {
+	1: "流程",
+	2: "进阶",
+	3: "挑战",
+	4: "硬核",
+}
+
+
+class StarStrip extends Control:
+	var count := 1
+	var active := true
+	var star_size := 11.0
+	var gap := 3.0
+
+	func _init(stars := 1, unlocked := true, size_px := 11.0) -> void:
+		count = clampi(stars, 1, 4)
+		active = unlocked
+		star_size = size_px
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		custom_minimum_size = Vector2(count * star_size + maxf(0, count - 1) * gap, star_size + 2.0)
+
+	func configure(stars: int, unlocked := true) -> void:
+		count = clampi(stars, 1, 4)
+		active = unlocked
+		custom_minimum_size = Vector2(count * star_size + maxf(0, count - 1) * gap, star_size + 2.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		var color: Color = TIER_COLORS.get(count, TIER_COLORS[1]) if active else Color("637f8a")
+		var outer := star_size * 0.5
+		var inner := outer * 0.44
+		var cy := size.y * 0.5
+		for i in count:
+			var cx := outer + i * (star_size + gap)
+			var pts := PackedVector2Array()
+			for k in 10:
+				var angle := -PI * 0.5 + k * PI / 5.0
+				var r := outer if k % 2 == 0 else inner
+				pts.append(Vector2(cx + cos(angle) * r, cy + sin(angle) * r))
+			draw_colored_polygon(pts, color)
+
+
+static func make_stars(stars: int, unlocked := true, size_px := 11.0) -> StarStrip:
+	return StarStrip.new(stars, unlocked, size_px)
+
+
+static func tier_label(stars: int) -> String:
+	return TIER_NAMES.get(clampi(stars, 1, 4), "流程")
+
+
+static func tier_color(stars: int, unlocked := true) -> Color:
+	return TIER_COLORS.get(clampi(stars, 1, 4), TIER_COLORS[1]) if unlocked else Color("8ba6b0")
 var achievement := ""
 var unlocked := true
 var optical := false

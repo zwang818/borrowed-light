@@ -18,6 +18,9 @@ var menus: MENUS
 var checkpoint_ammo := 0
 var initialized := false
 var staging := false
+var _boss_damaged := false
+var _boss_arm_revived := false
+var _last_player_health := 0
 var console_cue := preload("res://scenes/gameplay/interaction_point.gd").new()
 
 
@@ -55,6 +58,10 @@ func show_intro_line(message: String, seconds := 2.4) -> void:
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
+	if entry_ready and _encounter_started and not passage_open and is_instance_valid(boss) and boss.service != null:
+		for side in boss.service.sides:
+			if side is Dictionary and side.get("revived", false):
+				_boss_arm_revived = true
 	if not entry_ready or not _encounter_started or player.is_dead or _intro_line_left > 0.0:
 		return
 	var id := _dialogue.advance(boss, delta, _deity_radio.playing, _door_saved, _system_speaking())
@@ -134,6 +141,9 @@ func _bind_journey() -> void:
 	encounter_completed.connect(_enter_core)
 	player_failed.connect(func(): menus.show_death(true, "重试将回到门左检修台"))
 	passage_opened.connect(_on_passage_opened)
+	if not player.health_changed.is_connected(_on_finale_health_changed):
+		player.health_changed.connect(_on_finale_health_changed)
+	_last_player_health = player.health
 	var close := preload("res://scenes/gameplay/journey_window_close.gd").new()
 	close.save_before_exit = _save_shutdown
 	add_child(close)
@@ -163,6 +173,9 @@ func finish_flow_transfer(_payload: Dictionary) -> bool:
 
 
 func on_entry_revealed() -> void:
+	_boss_damaged = false
+	_boss_arm_revived = false
+	_last_player_health = player.health
 	if boss.start_encounter(player):
 		_encounter_started = true
 		_refresh_hud()
@@ -175,9 +188,12 @@ func reset_playtest() -> void:
 		_system_voice.stop()
 	_system_voice = null
 	_door_saved = false
+	_boss_damaged = false
+	_boss_arm_revived = false
 	_dialogue = DIALOGUE.new()
 	_intro_line_left = 0.0
 	super.reset_playtest()
+	_last_player_health = player.health
 	player.pressure = checkpoint_ammo
 	player.pressure_changed.emit(player.pressure)
 	player.set_attack_mode(transfer_payload.get("attack_mode", player.AttackMode.LASER))
@@ -218,7 +234,19 @@ func _retry() -> void:
 	reset_playtest()
 
 
+func _on_finale_health_changed(current: int, _maximum: int) -> void:
+	if _encounter_started and not passage_open and current < _last_player_health:
+		_boss_damaged = true
+	_last_player_health = current
+
+
 func _on_passage_opened() -> void:
+	if is_instance_valid(menus):
+		menus.unlock_achievement("thorax_boss_clear")
+		if not _boss_arm_revived:
+			menus.unlock_achievement("thorax_boss_no_repair")
+		if not _boss_damaged:
+			menus.unlock_achievement("thorax_boss_no_hit")
 	_door_saved = _save_shutdown()
 
 

@@ -24,25 +24,40 @@ static var _toasts: CanvasLayer
 static var _journey_achievements: Dictionary = {}
 
 const DEFINITIONS := {
-	"first_weapon": {"title": "借来一束光", "description": "首次完成脉冲机械臂制造"},
-	"first_terminal": {"title": "重新连接", "description": "首次激活终端"},
-	"first_clear": {"title": "清理完成", "description": "首次击败房间内所有敌人"},
-	"first_exit": {"title": "继续前行", "description": "首次抵达样板出口"},
-	"first_web": {"title": "友好邻居？", "description": "首次击破一处室内蛛网", "flavor": "你的邻居可能不这么想。", "group": "探索"},
-	"web_sweeper": {"title": "接受失败的 man", "description": "在一次房间挑战中清除全部室内蛛网", "flavor": "蛛网：你清高，你了不起。", "group": "整活"},
-	"first_retry": {"title": "问题不大，重启一下", "description": "首次死亡后选择重试房间", "flavor": "不是坏了，是在更新。", "group": "整活"},
-	"workshop_reader": {"title": "我是谁？说明书呢", "description": "首次查看小房间操作台的制造记录", "flavor": "出厂设置里，会有答案吗？", "group": "探索"},
-	"duct_traveler": {"title": "这班地铁有点窄", "description": "首次通过已解锁管道传送", "flavor": "本次列车，不提供座位。", "group": "探索"},
-	"duct_network": {"title": "地下交通管理员", "description": "解锁腹腔全部三个管道口", "flavor": "路是自己一个个开出来的。", "group": "探索"},
-	"clean_clear": {"title": "保修期内", "description": "在一次房间挑战中不受伤并击败全部清扫者", "flavor": "外壳无划痕，售后很满意。", "group": "战斗"},
-	"spine_hatch": {"title": "盖板之下", "description": "打开入口防线的检修盖板", "group": "第二关"},
-	"spine_record": {"title": "提前预约", "description": "读完侧路的旧记录", "group": "第二关"},
-	"spine_receipt": {"title": "维护回执", "description": "按清扫者的路线移动方块并接入维护协议", "group": "第二关"},
-	"spine_quiet_transfer": {"title": "静默通行", "description": "未惊动巡逻队，借维护协议传送到门后掩体", "group": "第二关"},
-	"spine_scatter_assembled": {"title": "第二只手", "description": "在腹腔制造台装配散弹机械臂", "group": "第二关"},
-	"spine_refill": {"title": "脊液满载", "description": "在脊液取液台完成右臂补能", "group": "第二关"},
-	"spine_patrol_clear": {"title": "巡逻清零", "description": "在一次挑战中击败检修区的 7 只巡逻清扫者", "group": "第二关"},
-	"spine_complete": {"title": "脊柱贯通", "description": "抵达胸腔入口，完成第二关", "group": "第二关"},
+	"first_weapon": {"title": "借来一束光", "description": "首次完成脉冲机械臂制造", "flavor": "昏暗里亮起的第一道光，握稳了。", "group": "第一关", "stars": 1},
+	"first_terminal": {"title": "重新连接", "description": "首次激活腹腔检修终端", "flavor": "密码拼齐的那一刻，门后也有了回音。", "group": "第一关", "stars": 1},
+	"first_clear": {"title": "清理完成", "description": "首次击败房间内所有敌人", "flavor": "通道终于安静下来了。", "group": "第一关", "stars": 2},
+	"first_exit": {"title": "继续前行", "description": "首次抵达腹腔出口", "flavor": "真正的路，从走出这一层才刚开始。", "group": "第一关", "stars": 1},
+	"first_web": {"title": "友好邻居？", "description": "首次击破一处室内蛛网", "flavor": "你的邻居可能不这么想。", "group": "第一关", "stars": 1},
+	"web_sweeper": {"title": "接受失败的 man", "description": "在一次房间挑战中清除全部室内蛛网", "flavor": "蛛网：你清高，你了不起。", "group": "第一关", "stars": 2},
+	"first_retry": {"title": "问题不大，重启一下", "description": "首次死亡后选择重试房间", "flavor": "不是坏了，是在更新。", "group": "第一关", "stars": 1},
+	"workshop_reader": {"title": "我是谁？说明书呢", "description": "首次查看小房间操作台的制造记录", "flavor": "出厂设置里，会有答案吗？", "group": "第一关", "stars": 1},
+	"duct_traveler": {"title": "这班地铁有点窄", "description": "首次通过已解锁管道传送", "flavor": "本次列车，不提供座位。", "group": "第一关", "stars": 1},
+	"duct_network": {"title": "地下交通管理员", "description": "解锁腹腔全部三个管道口", "flavor": "路是自己一个个开出来的。", "group": "第一关", "stars": 2},
+	"clean_clear": {"title": "保修期内", "description": "在一次房间挑战中不受伤并击败全部清扫者", "flavor": "外壳无划痕，售后很满意。", "group": "第一关", "stars": 3},
+	"abdomen_boss_no_hit": {"title": "拔掉电源", "description": "全程不受伤击败腹腔守护者", "flavor": "省电模式，强制生效。", "group": "第一关", "stars": 3},
+	"spine_hatch": {"title": "盖板之下", "description": "打开入口防线的检修盖板", "flavor": "正门太热情，还是走下面吧。", "group": "第二关", "stars": 1},
+	"spine_record": {"title": "提前预约", "description": "读完侧路的旧记录", "flavor": "返程的时间，竟然比求救还要早。", "group": "第二关", "stars": 1},
+	"spine_receipt": {"title": "维护回执", "description": "按清扫者的路线移动方块并接入维护协议", "flavor": "只要装得够像，自己人就不会拦你。", "group": "第二关", "stars": 2},
+	"spine_quiet_transfer": {"title": "静默通行", "description": "未惊动巡逻队，借维护协议传送到门后掩体", "flavor": "别回头，假装自己只是个例行巡检员。", "group": "第二关", "stars": 2},
+	"spine_scatter_assembled": {"title": "第二只手", "description": "在腹腔制造台装配散弹机械臂", "flavor": "现在左右开弓了。", "group": "第二关", "stars": 1},
+	"spine_refill": {"title": "脊液满载", "description": "在脊液取液台完成右臂补能", "flavor": "压力拉满，感觉右臂都有劲了。", "group": "第二关", "stars": 1},
+	"spine_patrol_clear": {"title": "巡逻清零", "description": "在一次挑战中击败检修区的 7 只巡逻清扫者", "flavor": "既然不让过，那就全下班吧。", "group": "第二关", "stars": 3},
+	"spine_complete": {"title": "脊柱贯通", "description": "抵达胸腔入口，完成第二关", "flavor": "长廊尽头，离声音又近了一步。", "group": "第二关", "stars": 1},
+	"spine_hauler_no_retry": {"title": "掩体还在", "description": "击败第二关回流清运机炮阵战，且全程不触发阵亡重试", "flavor": "火力再猛，也没能把我逼退半步。", "group": "第二关", "stars": 3},
+	"spine_hauler_no_hit": {"title": "借光不沾尘", "description": "全程不受伤完成回流清运机炮阵战", "flavor": "红线划得挺好看，可惜一条没蹭到。", "group": "第二关", "stars": 4},
+	"thorax_light_repel": {"title": "黑暗怕光，我不怕", "description": "在胸腔首次拉下区域电闸，借灯光逼退暗夜清扫者", "flavor": "它缩回管道的样子，其实有点礼貌。", "group": "第三关", "stars": 1},
+	"thorax_twin_escort": {"title": "并肩而行", "description": "唤醒孪生机并护送她安全进入隔离舱，接通左桥片", "flavor": "这次，终于不是一个人走这段路了。", "group": "第三关", "stars": 1},
+	"thorax_all_lights": {"title": "长明胸腔", "description": "校准并拉亮胸腔内全部 4 处区域灯光电闸", "flavor": "既然怕黑，就把整层灯都打开。", "group": "第三关", "stars": 2},
+	"thorax_emergency_drip": {"title": "应急输液", "description": "在右臂脊液耗尽的状态下，启动应急滴注并点亮发电罐", "flavor": "哪怕一滴不剩，也总还有备用方案。", "group": "第三关", "stars": 2},
+	"thorax_perfect_calibrator": {"title": "一气呵成", "description": "单次电闸校准中，三组滚轮零失误一次锁齐", "flavor": "手稳得不像刚跑完马拉松的机体。", "group": "第三关", "stars": 2},
+	"thorax_cooling_optimal": {"title": "精确配比", "description": "仅用最短 6 步完成双罐冷却调配，量出恰好 4 升脊液", "flavor": "5 升和 3 升怎么凑出 4 升？小学奥数救了我。", "group": "第三关", "stars": 3},
+	"thorax_gantry_optimal": {"title": "步步到位", "description": "不重置货箱、在最优 4 步内操控检修吊臂移开重型挡板", "flavor": "蓝翔毕业证，今天先发给你。", "group": "第三关", "stars": 3},
+	"thorax_escort_no_hit": {"title": "护她周全", "description": "护送孪生机前往隔离舱期间，小一全程不受伤", "flavor": "有我在前面挡着，谁也别想碰她。", "group": "第三关", "stars": 3},
+	"thorax_boss_clear": {"title": "终局关机", "description": "击败胸腔维护总机，解除核心大门的封锁", "flavor": "维护协议已终止，现在轮到我们做决定了。", "group": "第三关", "stars": 1},
+	"thorax_boss_no_repair": {"title": "拒绝返修", "description": "在胸腔维护总机第三形态中，打断全部抢修锁扣，不让任意手臂重启", "flavor": "坏了就是坏了，不许现场打补丁。", "group": "第三关", "stars": 3},
+	"thorax_boss_no_hit": {"title": "完美停机", "description": "全程不受任何伤害，击败胸腔维护总机全部四个形态", "flavor": "四重协议？抱歉，今天不想加班。", "group": "第三关", "stars": 4},
+	"core_ending_sync": {"title": "借来的光，一起看", "description": "抵达核心并完成同步，带神明走出地下", "flavor": "这次不用传照片了，你可以自己看。", "group": "第三关", "stars": 1},
 }
 
 var achievements: Dictionary = _journey_achievements.get_or_add("", {})
@@ -660,7 +675,8 @@ func _refresh_handbook() -> void:
 		var unlocked: bool = achievements.get(id, false)
 		if (_filter_index == 1 and unlocked) or (_filter_index == 2 and not unlocked):
 			continue
-		if not query.is_empty() and not (entry.title + " " + entry.description + " " + entry.get("flavor", "") + " " + entry.get("group", "")).to_lower().contains(query):
+		var tier: String = PROJECTION.MEDAL.tier_label(int(entry.get("stars", 1)))
+		if not query.is_empty() and not (entry.title + " " + entry.description + " " + entry.get("flavor", "") + " " + entry.get("group", "") + " " + tier).to_lower().contains(query):
 			continue
 		var row := _achievement_row(id, entry, unlocked)
 		_manual_list.add_child(row)
@@ -712,6 +728,7 @@ func _achievement_row(id: String, entry: Dictionary, unlocked: bool) -> Button:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(title)
+	line.add_child(PROJECTION.MEDAL.make_stars(int(entry.get("stars", 1)), unlocked, 10.0))
 	var status := "已解锁" if unlocked else "未解锁"
 	if not unlocked and achievement_progress.has(id):
 		var progress: Vector2i = achievement_progress[id]
@@ -745,6 +762,16 @@ func _render_detail(id: String) -> void:
 	medal.show_badge(id, unlocked)
 	OPTICAL.dial(_manual_detail, 184).add_child(medal)
 	_manual_detail.add_child(_manual_text(entry.title, 24, OPTICAL.WHITE if unlocked else Color("d1e0e1")))
+	var stars := int(entry.get("stars", 1))
+	var meta_row := HBoxContainer.new()
+	meta_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	meta_row.add_theme_constant_override("separation", 8)
+	meta_row.add_child(PROJECTION.MEDAL.make_stars(stars, unlocked, 12.0))
+	var tag_parts: Array[String] = [PROJECTION.MEDAL.tier_label(stars)]
+	if entry.has("group"):
+		tag_parts.append(String(entry.group))
+	meta_row.add_child(_manual_text(" · ".join(tag_parts), 14, PROJECTION.MEDAL.tier_color(stars, unlocked)))
+	_manual_detail.add_child(meta_row)
 	var status := "已解锁" if unlocked else "未解锁"
 	if not unlocked and achievement_progress.has(id):
 		var progress: Vector2i = achievement_progress[id]

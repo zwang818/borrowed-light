@@ -12,6 +12,7 @@ var _active_id := ""
 var _host: Control
 var _card: PROJECTION
 var _icon := PROJECTION.MEDAL.new(50)
+var _stars := PROJECTION.MEDAL.make_stars(1, true, 10.0)
 var _title: Label
 var _description: Label
 var _progress: Label
@@ -44,8 +45,12 @@ func _ready() -> void:
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	details.add_theme_constant_override("separation", 4)
 	row.add_child(details)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
 	var caption := _label("成就已解锁", 12, PROJECTION.CYAN)
-	details.add_child(caption)
+	header.add_child(caption)
+	header.add_child(_stars)
+	details.add_child(header)
 	_title = _label("", 19, PROJECTION.GOLD)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details.add_child(_title)
@@ -75,7 +80,7 @@ func _process(_delta: float) -> void:
 
 
 func show_achievement(id: String, definition: Dictionary, completed: int, total: int) -> void:
-	_queue.append({"id": id, "title": definition.title, "description": definition.description, "completed": completed, "total": total})
+	_queue.append({"id": id, "title": definition.title, "description": definition.description, "stars": int(definition.get("stars", 1)), "completed": completed, "total": total})
 	if is_node_ready() and _active_id.is_empty():
 		_show_next()
 
@@ -107,6 +112,7 @@ func _show_next() -> void:
 	var entry: Dictionary = _queue.pop_front()
 	_active_id = entry.id
 	_icon.show_badge(entry.id, true)
+	_stars.configure(int(entry.get("stars", 1)), true)
 	_title.text = entry.title
 	_description.text = entry.description
 	_progress.text = "%d / %d 项成就完成" % [entry.completed, entry.total]

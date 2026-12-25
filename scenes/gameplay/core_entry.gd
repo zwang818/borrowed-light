@@ -232,6 +232,7 @@ func _film_finished() -> void:
 func _commit() -> void:
 	var previous := completed
 	completed = true
+	menus.unlock_achievement("core_ending_sync")
 	if not previous and not _save():
 		completed = false
 		save_error = false

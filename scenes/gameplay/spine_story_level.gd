@@ -110,6 +110,10 @@ var deck_ends: Array[float] = []
 var hauler_first: HAULER_FIRST
 var hauler_second: HAULER_SECOND
 var hauler_second_roster: Array[Node2D] = []
+var hauler_second_retried := false
+var hauler_second_combat_damaged := false
+var _hauler_second_in_combat := false
+var _hauler_second_last_health := 0
 var resume_hauler_second_combat := false
 var slider_fixture: SLIDER
 var slider_camera_weight := 0.0
@@ -435,6 +439,11 @@ func _on_hauler_second_defeated(broken_valves: int) -> void:
 	baseline_exit = true
 	_mark_hauler_second_roster_cleared()
 	$Camera2D.offset = Vector2.ZERO
+	if not hauler_second_retried:
+		menus.unlock_achievement("spine_hauler_no_retry")
+	if not hauler_second_combat_damaged:
+		menus.unlock_achievement("spine_hauler_no_hit")
+	_hauler_second_in_combat = false
 	if _save_progress(false):
 		_say("已经安全了。去看看它的残骸，应该能找到启动芯片。", preload("res://assets/audio/voices/deity/a88.wav"), "神明", 5.0)
 
@@ -535,6 +544,18 @@ func _process(delta: float) -> void:
 	_update_camera()
 	hauler_first.apply_camera($Camera2D, delta)
 	health_display.set_health(hero().health,hero().max_health)
+	var in_hauler_combat: bool = is_instance_valid(hauler_second) and hauler_second.story_active \
+		and hauler_second.stage == HAULER_SECOND.Stage.COMBAT
+	if in_hauler_combat:
+		if not _hauler_second_in_combat:
+			_hauler_second_in_combat = true
+			hauler_second_combat_damaged = false
+			_hauler_second_last_health = hero().health
+		elif hero().health < _hauler_second_last_health:
+			hauler_second_combat_damaged = true
+		_hauler_second_last_health = hero().health
+	elif _hauler_second_in_combat:
+		_hauler_second_in_combat = false
 	pressure_panel.set_ammo(hero().pressure, state.capacity, state.assembled and not hero().is_dead)
 	hero().modulate = Color(0.62,0.83,0.92,0.82) if hero().has_protocol else Color.WHITE
 	_update_interaction_prompts()
@@ -1440,6 +1461,10 @@ func _retry() -> void:
 	deity_radio.clear()
 	if is_instance_valid(hauler_second) and hauler_second.story_active:
 		if hauler_second.stage != hauler_second.Stage.SENTRIES:
+			if hauler_second.stage == hauler_second.Stage.COMBAT:
+				hauler_second_retried = true
+				hauler_second_combat_damaged = false
+				_hauler_second_in_combat = false
 			hauler_second.retry_story()
 			return
 		hauler_second.abort_story_for_checkpoint()

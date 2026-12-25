@@ -72,6 +72,8 @@ var boss_intro_seen := false
 var shown_hints := {}
 var next_hint_time := 0.0
 var low_health_pending := false
+var boss_attempt_damaged := false
+var _boss_last_health := 0
 var boss: BOSS_ACTOR
 var boss_health_hud: BOSS_HEALTH_HUD
 var boss_beat := false
@@ -349,6 +351,8 @@ func _begin_fusion() -> void:
 	shown_hints.clear()
 	next_hint_time = 0.0
 	low_health_pending = false
+	boss_attempt_damaged = false
+	_boss_last_health = player.health
 	boss.phase_changed.connect(_on_boss_phase_changed)
 	boss.combat_started.connect(_show_boss_health)
 	boss.disabled_for_execution.connect(_on_boss_disabled)
@@ -435,6 +439,9 @@ func _on_boss_phase_changed(previous: int, current: int) -> void:
 
 
 func _on_battle_health_changed(current: int, _maximum: int) -> void:
+	if is_instance_valid(boss) and boss.health > 0 and current < _boss_last_health:
+		boss_attempt_damaged = true
+	_boss_last_health = current
 	low_health_pending = current == 1 and is_instance_valid(boss) and boss.health > 0
 
 
@@ -660,6 +667,8 @@ func _on_fusion_defeated() -> void:
 		return
 	boss_beat = true
 	boss_resume.clear()
+	if not boss_attempt_damaged:
+		game_menus.unlock_achievement("abdomen_boss_no_hit")
 	_set_boss_gate_open(true)
 	super._on_enemy_died(&"parallel_cleaner")
 	if notify_label.text == C.t_all_enemies_down:

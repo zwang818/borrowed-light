@@ -47,6 +47,7 @@ const SOUND := {
 }
 
 var liters := [0, 0]
+var move_count := 0
 var controls: Array[Button] = []
 var start := Button.new()
 var tanks := Control.new()
@@ -145,6 +146,8 @@ func _link_handles() -> void:
 func present() -> void:
 	if not _open():
 		return
+	if liters == [0, 0]:
+		move_count = 0
 	_seconds = 0.0
 	_before = _amounts()
 	_after = _before
@@ -197,6 +200,7 @@ func _operate(index: int) -> void:
 		_move(_pending, _after)
 	var old := _amounts()
 	liters = next
+	move_count += 1
 	_refresh()
 	if phase in MOVES:
 		_pending = index

@@ -6,6 +6,8 @@
 .DS_Store
 /build/
 /builds/
+export_presets.cfg
+/borrowed-light_*/
 
 # Voice source raw assets (100MB, generated from Kenney + Madness voice packs)
 assets/audio/sources/
