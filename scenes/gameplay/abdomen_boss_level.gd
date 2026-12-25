@@ -1,6 +1,5 @@
 extends "res://scenes/gameplay/abdomen_level.gd"
 
-const BOSS_INTRO := preload("res://scenes/gameplay/parallel_cleaner_intro.gd")
 const BOSS_ACTOR := preload("res://scenes/enemies/parallel_cleaner/boss.gd")
 const ATTACK_HINTS := {
 	BOSS_ACTOR.Phase.WEB_SHOT: ["小一，往旁边躲！", preload("res://assets/audio/voices/deity/a44.wav")],
@@ -69,7 +68,6 @@ var boss_music_fade: Tween
 var boss_music_duck: Tween
 var boss_music_active := false
 var footsteps: FOOTSTEPS
-var boss_intro: BOSS_INTRO
 var boss_intro_seen := false
 var shown_hints := {}
 var next_hint_time := 0.0
@@ -387,27 +385,7 @@ func _begin_fusion() -> void:
 
 	if not boss_intro_seen and pending_interaction.is_empty():
 		boss_intro_seen = true
-		boss_intro = BOSS_INTRO.new()
-		boss_intro.finished.connect(_close_boss_intro)
-		add_child(boss_intro)
-		_show_monologue("小一，小心……它们已经连在一起了。", preload("res://assets/audio/voices/deity/a41.wav"), 4.2, boss_intro, "神明")
-		get_tree().paused = true
-
-
-func _toggle_pause() -> void:
-	if is_instance_valid(boss_intro):
-		_close_boss_intro()
-		return
-	super._toggle_pause()
-
-
-func _close_boss_intro() -> void:
-	if not is_instance_valid(boss_intro):
-		return
-	boss_intro.hide()
-	boss_intro.queue_free()
-	boss_intro = null
-	get_tree().paused = false
+		_show_monologue("小一，小心……它们已经连在一起了。", preload("res://assets/audio/voices/deity/a41.wav"), 4.2, null, "神明")
 
 
 func _resume_fusion() -> void:
@@ -841,7 +819,6 @@ func _clear_wrecks() -> void:
 	wreck_starts.clear()
 
 func _retry_level() -> void:
-	_close_boss_intro()
 	_remove_boss_health()
 	_dismiss_victory_title()
 	_remove_unplug_point()

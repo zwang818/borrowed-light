@@ -200,10 +200,6 @@ func _run() -> void:
 		"Continue uses the Boss checkpoint and relights both housings")
 	abdomen.player.global_position = foot
 	await _frames(3)
-	# Crossing into the room can start its existing introductory card first.
-	while abdomen.pending_interaction == abdomen.CLEANER_INTRO_ID:
-		await process_frame
-	await _frames(3)
 	check(abdomen.last_checkpoint_id == SAVE.ABDOMEN_CHECKPOINT,
 		"Returning to the earlier activated beacon makes it the latest checkpoint")
 

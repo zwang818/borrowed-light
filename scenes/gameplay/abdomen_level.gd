@@ -12,9 +12,6 @@ signal interaction_requested(content_id: StringName, payload: Dictionary, token:
 signal interaction_finished(token: int, completed: bool)
 ## D may connect this signal and complete/cancel via finish_interaction(token, bool).
 const ABDOMEN_VOICE := preload("res://scenes/gameplay/abdomen_voice.gd")
-const CLEANER_INTRO := preload("res://scenes/gameplay/cleaner_intro_card.gd")
-const CLEANER_INTRO_ID := &"cleaner_intro"
-const CLEANER_INTRO_SECONDS := 3.0
 const STORY_ART := {
 	&"pulse_blueprint": [
 		preload("res://scenes/gameplay/abdomen_animation/clean01.png"),
@@ -194,7 +191,6 @@ var pending_interaction: StringName = &"":
 var interaction_token := 0
 var interaction_sheet
 var abdomen_voice: CanvasLayer
-var cleaner_intro: CanvasLayer
 var cleaner_intro_seen := false
 var terminal_gate: StaticBody2D
 const EXIT_TERMINAL_PLATFORM := preload("res://scenes/gameplay/exit_terminal_platform.gd")
@@ -276,9 +272,6 @@ func _ready() -> void:
 	abdomen_voice.name = "AbdomenVoice"
 	add_child(abdomen_voice)
 	abdomen_voice.finished.connect(_finish_illustrated_interaction)
-	cleaner_intro = CLEANER_INTRO.new()
-	cleaner_intro.name = "CleanerIntro"
-	add_child(cleaner_intro)
 	_setup_story_points()
 	_setup_pulse_assembly_gate()
 	_setup_terminal_gate()
@@ -508,8 +501,7 @@ func _update_automatic_interactions() -> void:
 	if not cleaner_intro_seen:
 		var room := map.get_node("ExplorationRegions/FirstCombat") as Polygon2D
 		if Geometry2D.is_point_in_polygon(room.to_local(player.global_position), room.polygon):
-			_show_cleaner_intro()
-			return
+			cleaner_intro_seen = true
 	var arm := map.get_node("Environment/Decor/ArrivalExteriorArm") as Node2D
 	var offset := player.global_position - arm.global_position
 	var inside := offset.x < 0.0 and offset.length_squared() <= ARRIVAL_GRIP_RADIUS * ARRIVAL_GRIP_RADIUS
@@ -523,18 +515,6 @@ func _update_automatic_interactions() -> void:
 		if get_world_2d().direct_space_state.intersect_ray(query).is_empty():
 			arrival_grip_armed = false
 			_start_arrival_grip()
-
-func _show_cleaner_intro() -> void:
-	cleaner_intro_seen = true
-	if current_objective == Objective.KILL_ENEMIES:
-		hud_canvas.get_node("JourneyObjective").clear_goal()
-	interaction_token += 1
-	var token := interaction_token
-	pending_interaction = CLEANER_INTRO_ID
-	cleaner_intro.present(CLEANER_INTRO_SECONDS)
-	get_tree().paused = true
-	await get_tree().create_timer(CLEANER_INTRO_SECONDS, true).timeout
-	finish_interaction(token, true)
 
 func _physics_process(delta: float) -> void:
 	if get_tree().paused:
@@ -1682,8 +1662,6 @@ func finish_interaction(token: int, completed: bool) -> void:
 	interaction_sheet.dismiss()
 	if id == VOICE_POINT:
 		abdomen_voice.dismiss()
-	if id == CLEANER_INTRO_ID:
-		cleaner_intro.hide()
 	if ducts.has(id):
 		ducts[id].visual.set_open(false)
 		if completed and not unlocked_ducts.has(id):
@@ -1717,7 +1695,7 @@ func finish_interaction(token: int, completed: bool) -> void:
 				workshop_seen = true
 				game_menus.unlock_achievement("workshop_reader")
 	# Finish this event before enabling the world again (prevents input leaking).
-	if completed and id not in [&"pulse_workbench", &"arrival_gripper", VOICE_POINT, CLEANER_INTRO_ID]:
+	if completed and id not in [&"pulse_workbench", &"arrival_gripper", VOICE_POINT]:
 		_save_journey()
 	interaction_finished.emit(token, completed)
 	_resume_story.call_deferred(received_item)
