@@ -646,7 +646,7 @@ func _setup_top_notices(hud: CanvasLayer) -> void:
 	notices.add_child(transmission)
 	# Both arrivals have spoken cues before the combat meter appears.
 	var meter := preload("res://scenes/gameplay/spine_hauler_health_hud.gd")
-	boss_intro.add_theme_font_override("font", meter.FONT)
+	boss_intro.add_theme_font_override("font", meter.SPINE_THEME.default_font)
 	boss_intro.add_theme_font_size_override("font_size", meter.DIVINE_PROMPT_SIZE)
 	boss_intro.add_theme_color_override("font_color", meter.CORE_HOT)
 	boss_intro.add_theme_color_override("font_outline_color", meter.INK)

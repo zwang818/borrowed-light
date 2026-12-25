@@ -7,7 +7,7 @@ signal finished
 const ART := preload("res://tests/manual/b_combat/spine_hauler/second_barrage_art.gd")
 const VICTORY := preload("res://scenes/gameplay/abdomen_victory_title.gd")
 const INPUT := preload("res://scenes/gameplay/input_bindings.gd")
-const UI_FONT := preload("res://assets/fonts/noto_sans_sc_spine_boss_hud.ttf")
+const UI_THEME := preload("res://scenes/gameplay/spine_flow_theme.tres")
 const IDLE := preload("res://tests/manual/b_combat/art/xiaoyi/xiaoyi_unarmed_8dir.png")
 const FLIGHT := preload("res://assets/sprites/enemies/parallel_cleaner/grab_throw/xiaoyi_flight_atlas.png")
 const GROUND := preload("res://assets/sprites/enemies/parallel_cleaner/grab_throw/xiaoyi_ground_atlas.png")
@@ -201,7 +201,8 @@ func _draw_guide() -> void:
 func _draw_prompt() -> void:
 	var panel := Vector2(35, 17)
 	var key := INPUT.action_label(&"interact", true)
-	var key_width := maxf(21.0, UI_FONT.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0)
+	var ui_font := UI_THEME.default_font
+	var key_width := maxf(21.0, ui_font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0)
 	var size := Vector2(111 + key_width, 33)
 	draw_polyline(PackedVector2Array([Vector2(21, 9), Vector2(26, 9),
 		panel + Vector2(0, 13)]), Color("#d48767"), 1.0, true)
@@ -210,8 +211,8 @@ func _draw_prompt() -> void:
 	draw_rect(Rect2(panel, size), Color("#a36252"), false, 1.0)
 	draw_rect(Rect2(panel + Vector2(7, 6), Vector2(key_width, 21)), Color("#59302c"))
 	draw_rect(Rect2(panel + Vector2(7, 6), Vector2(key_width, 21)), Color("#dc9770"), false, 1.0)
-	draw_string(UI_FONT, panel + Vector2(13, 22), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#ffe1c2"))
-	draw_string(UI_FONT, panel + Vector2(16 + key_width, 23), "踏落炮架", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f9dfcb"))
+	draw_string(ui_font, panel + Vector2(13, 22), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#ffe1c2"))
+	draw_string(ui_font, panel + Vector2(16 + key_width, 23), "踏落炮架", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f9dfcb"))
 
 
 func _load_poses() -> void:
