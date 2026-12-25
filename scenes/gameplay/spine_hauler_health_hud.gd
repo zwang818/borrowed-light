@@ -53,6 +53,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
 	_bold.base_font = FONT
+	_bold.fallbacks = [SPINE_THEME.default_font]
 	_bold.variation_embolden = 0.38
 	_prompt_font.base_font = FONT
 	_prompt_font.fallbacks = [SPINE_THEME.default_font]
