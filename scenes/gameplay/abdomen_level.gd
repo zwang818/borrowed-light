@@ -367,6 +367,10 @@ func _setup_checkpoint() -> void:
 		skin.name = "Housing"
 		beacon.contact_outlines = [skin.outline]
 		beacon.contact_radius = feet.radius
+		if id == JOURNEY_SAVE.ABDOMEN_CHECKPOINT:
+			beacon.configure_pass_zone(Vector2.UP, 330.0, 320.0, 16.0, 48.0, 90.0)
+		elif id == JOURNEY_SAVE.ABDOMEN_BOSS_CHECKPOINT:
+			beacon.configure_pass_zone(Vector2.UP, 400.0, 460.0, 16.0, 48.0, 90.0)
 		beacon.add_child(skin)
 		beacon.activation_changed.connect(skin.set_active)
 		beacon.touched.connect(_activate_checkpoint.bind(id))

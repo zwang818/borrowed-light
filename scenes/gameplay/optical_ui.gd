@@ -127,6 +127,17 @@ static func _action_face(b: Button, symbol: String) -> void:
 		"retry":
 			b.draw_arc(Vector2.ZERO, 8, -2.9, 2.4, 32, color, 2, true)
 			b.draw_polyline(PackedVector2Array([Vector2(-9,-9), Vector2(-9,-1), Vector2(-2,-1)]), color, 2)
+		"controls":
+			b.draw_rect(Rect2(-11, -7, 22, 14), color, false, 2.0)
+			for kx in [-6, -1, 4]:
+				b.draw_rect(Rect2(kx, -3, 2, 2), color, true)
+			b.draw_line(Vector2(-6, 3), Vector2(6, 3), color, 2.0)
+		"settings":
+			for pair in [[-6, -3], [0, 4], [6, -1]]:
+				var y: float = pair[0]
+				var kx: float = pair[1]
+				b.draw_line(Vector2(-10, y), Vector2(10, y), color, 2.0)
+				b.draw_rect(Rect2(kx - 2, y - 2.5, 4, 5), color, true)
 		"medal":
 			b.draw_polyline(PackedVector2Array([Vector2(-7,-9), Vector2(7,-9), Vector2(7,4), Vector2(0,10), Vector2(-7,4), Vector2(-7,-9)]), color, 2, true)
 			for y in [-4, 1]:

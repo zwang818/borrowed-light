@@ -56,8 +56,8 @@ func run_checks() -> void:
 	var pause_labels := []
 	for action in menus._content.find_children("*", "Button", true, false):
 		pause_labels.append(action.text)
-	check(pause_labels == ["继续游戏", "重试本房间", "成就手册", "返回首页"],
-		"Pause menu has the four actions in the intended order")
+	check(pause_labels == ["继续游戏", "重试本房间", "设置与操作", "成就手册", "返回首页"],
+		"Pause menu has the five actions in the intended order")
 	check(not enemy.can_process() and not player.can_process() and menus.can_process(), "World pauses while menu remains active")
 	var before_position: Vector2 = enemy.global_position
 	var before_projectile: Vector2 = projectile.global_position
@@ -69,6 +69,52 @@ func run_checks() -> void:
 	check(projectile.global_position == before_projectile, "Projectile stays frozen")
 	check(player.pulse_gun.remaining == before_remaining, "Weapon timer stays frozen")
 	check(player.invulnerability_remaining == before_invulnerability and player.health == before_health, "Player health and timer stay frozen")
+	var test_settings_path := "user://test_pause_settings.cfg"
+	DirAccess.remove_absolute(test_settings_path)
+	menus.settings_path = test_settings_path
+	button(menus, "设置与操作").pressed.emit()
+	await process_frame
+	check(menus.page == menus.Page.SETTINGS and paused, "Settings & controls page keeps world paused")
+	var controls_texts := []
+	for label in menus._content.find_children("*", "Label", true, false):
+		controls_texts.append(label.text)
+	for expected in ["设置与操作", "W", "Shift", "E", "Space", "Tab", "鼠标移动", "鼠标左键", "R", "Q", "Esc"]:
+		check(expected in controls_texts, "Settings controls tab shows key/label: " + expected)
+	var sv = menus._settings_view
+	sv.show_tab(1)
+	sv.volume_sliders["music"].value = 55.0
+	sv.show_tab(2)
+	sv.binding_buttons["interact"][0].pressed.emit()
+	check(sv.waiting_action == &"interact", "Clicking key slot enters capture mode")
+	escape()
+	await process_frame
+	check(menus.page == menus.Page.SETTINGS and sv.waiting_action == &"", "Esc cancels key capture without closing settings")
+	sv.binding_buttons["interact"][0].pressed.emit()
+	var key_f := InputEventKey.new()
+	key_f.physical_keycode = KEY_F
+	key_f.pressed = true
+	root.push_input(key_f, true)
+	await process_frame
+	check(sv.values.bindings["interact"][0].code == KEY_F, "In-game rebinding updates interact to F")
+	sv.show_tab(0)
+	var updated_texts := []
+	for label in sv.controls_page.find_children("*", "Label", true, false):
+		updated_texts.append(label.text)
+	check("F" in updated_texts, "Controls overview reflects newly bound F key immediately")
+	escape()
+	await process_frame
+	check(menus.page == menus.Page.PAUSE and paused, "Esc saves settings and returns to pause menu")
+	var persisted: Dictionary = menus.PREFS.read_preferences(test_settings_path)
+	check(is_equal_approx(persisted.music, 0.55) and persisted.bindings["interact"][0].code == KEY_F,
+		"In-game settings persist audio and keybindings to disk")
+	menus.PREFS.apply_audio(menus.PREFS.defaults())
+	menus.PREFS.BINDINGS.apply(menus.PREFS.BINDINGS.defaults())
+	DirAccess.remove_absolute(test_settings_path)
+	button(menus, "设置与操作").pressed.emit()
+	await process_frame
+	menus._settings_view.back_button.pressed.emit()
+	await process_frame
+	check(menus.page == menus.Page.PAUSE and paused, "Back button returns from settings page to pause menu")
 	button(menus, "成就手册").pressed.emit()
 	await process_frame
 	check(menus.page == menus.Page.ACHIEVEMENTS and paused, "Achievement page keeps world paused")
