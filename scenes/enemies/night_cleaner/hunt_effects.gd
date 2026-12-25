@@ -7,7 +7,7 @@ const BANK := {
 	&"step_r":["01_connector_seat",-22,0.86], &"detect":["01_servo_warning",-12,1.47],
 	&"drive":["02_gripper_extend",-15,1.3], &"charge":["03_welder_pulse",-12,1.27],
 	&"swing":["disconnect_steel_release",-12,1.46], &"impact":["night_cleaner_strike",-6,1.0],
-	&"short":["disconnect_chassis",-12,1.22], &"pipe":["08_duct_latch",-11,0.81]
+	&"short":["night_cleaner_light_recoil",-4,1.0], &"pipe":["08_duct_latch",-11,0.81]
 }
 var actor
 var voices:Array[AudioStreamPlayer2D]=[]
@@ -91,6 +91,9 @@ func play(key:StringName) -> void:
 	var sample:Array=BANK[key]
 	v.stream=load("res://assets/audio/mechanicals/"+sample[0]+".wav")
 	_last_keys[slot] = key
+	if slot != 3:
+		v.max_distance = 1250 if key == &"short" else 670
+		v.attenuation = 1.1 if key == &"short" else 1.6
 	v.pitch_scale = pitch * float(sample[2]) * (_tone if key in [&"drag", &"step_l", &"step_r"] else 1.0)
 	v.volume_db = float(sample[1]) + _duck
 	v.play()
