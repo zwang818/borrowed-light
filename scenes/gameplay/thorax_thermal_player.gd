@@ -180,7 +180,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	super._notification(what)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
 		_aim_screen = Vector2.INF
 		_cancel_active()
