@@ -17,7 +17,7 @@ func _physics_process(delta: float) -> void:
 	if web_slow_remaining <= 0.0 or is_dead:
 		web_speed_factor = 1.0
 		web_slow_remaining = 0.0
-	sprint_active = sprint_window_focused and controls_enabled and not is_dead and Input.is_action_pressed(SPRINT_ACTION)
+	sprint_active = sprint_window_focused and controls_enabled and not is_dead and InputMap.has_action(SPRINT_ACTION) and Input.is_action_pressed(SPRINT_ACTION)
 	var normal_speed := move_speed
 	var before := global_position
 	move_speed *= web_movement_factor()
@@ -39,7 +39,8 @@ func _notification(what: int) -> void:
 		sprint_window_focused = false
 		sprint_active = false
 		sprint_motion = Vector2.ZERO
-		Input.action_release(SPRINT_ACTION)
+		if InputMap.has_action(SPRINT_ACTION):
+			Input.action_release(SPRINT_ACTION)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		sprint_window_focused = true
 

@@ -33,7 +33,6 @@ func _input(event: InputEvent) -> void:
 		pulse_gun.release_charge(aim)
 
 func _notification(what: int) -> void:
-	super._notification(what)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(pulse_gun) and pulse_gun is DIRECTIONAL_GUN:
 		pulse_gun.cancel()
 

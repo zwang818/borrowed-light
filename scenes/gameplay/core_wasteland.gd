@@ -24,6 +24,13 @@ func _ready() -> void:
 	# The film contains the full mix, including speech, BGM and mechanical cues.
 	video.finished.connect(_end)
 	video.play()
+	video.paused = get_tree().paused
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		video.set_deferred(&"paused", true)
+	elif what == NOTIFICATION_UNPAUSED:
+		video.set_deferred(&"paused", false)
 
 func _fit() -> void:
 	var source := Vector2(1920, 1080)
