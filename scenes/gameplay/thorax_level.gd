@@ -77,6 +77,11 @@ var _pending_breaker: Marker2D
 var _locked_reels: Dictionary[String, int] = {}
 var _calibrated: Array[String] = []
 var _left_retreat_seen := false
+var _calibrator_clean := false
+var _calibrator_started_reel := 0
+var _escort_damaged := false
+var _last_player_health := 0
+var _used_emergency_drip := false
 
 
 # Build the entire arena under the chapter loading screen. A separate
@@ -186,6 +191,10 @@ func _ready() -> void:
 	calibrator.add_child(calibration_feedback)
 	calibration_feedback.bind_hunt(player, night_encounter)
 	_setup_salvage_points()
+	if not player.health_changed.is_connected(_on_player_health_changed):
+		player.health_changed.connect(_on_player_health_changed)
+	_last_player_health = player.health
+	menus.set_achievement_progress("thorax_all_lights", _calibrated.size(), breaker_points.size())
 	if right_control_powered and SALVAGE.reached(save_data, SALVAGE.READY):
 		_restore_safe_deck()
 	_update_camera()
@@ -438,6 +447,11 @@ func _objective_label() -> String:
 func _advance_right(next: String) -> bool:
 	if next == SALVAGE.MOVED and (not gantry_session.committing or SALVAGE.phase(save_data) != SALVAGE.RUNNING):
 		return false
+	if next == SALVAGE.RUNNING and _used_emergency_drip:
+		menus.unlock_achievement("thorax_emergency_drip")
+		_used_emergency_drip = false
+	if next == SALVAGE.MOVED and gantry.puzzle.reset_count == 0 and gantry.puzzle.move_count > 0 and gantry.puzzle.move_count <= 4:
+		menus.unlock_achievement("thorax_gantry_optimal")
 	if not _save_journey(next):
 		return false
 	if next == SALVAGE.MOVED:
@@ -459,6 +473,8 @@ func _advance_right(next: String) -> bool:
 
 
 func _cool_exchanger() -> void:
+	if cooling.move_count > 0 and cooling.move_count <= 6:
+		menus.unlock_achievement("thorax_cooling_optimal")
 	if not _save_journey(SALVAGE.COOLED):
 		cooling.reset()
 		return
@@ -502,6 +518,8 @@ func _use_objective() -> void:
 				return
 			var before: int = player.pressure
 			player.pressure = maxi(0, before - 1)
+			if before == 0:
+				_used_emergency_drip = true
 			if not _advance_right(SALVAGE.FILLED):
 				player.pressure = before
 				state.ammo = before
@@ -727,7 +745,10 @@ func _begin_breaker(marker: Marker2D) -> bool:
 	if marker.object_id in _calibrated:
 		_commit_breaker()
 		return lighting.is_switch_on(circuit)
-	if calibrator.open_panel(_locked_reels.get(marker.object_id, 0)):
+	var started_reel: int = _locked_reels.get(marker.object_id, 0)
+	if calibrator.open_panel(started_reel):
+		_calibrator_started_reel = started_reel
+		_calibrator_clean = started_reel == 0
 		player.set_meta(&"calibrating", true)
 		player.pulse_gun.cancel()
 		player.controls_enabled = false
@@ -740,12 +761,16 @@ func _begin_breaker(marker: Marker2D) -> bool:
 
 
 func _on_reel_attempt(reel: int, success: bool) -> void:
+	if not success:
+		_calibrator_clean = false
 	if success and is_instance_valid(_pending_breaker):
 		_locked_reels[_pending_breaker.object_id] = mini(reel + 1, 3)
 
 
 func _commit_breaker() -> void:
 	var handle := _pending_breaker
+	var perfect := _calibrator_clean and _calibrator_started_reel == 0
+	_calibrator_clean = false
 	# F17 and cancellation return movement immediately. The cover finishes on its own.
 	_release_breaker(true)
 	if not player.is_dead and is_instance_valid(handle) and night_encounter.visible \
@@ -754,6 +779,11 @@ func _commit_breaker() -> void:
 		if id not in _calibrated:
 			_calibrated.append(id)
 		_locked_reels.erase(id)
+		if perfect:
+			menus.unlock_achievement("thorax_perfect_calibrator")
+		menus.set_achievement_progress("thorax_all_lights", _calibrated.size(), breaker_points.size())
+		if breaker_points.size() > 0 and _calibrated.size() >= breaker_points.size():
+			menus.unlock_achievement("thorax_all_lights")
 		if _left_retreat_seen or not id.begins_with("p3_left_"):
 			_show_notice("区域灯已亮，清扫者即将撤离。", 2.5)
 		_save_journey()
@@ -764,6 +794,7 @@ func _on_left_cleaner_state_changed(phase: StringName) -> void:
 	if phase != &"retreat" or _left_retreat_seen or player.is_dead:
 		return
 	_left_retreat_seen = true
+	menus.unlock_achievement("thorax_light_repel")
 	_show_monologue("嘿嘿，果然怕光！", preload("res://assets/audio/voices/xiaoyi/x80.wav"), 2.5)
 	_save_journey()
 
@@ -806,7 +837,20 @@ func _show_rescue_hint() -> void:
 			_show_notice(left_rescue.story_hint(), 5.0)
 
 
+func _on_player_health_changed(current: int, _maximum: int) -> void:
+	if is_instance_valid(left_rescue) and left_rescue.phase in [left_rescue.Phase.ESCORT, left_rescue.Phase.MEET_AT_CHAMBER] \
+			and current < _last_player_health:
+		_escort_damaged = true
+	_last_player_health = current
+
+
 func _on_rescue_phase_changed(phase: int) -> void:
+	if phase == left_rescue.Phase.ESCORT:
+		_escort_damaged = false
+		_last_player_health = player.health
+	if phase == left_rescue.Phase.ENTER_CHAMBER and not _escort_damaged:
+		menus.unlock_achievement("thorax_escort_no_hit")
+		_save_journey()
 	if phase == left_rescue.Phase.UNCOVER:
 		door_checked = true
 		door_check.hide()
@@ -822,6 +866,8 @@ func _on_rescue_phase_changed(phase: int) -> void:
 		player.pulse_gun.cancel()
 		item_acquisition.present(ITEMS.LEFT_BRIDGE)
 	if phase == left_rescue.Phase.COMPLETE:
+		menus.unlock_achievement("thorax_twin_escort")
+		_save_journey()
 		_refresh_salvage_points()
 		_show_monologue("好啦，左边已经接通了！接下来去右边找找另一块桥片吧。", preload("res://assets/audio/voices/xiaoyi/x45.wav"))
 		return
@@ -954,6 +1000,8 @@ func _retry() -> void:
 	if not checkpoint.is_finite():
 		checkpoint = spawn.global_position
 	player.restore_player(checkpoint, player.max_health, [&"pulse_gun"])
+	_last_player_health = player.health
+	_escort_damaged = false
 	_update_ammo(player.pressure)
 	_update_camera()
 	camera.reset_smoothing()

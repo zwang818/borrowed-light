@@ -47,6 +47,8 @@ var _pending_exit := false
 var _stage := 0
 var _first_move := true
 var _limit_feedback := 0.0
+var move_count := 0
+var reset_count := 0
 
 
 func _ready() -> void:
@@ -113,6 +115,8 @@ func _sync_solids() -> void:
 func snapshot() -> Dictionary:
 	var saved := _stable.duplicate(true)
 	saved.manual_read = _manual_read
+	saved.move_count = move_count
+	saved.reset_count = reset_count
 	return saved
 
 
@@ -120,6 +124,8 @@ func restore_snapshot(data: Dictionary, moved: bool) -> void:
 	_speech.stop()
 	motion.reset()
 	_manual_read = is_same(data.get("manual_read"), true)
+	move_count = int(data.get("move_count", 0))
+	reset_count = int(data.get("reset_count", 0))
 	_discoveries.clear()
 	_heard.clear()
 	if moved:
@@ -189,6 +195,8 @@ func _reset_layout() -> void:
 			return
 	_preview = false
 	_stage = 0
+	reset_count += 1
+	move_count = 0
 	feedback.clear()
 	motion.reset()
 	_stable = motion.snapshot().duplicate(true)
@@ -383,6 +391,8 @@ func _on_cue(event: String) -> void:
 			else: _say_once("备用电机启动了。","辅助供电已接通。")
 			_sync_solids()
 		"landed":
+			if not _preview:
+				move_count += 1
 			if motion.pads.D != "socket": _progress("uncovered")
 			_sync_solids()
 		"settled":

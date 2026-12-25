@@ -89,7 +89,13 @@ func run_checks() -> void:
 	check(menus._manual_list.find_children("*", "Label", true, false)[0].text.contains("继续前行"), "Search finds correct locked achievement")
 	search.text = "第二关"
 	search.text_changed.emit(search.text)
-	check(menus._manual_list.get_child_count() == 8, "All second-level achievements are searchable together")
+	check(menus._manual_list.get_child_count() == 10, "All second-level achievements are searchable together")
+	search.text = "第三关"
+	search.text_changed.emit(search.text)
+	check(menus._manual_list.get_child_count() == 12, "All third-level achievements are searchable together")
+	search.text = "硬核"
+	search.text_changed.emit(search.text)
+	check(menus._manual_list.get_child_count() == 2, "Difficulty tier labels are searchable")
 	search.text = "不存在的名称"
 	search.text_changed.emit(search.text)
 	check(menus._manual_list.get_child(0).text == "没有符合条件的成就", "Search shows empty state")
