@@ -2,11 +2,11 @@ extends "res://scenes/gameplay/abdomen_level.gd"
 
 const BOSS_ACTOR := preload("res://scenes/enemies/parallel_cleaner/boss.gd")
 const ATTACK_HINTS := {
-	BOSS_ACTOR.Phase.WEB_SHOT: ["小一，往旁边躲！", preload("res://assets/audio/voices/deity/a44.wav")],
+	BOSS_ACTOR.Phase.WEB_SHOT: ["往旁边躲！", preload("res://assets/audio/voices/deity/a44.wav")],
 	BOSS_ACTOR.Phase.REEL: ["它在把你拉过去！快找掩体！", preload("res://assets/audio/voices/deity/a45.wav")],
-	BOSS_ACTOR.Phase.FLANK: ["小一，它从另一边绕过来了！", preload("res://assets/audio/voices/deity/a46.wav")],
+	BOSS_ACTOR.Phase.FLANK: ["它从另一边绕过来了！", preload("res://assets/audio/voices/deity/a46.wav")],
 	BOSS_ACTOR.Phase.SWEEP: ["快退开！它要横扫了！", preload("res://assets/audio/voices/deity/a47.wav")],
-	BOSS_ACTOR.Phase.SLAM: ["小一，离开那里！", preload("res://assets/audio/voices/deity/a48.wav")],
+	BOSS_ACTOR.Phase.SLAM: ["离开那里！", preload("res://assets/audio/voices/deity/a48.wav")],
 }
 const HINT_INTERVAL := 6.0
 const BATTLE_AUDIO := preload("res://scenes/enemies/parallel_cleaner/battle_audio.gd")
@@ -427,7 +427,7 @@ func _on_boss_phase_changed(previous: int, current: int) -> void:
 	elif previous == BOSS_ACTOR.Phase.CLEARANCE and current == BOSS_ACTOR.Phase.STALK:
 		# The safe gap takes priority over the speed change at half health.
 		if not low_health_pending:
-			_battle_hint("小一，当心……它的动作变快了。", preload("res://assets/audio/voices/deity/a50.wav"), true)
+			_battle_hint("当心……它的动作变快了。", preload("res://assets/audio/voices/deity/a50.wav"), true)
 	elif ATTACK_HINTS.has(current):
 		# Once caught, the dodge instruction is obsolete.
 		var hint: Array = ATTACK_HINTS[current]
@@ -511,7 +511,7 @@ func _offer_unplug() -> void:
 	interactables.append(unplug_point)
 	var stand := _unplug_stand_for(player.global_position)
 	_position_unplug(stand if stand.is_finite() else unplug_stands[0])
-	_show_monologue("小一，它还在动！快拔掉它背上的供电插头！", preload("res://assets/audio/voices/deity/a42.wav"), 4.0, null, "神明")
+	_show_monologue("它还在动！快拔掉它背上的供电插头！", preload("res://assets/audio/voices/deity/a42.wav"), 4.0, null, "神明")
 
 
 func _unplug_stand_for(origin: Vector2) -> Vector2:
@@ -745,7 +745,7 @@ func _process(delta: float) -> void:
 		return
 	if low_health_pending and boss.phase != BOSS_ACTOR.Phase.CLEARANCE and not boss.clearance_pending:
 		low_health_pending = false
-		_battle_hint("小一……别勉强自己。", preload("res://assets/audio/voices/deity/a51.wav"), true)
+		_battle_hint("别勉强自己。", preload("res://assets/audio/voices/deity/a51.wav"), true)
 	_advance_shake(delta)
 	robot_visual.visible = not boss.grab_visual.override_player()
 	if executing_unplug:
@@ -766,7 +766,7 @@ func _on_slammed(at: Vector2) -> void:
 	_start_shake(boss.global_position.direction_to(at), SHAKE_AMOUNT, SHAKE_TIME)
 
 func _on_throw_landed(direction: Vector2) -> void:
-	_battle_hint("小一！你还好吗？", preload("res://assets/audio/voices/deity/a52.wav"), true)
+	_battle_hint("你还好吗？", preload("res://assets/audio/voices/deity/a52.wav"), true)
 	_start_shake(direction, 2.0, 0.12)
 
 func _on_clearance_shake(offsets: PackedVector2Array) -> void:
