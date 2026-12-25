@@ -102,6 +102,12 @@ func set_chamber_state(target_inside: bool, sealed: bool, immediate: bool = fals
 	if not sealed:
 		# Opening immediately clears physical barrier and light occlusion.
 		_sync_door_blocker(false)
+	else:
+		# Block entry as soon as the doors start closing so a free-moving player
+		# cannot slip inside the chamber during the 0.30 s slide.
+		var shape := _door_blocker.get_node_or_null("Collision") as CollisionShape2D if is_instance_valid(_door_blocker) else null
+		if shape != null:
+			shape.disabled = false
 	if is_equal_approx(_seal_progress, target_progress):
 		if sealed:
 			_sync_door_blocker(true)

@@ -12,6 +12,7 @@ const EMERGE_SOUND := preload("res://assets/audio/mechanicals/02_gripper_extend.
 const DRAG_SOUND := preload("res://assets/audio/mechanicals/07_duct_slide.wav")
 const CHARGE_SOUND := preload("res://assets/audio/mechanicals/03_welder_pulse.wav")
 const STRIKE_SOUND := preload("res://assets/audio/mechanicals/night_cleaner_strike.wav")
+const LIGHT_RECOIL_SOUND := preload("res://assets/audio/mechanicals/night_cleaner_light_recoil.wav")
 
 const WAITING := &"waiting"
 const EMERGING := &"emerging"
@@ -239,6 +240,7 @@ func _apply_light(lit: bool) -> void:
 		EMERGING:
 			_transition(WAITING)
 		_:
+			_play_sound(LIGHT_RECOIL_SOUND, -4.0, 1.0)
 			_transition(RETREAT)
 
 

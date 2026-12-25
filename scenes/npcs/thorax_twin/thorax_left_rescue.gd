@@ -593,7 +593,6 @@ func _interact_with_story() -> void:
 			_begin_dialogue()
 			twin.play_action(&"farewell")
 		Phase.SEAL:
-			_lock_controls()
 			_shutdown_finished = false
 			_latch_pending = true
 			_motor_started = false
@@ -852,7 +851,6 @@ func _advance_seal(delta: float) -> void:
 	var music := get_node_or_null("../ThoraxMusic")
 	if music != null:
 		music.end_seal(false)
-	_unlock_controls()
 	_set_phase(Phase.TAKE_BRIDGE)
 
 
