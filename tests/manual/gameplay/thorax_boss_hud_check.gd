@@ -220,28 +220,33 @@ func _check_dialogue_branches() -> void:
 	_check(lines.advance(actor, 0.1) == 5, "Wrist locked")
 	_check(lines.advance(actor, 7.0) == 0 and lines.current == 5, "Hold through long window")
 	actor.phase = actor.Phase.RECOVERY
-	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.RETRY_WRIST, "Left timeout replaces wrist guide")
-	_check(lines.advance(actor, 4.5) == arena.DIALOGUE.CLEAR, "Retry reminder expires")
+	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.CLEAR, "Wrist guide expires in recovery")
 	actor.phase = actor.Phase.WRIST_LOCK
 	_check(lines.advance(actor, 4.0) == 0 and lines.current == 0, "No repeated wrist cue")
 	actor.form = actor.Form.PULSE
+	actor.phase = actor.Phase.TRANSITION
+	actor.elapsed = 0.0
+	_check(lines.advance(actor, 0.1) == 0, "No silent line before blackout")
+	actor.elapsed = 1.8
+	_check(lines.advance(actor, 0.1) == 6, "Blackout line")
+	_check(lines.advance(actor, 4.5) == arena.DIALOGUE.CLEAR, "Blackout line expires")
 	actor.phase = actor.Phase.WINDUP
 	actor.attack_name = &"heavy"
-	_check(lines.advance(actor, 0.1) == 7, "Right lure")
+	_check(lines.advance(actor, 3.0) == 7, "Right lure")
 	actor.phase = actor.Phase.PALM_LOCK
 	actor.latches = 3
-	_check(lines.advance(actor, 0.1) == 8, "Latch cue")
-	actor.latches = 1
-	_check(lines.advance(actor, 0.1) == 0 and lines.current == 8, "One latch left")
-	actor.latches = 0
-	_check(lines.advance(actor, 0.1) == 0 and lines.current == 8, "Keep combined cue when both latches break")
+	_check(lines.advance(actor, 6.1) == arena.DIALOGUE.CLEAR and lines.current == 0, "No unvoiced latch cue")
 	actor.form = actor.Form.MAINTENANCE
+	actor.phase = actor.Phase.TRANSITION
+	actor.elapsed = 0.0
+	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.PALM_DOWN, "Palm disabled")
+	actor.elapsed = 2.0
+	_check(lines.advance(actor, 4.5) == arena.DIALOGUE.CLEAR, "Palm disabled expires")
 	actor.phase = actor.Phase.MAINTAIN
 	var service = actor.service
 	service.clearing = true
 	service.deployment = 0.0
 	service.pair.units[0].health = 1
-	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.CLEAR, "Discard previous form")
 	_check(lines.advance(actor, 3.0) == 0 and not lines.current, "No reveal guide")
 	service.clearing = false
 	service.deployment = 1.0
@@ -252,109 +257,67 @@ func _check_dialogue_branches() -> void:
 	left.state = "revived"
 	left.revived = true
 	_check(lines.advance(actor, 5.9) == 0 and lines.advance(actor, 0.1) == arena.DIALOGUE.CLEAR
-		and lines.advance(actor, 2.9) == 0 and lines.advance(actor, 0.1) == 11, "Restart guide")
+		and lines.advance(actor, 3.0) == 0, "No unvoiced restart guide")
 	actor.form = actor.Form.OVERLOAD
 	actor.phase = actor.Phase.FOCUS
-	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.CLEAR and lines.advance(actor, 3.0) == 13, "Focus")
-	actor.phase = actor.Phase.EXPOSED
-	actor.health = 6
-	_check(lines.advance(actor, 6.1) == 0 and lines.current == 13, "Hold through exposure")
+	actor.health = actor.B.OVERLOAD_AT
+	_check(lines.advance(actor, 3.0) == 0, "No unvoiced focus guide")
 	actor.phase = actor.Phase.CLOSING
-	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.CLEAR and lines.advance(actor, 3.0) == 14, "Half health")
+	actor.health = 6
+	_check(lines.advance(actor, 0.1) == 14, "Half health")
 	_check(lines.advance(actor, 5.0, true) == 0 and lines.current == 14, "Wait for voice")
 	_check(lines.advance(actor, 0.1) == arena.DIALOGUE.CLEAR and lines.advance(actor, 0.1) == 15, "Immediate reply")
-	actor.phase = actor.Phase.FOCUS
-	_check(lines.advance(actor, 4.5) == arena.DIALOGUE.CLEAR and lines.advance(actor, 3.0) == 0, "No repeated focus")
+	_check(lines.advance(actor, 4.5) == arena.DIALOGUE.CLEAR and lines.advance(actor, 3.0) == 0, "No repeated overload cues")
 
 
 func _check_extra_lines() -> void:
 	actor.health = actor.B.OVERLOAD_AT
 	var cues = arena.DIALOGUE
-	_check(cues.LINES.size() == 25, "25 journey lines")
-	actor.form = actor.Form.PULSE
-	actor.phase = actor.Phase.WINDUP
-	actor.attack_name = &"snatch"
-	_check(cues.new().advance(actor, 0.1) == 0, "No grab warning")
-	for trial in [[actor.Form.PALMS, &"hammer", cues.HAMMER],
-			[actor.Form.OVERLOAD, &"head_fan", cues.LASER]]:
-		var attempt = cues.new()
-		actor.form = trial[0]
-		actor.attack_name = trial[1]
-		actor.variant = 0
-		actor.phase = actor.Phase.WINDUP
-		_check(attempt.advance(actor, 0.1) == trial[2], "Reaction " + str(trial[1]))
-		actor.phase = actor.Phase.RECOVERY
-		attempt.advance(actor, 5.0)
-		actor.phase = actor.Phase.WINDUP
-		_check(attempt.advance(actor, 3.0) == 0, "No repeated reaction")
+	_check(cues.LINES.size() == 10 and cues.VOICES.size() == 10, "Exactly 10 voiced journey lines")
+	for id in cues.LINES.keys():
+		_check(cues.VOICES.has(id) and cues.VOICES[id] is AudioStream, "Voice bound for id " + str(id))
+	_check(arena.VOICES == cues.VOICES, "Finale uses all 10 dialogue voices")
+	# Unvoiced attacks and transitions stay silent.
 	var lines = cues.new()
 	actor.form = actor.Form.PALMS
-	actor.attack_name = &"hammer"
 	actor.phase = actor.Phase.WINDUP
-	lines.advance(actor, 0.1)
-	actor.phase = actor.Phase.WRIST_LOCK
-	_check(lines.advance(actor, 0.1) == 5, "Wrist guide takes priority")
-	actor.phase = actor.Phase.RECOVERY
-	_check(lines.advance(actor, 0.1) == cues.RETRY_WRIST, "Left retry bypasses minimum guide duration")
-	actor.phase = actor.Phase.WRIST_LOCK
-	lines.advance(actor, 3.1)
-	actor.phase = actor.Phase.RECOVERY
-	_check(lines.advance(actor, 0.1) == 0, "No repeated left timeout")
-	lines = cues.new()
+	actor.attack_name = &"slam"
+	_check(lines.advance(actor, 0.1) == 0, "No unvoiced slam cue")
+	actor.attack_name = &"hammer"
+	actor.variant = 0
+	_check(lines.advance(actor, 0.1) == 0, "No unvoiced hammer reaction")
+	actor.variant = 2
+	_check(lines.advance(actor, 0.1) == 4, "Pre-bait hammer triggers left lure")
 	actor.form = actor.Form.PULSE
-	actor.phase = actor.Phase.TRANSITION
-	actor.elapsed = 0.0
-	_check(lines.advance(actor, 0.1) == cues.LEFT_DOWN, "Left arm down")
 	actor.phase = actor.Phase.WINDUP
 	actor.attack_name = &"search"
-	_check(lines.advance(actor, 0.1) == cues.SEARCH, "Search beam")
-	_check(lines.advance(actor, 0.1) == 0, "No repeated search")
-	lines = cues.new()
-	actor.form = actor.Form.PALMS
-	lines.seen[5] = true
-	actor.phase = actor.Phase.WRIST_LOCK
-	lines.advance(actor, 0.1)
-	actor.phase = actor.Phase.RECOVERY
-	_check(lines.advance(actor, 0.1) == cues.RETRY_WRIST, "Unfinished wrist")
-	lines = cues.new()
-	actor.form = actor.Form.PULSE
-	actor.phase = actor.Phase.PALM_LOCK
-	actor.latches = 0
-	actor.palm_health = 1
-	_check(lines.advance(actor, 0.1) == 8, "Palm emitter remaining")
-	actor.phase = actor.Phase.RECOVERY
-	_check(lines.advance(actor, 0.1) == cues.RETRY_PALM, "Right retry after both latches removed")
-	actor.phase = actor.Phase.PALM_LOCK
-	lines.advance(actor, 4.6)
-	actor.phase = actor.Phase.RECOVERY
-	_check(lines.advance(actor, 3.1) == 0, "No repeated right retry")
-	lines = cues.new()
-	actor.form = actor.Form.PULSE
-	actor.attack_name = &""
-	lines.advance(actor, 0.1)
+	_check(cues.new().advance(actor, 0.1) == 0, "No unvoiced search cue")
+	actor.attack_name = &"snatch"
+	_check(cues.new().advance(actor, 0.1) == 0, "No grab warning")
 	actor.form = actor.Form.MAINTENANCE
 	actor.phase = actor.Phase.TRANSITION
-	actor.elapsed = 0.0
-	_check(lines.advance(actor, 0.1) == cues.PALM_DOWN, "Palm disabled")
-	actor.elapsed = 1.5
-	_check(lines.advance(actor, 0.1) == cues.REPAIR_START, "Repair starts")
-	_check(arena._can_overlap_protocol(cues.REPAIR_START, actor.service._voice), "Protocol overlap")
-	_check(not arena._can_overlap_protocol(cues.CLEANERS, actor.service._voice), "Only repair can overlap")
 	actor.elapsed = 3.2
-	_check(lines.advance(actor, 0.1) == cues.CLEANERS, "Two cleaners released")
+	_check(cues.new().advance(actor, 0.1) == 0, "No unvoiced cleaner release cue")
 	actor.phase = actor.Phase.MAINTAIN
-	actor.service.clearing = true
-	actor.service.deployment = 0.0
-	actor.service.pair.units[0].health = 1
-	actor.service.pair.units[1].health = 1
-	_check(lines.advance(actor, 0.1) == 0 and lines.current == cues.CLEANERS, "Reveal does not replace reaction")
-	lines = cues.new()
 	actor.service.pair.link.outline = PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN])
-	_check(lines.advance(actor, 0.1) == cues.FIELD, "Linked cleaners")
+	_check(cues.new().advance(actor, 0.1) == 0, "No unvoiced linked cleaner cue")
 	actor.service.pair.link.outline.clear()
-	lines.advance(actor, 5.0)
-	lines.advance(actor, 3.0)
 	actor.form = actor.Form.OVERLOAD
 	actor.phase = actor.Phase.TRANSITION
 	actor.elapsed = 0.0
-	_check(lines.advance(actor, 0.1) == cues.ARMS_DOWN, "Both arms offline")
+	_check(cues.new().advance(actor, 0.1) == 0, "No unvoiced arms-down cue")
+	actor.phase = actor.Phase.WINDUP
+	actor.attack_name = &"head_fan"
+	_check(cues.new().advance(actor, 0.1) == 0, "No unvoiced laser cue")
+	# System voice busy delays starting a new voiced line without dropping it.
+	lines = cues.new()
+	actor.form = actor.Form.MAINTENANCE
+	actor.phase = actor.Phase.TRANSITION
+	actor.elapsed = 0.0
+	_check(lines.advance(actor, 0.1, false, false, true) == 0, "System voice delays new dialogue")
+	_check(lines.advance(actor, 0.1, false, false, false) == cues.PALM_DOWN, "Queued dialogue fires once system voice ends")
+	_check(lines.advance(actor, 4.5, false, false, true) == cues.CLEAR, "System voice does not freeze finished caption")
+	# Door-open line triggers immediately once audio is free.
+	lines = cues.new()
+	_check(lines.advance(actor, 0.1, false, true, true) == 0, "Door line waits for system voice")
+	_check(lines.advance(actor, 0.1, false, true, false) == 16, "Door line triggers when audio is free")

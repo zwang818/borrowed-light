@@ -5,7 +5,7 @@ const FLOW := preload("res://scenes/gameplay/thorax_salvage.gd")
 const LOADING := preload("res://scenes/gameplay/spine_flow_loading.gd")
 const HUD_NOTICE := preload("res://scenes/gameplay/spine_hud_notice.gd")
 const DIALOGUE := preload("res://scenes/gameplay/thorax_boss_dialogue.gd")
-const VOICES := {2: preload("res://assets/audio/voices/deity/c01.wav"), 16: FLOW.OPEN_VOICE}
+const VOICES := DIALOGUE.VOICES
 var _dialogue := DIALOGUE.new()
 var _door_saved := false
 var _transmission := preload("res://scenes/gameplay/thorax_transmission.gd").new()
@@ -26,20 +26,17 @@ func _setup_practice_tools() -> void:
 	pass
 
 
-# Keep the original machine announcements independent of caption changes.
+# Keep the original machine announcements staggered cleanly with voiced dialogue.
 func play_system_voice(voice: AudioStreamPlayer) -> void:
 	_pending_system = voice
-	_flush_system_voice()
 
 
-func _can_overlap_protocol(id: int, voice: AudioStreamPlayer) -> bool:
-	return id == DIALOGUE.REPAIR_START and voice == boss.service._voice
+func _system_speaking() -> bool:
+	return _system_voice != null and _system_voice.playing
 
 
 func _flush_system_voice() -> void:
-	if _pending_system == null or (_system_voice and _system_voice.playing):
-		return
-	if _deity_radio.playing and not _can_overlap_protocol(_dialogue.current, _pending_system):
+	if _pending_system == null or _system_speaking() or _deity_radio.playing:
 		return
 	_system_voice = _pending_system
 	_pending_system = null
@@ -60,12 +57,12 @@ func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	if not entry_ready or not _encounter_started or player.is_dead or _intro_line_left > 0.0:
 		return
-	_flush_system_voice()
-	var id := _dialogue.advance(boss, delta, _deity_radio.playing, _door_saved)
+	var id := _dialogue.advance(boss, delta, _deity_radio.playing, _door_saved, _system_speaking())
 	if id == DIALOGUE.CLEAR:
 		show_intro_line("")
 	elif id > 0:
 		_present_line(id)
+	_flush_system_voice()
 
 
 func _present_line(id: int) -> void:
@@ -88,8 +85,7 @@ func _present_line(id: int) -> void:
 		_caption.add_theme_constant_override("outline_size", 4)
 		_place_overhead_caption()
 	_deity_radio.stop()
-	var blocked := _system_voice != null and _system_voice.playing and not _can_overlap_protocol(id, _system_voice)
-	if VOICES.has(id) and not blocked and DisplayServer.get_name() != "headless":
+	if VOICES.has(id) and not _system_speaking() and DisplayServer.get_name() != "headless":
 		_deity_radio.stream = VOICES[id]
 		_deity_radio.volume_db = -2.0
 		_deity_radio.play()
@@ -175,6 +171,8 @@ func on_entry_revealed() -> void:
 
 func reset_playtest() -> void:
 	_pending_system = null
+	if _system_voice:
+		_system_voice.stop()
 	_system_voice = null
 	_door_saved = false
 	_dialogue = DIALOGUE.new()
