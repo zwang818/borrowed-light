@@ -27,8 +27,8 @@ const STORY_ART := {
 	],
 	&"workshop_origin": [
 		preload("res://assets/backgrounds/abdomen_records/workshop-01.webp"),
-		preload("res://assets/backgrounds/abdomen_records/workshop-02.webp"),
-		preload("res://assets/backgrounds/abdomen_records/workshop-03.webp"),
+		preload("res://scenes/gameplay/abdomen_animation/42.png"),
+		preload("res://scenes/gameplay/abdomen_animation/43.png"),
 	],
 }
 const WORKSHOP_CUES: Array[AudioStream] = [
@@ -36,9 +36,10 @@ const WORKSHOP_CUES: Array[AudioStream] = [
 	preload("res://assets/audio/mechanicals/03_welder_pulse.wav"),
 	preload("res://assets/audio/mechanicals/08_duct_latch.wav"),
 ]
+const TERMINAL_OPEN_ART: Array[Texture2D] = [preload("res://scenes/gameplay/abdomen_animation/53.png")]
 const TERMINAL_INTRO_ART: Array[Texture2D] = [
-	preload("res://assets/backgrounds/abdomen_records/terminal-01.webp"),
-	preload("res://assets/backgrounds/abdomen_records/terminal-02.webp"),
+	preload("res://scenes/gameplay/abdomen_animation/51.png"),
+	preload("res://scenes/gameplay/abdomen_animation/52.png"),
 ]
 const VOICE_POINT := &"abdomen_voice"
 const ARRIVAL_GRIP_RADIUS := 172.0
@@ -1180,9 +1181,11 @@ func _submit_terminal_code(token: int, code: String) -> void:
 	terminal_unlock_audio.play()
 	game_menus.unlock_achievement("first_terminal")
 	current_objective = Objective.REACH_EXIT
-	finish_interaction(token, true)
+	_clear_monologue()
+	interaction_sheet.dismiss()
 	_display_notification("")
-	_show_monologue("门开了。", preload("res://assets/audio/voices/xiaoyi/x73.wav"), 2.4)
+	var lines: Array[String] = ["小一：门开了。"]
+	abdomen_voice.present(token, lines, TERMINAL_OPEN_ART, "返回关卡", ABDOMEN_VOICE.DOOR_OPEN)
 
 func _open_door(door_id: String, unlock_delay: float = 0.0) -> void:
 	for obj in interactables:
