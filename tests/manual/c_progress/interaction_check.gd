@@ -347,9 +347,12 @@ func run_checks() -> void:
 	check(not marker.visible, "Submitting the correct password hides the interaction marker during success feedback")
 	await process_frame
 	await process_frame
-	check_line(level, "门开了。")
+	check(paused and level.abdomen_voice.visible and level.abdomen_voice._subtitle.text == "小一：门开了。",
+		"Only the verified terminal shows the door animation")
+	level.abdomen_voice._advance()
+	await process_frame
 	check(not paused and not level.abdomen_voice.visible and not level.notify_bg.visible
-		and level.monologue.get_parent() == level.hud_canvas, "Success returns to play with only Xiaoyi's line")
+		and level.pending_interaction.is_empty(), "Skipping the door shot returns to play")
 	check(level.terminal_activated, "Correct password activates reachable terminal")
 	var exit_door = level.interactables_parent.get_node("Door_p1_door_01")
 	check(exit_door.collision_layer == 0, "Terminal opens exit separately")

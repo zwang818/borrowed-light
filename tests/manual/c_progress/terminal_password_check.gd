@@ -147,7 +147,9 @@ func run_checks() -> void:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(capture)
 	await press_key(KEY_ENTER)
-	await create_timer(2.0).timeout
+	check(paused and level.abdomen_voice.visible and level.abdomen_voice._first_shot == level.abdomen_voice.DOOR_OPEN,
+		"Verified password starts the final animation")
+	await create_timer(3.35).timeout
 	check(level.terminal_activated and not paused and exit_door.collision_layer == 0, "Enter submits correct password and opens exit")
 	check(level.game_menus.achievements.get("first_terminal", false), "Verified activation grants terminal achievement")
 	level._retry_level()
@@ -176,6 +178,9 @@ func run_checks() -> void:
 	fresh.interaction_sheet._confirm.pressed.emit()
 	await process_frame
 	check(fresh.terminal_activated, "A remembered correct password works without artificial read-flag gating")
+	fresh._toggle_pause()
+	await process_frame
+	check(not paused and not fresh.abdomen_voice.visible and fresh.terminal_activated, "Esc preserves verified access")
 	fresh.queue_free()
 	await process_frame
 	await create_timer(0.35).timeout

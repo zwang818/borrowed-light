@@ -65,6 +65,14 @@ func show_shot(shot: int, page: int) -> void:
 		effect.set_shader_parameter("part", _texture("move" + id))
 		if page >= 2:
 			_attach(preload("blueprint.gd").new(), page)
+	elif shot >= 8:
+		var record_id: int = 41 + page if shot < 11 else (51 + page if shot < 13 else 53)
+		effect.shader = preload("records.gdshader")
+		effect.set_shader_parameter("id", record_id)
+		if record_id == 53:
+			effect.set_shader_parameter("hall", preload("res://assets/backgrounds/abdomen_dialogue/weapon-03.webp"))
+		if record_id in [41, 53]:
+			_attach(preload("records_actor.gd").new(), record_id)
 	elif shot == 5:
 		effect.shader = preload("blue.gdshader")
 	else:
@@ -81,7 +89,7 @@ func show_shot(shot: int, page: int) -> void:
 		metal.set_shader_parameter("patina", steel)
 		metal.set_shader_parameter("scene", page)
 		puppet.material = metal
-	if shot != 5:
+	if shot < 8 and shot != 5:
 		effect.set_shader_parameter("page", page)
 	frame.material = effect
 	animate(0.0)

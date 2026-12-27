@@ -9,6 +9,7 @@ const FRAMES: Array[Texture2D] = [
 	preload("res://assets/backgrounds/abdomen_voice/04.webp"),
 	preload("res://scenes/gameplay/abdomen_animation/bg05.png"),
 ]
+const DOOR_OPEN := 53 # Separate from the shared spine illustration indices.
 const AnimationSet := preload("abdomen_animation/animation.gd")
 const DIALOGUE_EFFECT := preload("res://scenes/gameplay/abdomen_dialogue.gdshader")
 const EFFECT_POINTS: Array[Vector4] = [
@@ -265,7 +266,7 @@ func _show_page() -> void:
 	var shot := _first_shot + page
 	_art.texture = _illustrations[page]
 	_art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if shot < 8:
+	if shot < 13 or shot == DOOR_OPEN:
 		_animation.show_shot(shot, page)
 	else:
 		var points := EFFECT_POINTS[shot]
@@ -279,7 +280,10 @@ func _show_page() -> void:
 	if _subtitle.text.contains("神明："):
 		_reply = SHOT_VOICES.get(shot)
 	var first_line := _subtitle.text.get_slice("\n", 0)
-	if first_line.begins_with("小一：") and XIAOYI_LINES.has(first_line.trim_prefix("小一：")):
+	if shot == DOOR_OPEN:
+		_speech.stream = preload("res://assets/audio/voices/xiaoyi/x73.wav")
+		_speech.play()
+	elif first_line.begins_with("小一：") and XIAOYI_LINES.has(first_line.trim_prefix("小一：")):
 		_speech.stream = XIAOYI_LINES[first_line.trim_prefix("小一：")]
 		_speech.play()
 	else:
@@ -291,6 +295,9 @@ func _show_page() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	if _first_shot == DOOR_OPEN and _elapsed >= 3.05:
+		_advance()
+		return
 	if _animation.effect:
 		_animation.animate(_elapsed)
 	else:
